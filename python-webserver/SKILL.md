@@ -973,11 +973,15 @@ python-webserver skills carry the same text, and ProjectPortal's
 `CROSS_PROJECT.md` points here. Field names and codes are exact. A change is
 made in both templates at once, and the version goes up.
 
-The portal never holds the owner's key. It works through a **service account**
-of its own: the owner makes it with **Connect** on the API keys screen, or with
-`manage portal-connect`. That keeps the owner's account out of automation, and
-the logs say "ProjectPortal did this". Revoking the account's keys cuts the
-portal off and takes everything it made with it.
+The portal still never holds the owner's key. It works through a **service
+account** of its own: the owner makes it with **Connect** on the API keys
+screen, or with `manage portal-connect`. That keeps the owner's account out of
+automation, and the logs say "ProjectPortal did this". Revoking the account's
+keys cuts the portal off and takes everything it made with it. The owner may
+let that service account make one-time login links for the owner
+(`owner_sign_in`), so the portal's Join and Open sign the owner in as
+themselves. It is off unless the owner switches it on, and only the owner can.
+The cost: whoever takes over the portal gets the same way in.
 
 **Version.** `GET /api/me` answers `"contract": 3`. That is
 `portalContract` / `PORTAL_CONTRACT`, and `webserver-upgrade status` reads it.
@@ -998,6 +1002,7 @@ on. The portal turns each part on only when it is listed:
 | `error_codes` | every 4xx carries a `code` (always listed) |
 | `key_rotation` | `POST /api/keys/self/rotate` |
 | `admin_sessions` | `GET /api/admin/users/{id}/sessions`, while the `sessions` feature is in |
+| `owner_sign_in` | `POST /api/portal/owner-login-link`: the owner may let the service account make one-time login links for the owner |
 | `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
 
 **What `/api/me` says about the caller.**
@@ -1025,9 +1030,11 @@ on. The portal turns each part on only when it is listed:
 | `POST /api/admin/keys/{key_id}/revoke` | admin with `may_mint_keys` | `{"ok": true}` |
 | `POST /api/keys/self/rotate` | any key, viewers too | `{"credential": "..."}` |
 | `POST /api/keys/{key_id}/rotate` | the owner's session, the owner's own key | `{"credential": "..."}` |
-| `GET /api/owner/portal` | the owner's session | `{"accounts": [{"id", "display_name", "keys": [...]}]}` |
-| `POST /api/owner/portal/connect` | the owner's session | `{name?, days: 1-365}` gives `201` and the key with its `credential` |
+| `GET /api/owner/portal` | the owner's session | `{"accounts": [{"id", "display_name", "signs_in_owner", "keys": [...]}]}` |
+| `POST /api/owner/portal/connect` | the owner's session | `{name?, days: 1-365, owner_sign_in?}` gives `201` and the key with its `credential` |
 | `POST /api/owner/portal/disconnect` | the owner's session | `{user_id}` gives `{"ok": true, "revoked": n}` |
+| `POST /api/owner/portal/owner-sign-in` | the owner's session | `{user_id, on}` gives `{"ok": true}`; `404` unless `user_id` is a service account |
+| `POST /api/portal/owner-login-link` | a service account's admin key only | the usual login link reply (`login_path`, `expires_at`, ...) plus `user_id`, the owner's id; `403` `forbidden` until the owner switched it on |
 
 **The ladder: account routes are any admin's.** Nobody acts on the owner's
 account. Only the owner acts on another admin's, and a service account counts
@@ -1054,9 +1061,22 @@ them it saves the one theme with `themes_builtins: -1`, and the browser adds
 every built-in theme to it. The audit log names the actor, as on every admin
 action.
 
+**Owner sign-in** (`owner_sign_in`). Listed while API keys are on. The owner
+switches it on per service account: the switch on the Connect form, or the
+account's switch in the card's status list (`POST /api/owner/portal/owner-sign-in`),
+and Connect may set it with `owner_sign_in`. It is off until then. While it is
+on, `POST /api/portal/owner-login-link` answers a login link for the owner that
+works once and for 15 minutes, with `user_id` set to the owner's id here. A
+person's key, an account that is not a service account, an account the owner
+has not allowed, and a disabled one all get `403` `forbidden` (no new code).
+The link is made with the key's lineage, so revoking the key voids it and signs
+out what it signed in. Two-factor sign-in still asks the owner for a code. It
+changes nothing else about a service account: it still cannot be signed into.
+
 **Service accounts.**
 - A service account is an admin, and never the owner: `transfer-owner` refuses it.
-- It is never signed into. Login links, sign-in, its key's Sign-in links switch,
+- It is never signed into (the one link it makes is the owner's, under
+  `owner_sign_in`). Login links, sign-in, its key's Sign-in links switch,
   two-factor setup and role changes all refuse it with `service_account`. It has
   keys only.
 - The owner, from a browser session, may switch `may_mint_keys` on for one of

@@ -52,6 +52,10 @@
       "route": "POST /api/logs/events"
     },
     {
+      "reason": "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
+      "route": "POST /api/portal/owner-login-link"
+    },
+    {
       "reason": "The MCP endpoint itself.",
       "route": "POST /mcp"
     }

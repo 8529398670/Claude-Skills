@@ -3,6 +3,40 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 0c98e8d
+
+**Upgrade `owner-sign-in`: the owner lets ProjectPortal's account sign them in
+(portal contract capability `owner_sign_in`).**
+Needs: `portal-account`.
+Marks: `"owner_sign_in"`, `signs_in_owner`, `issue_owner_link`, `portal-owner-sign-in`
+- Opt-in, and only the owner switches it on. The portal's service account may
+  then make a one-time, 15-minute login link for the owner, so Join and Open
+  in ProjectPortal sign the owner in as themselves. go-webserver has the same.
+- User.signs_in_owner (service accounts only; older records read as off, so
+  no data migration). `portal.set_signs_in_owner` (owner only,
+  `OwnerRequiredError`; `NotServiceError` for a person) and
+  `portal.issue_owner_link` (`OwnerSignInOffError` until switched on). The
+  link is minted with the calling key's lineage (`actor.lineage_key`), so
+  revoking the key voids it, and two-factor sign-in still asks for a code.
+- Routes (app/routes/portal.py):
+  - `POST /api/owner/portal/owner-sign-in` with user_id and on, owner session only.
+  - `POST /api/portal/owner-login-link`, API key only, admin, service accounts
+    only; 403 `forbidden` until switched on; answers the usual login-link reply
+    plus `user_id` (the owner's id). It has an `mcp_http` reason, no MCP tool.
+  - `POST /api/owner/portal/connect` takes an optional `owner_sign_in` bool.
+  - `GET /api/owner/portal` rows gain `signs_in_owner`.
+- `/api/me` lists `owner_sign_in` while API keys are on. The contract stays 3.
+- UI: a switch on the Connect form (checked by default) and one per account in
+  the card's status list (`portal.js`, `index.html`), with portal.owner_sign_in_*
+  keys in `config/language.yaml` and a reworded `portal.description`.
+- Touches: `app/models/users.py`, `app/models/portal.py`,
+  app/routes/portal.py, app/routes/account.py, static/js/portal.js,
+  `static/index.html`, `config/language.yaml`, `config/api.json`,
+  `config/api.md`, `config/mcp.json`, `config/mcp.md`, and the tests
+  `test_the_portal_signs_the_owner_in_only_once_allowed` and
+  `test_switching_the_portal_off_stops_it_signing_the_owner_in`
+  (test_portal_account.py).
+
 ## After 1337779
 
 **Upgrade `user-theme`: ProjectPortal puts a person's shared theme on their account.**

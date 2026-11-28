@@ -3,6 +3,38 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 0c98e8d
+
+**Upgrade `owner-sign-in`: the owner may let ProjectPortal sign them in (portal contract capability `owner_sign_in`).**
+Needs: `api_keys`.
+Marks: `"owner_sign_in"`, `IssuePortalOwnerLink`, `SetPortalSignsInOwner`, `signs_in_owner`
+- Off unless the owner switches it on, and only the owner can. The portal still
+  never holds the owner's key. The cost, which the card's text says: whoever
+  takes over the portal gets the same way in. The contract stays 3, and no new
+  refusal code is added.
+- `User.SignsInOwner` (json `signs_in_owner`), for service accounts only.
+  `models.SetPortalSignsInOwner` (owner only, `ErrOwnerRequired` otherwise,
+  `ErrNotService` for a person) and `models.IssuePortalOwnerLink` (a one-time
+  15-minute link for the owner, made with the service key's lineage, so
+  revoking the key voids it; `ErrOwnerSignInOff` until switched on).
+- `POST /api/owner/portal/owner-sign-in` with user_id and on (owner).
+  `POST /api/portal/owner-login-link` (key only, admin; service accounts only; `403`
+  `forbidden` until switched on) answers the login link reply plus `user_id`,
+  the owner's id. Connect takes an optional `owner_sign_in` bool.
+  `GET /api/owner/portal` rows gain `signs_in_owner`. `/api/me` lists
+  `owner_sign_in` while API keys are on (`capabilities()` in account.go).
+- The card: a switch on the Connect form (on by default) and one per account in
+  the status list (`portal.js`, `index.html`), with owner_sign_in_* and a new
+  `description` under `portal:` in `config/language.yaml`. An app that took the
+  card before needs both the HTML and the JS.
+- Run `scripts/api_docs.sh` for the route table, `config/api.md`, `api.json`
+  and mcp.*.
+- Touches: server/models/portal.go, server/models/user.go,
+  server/routes/portal.go, server/routes/account.go,
+  `server/routes/routes_generated.go`, static/js/portal.js,
+  static/index.html, `config/language.yaml`, the generated docs, and the test
+  `TestThePortalSignsTheOwnerInOnlyOnceAllowed` (portal_test.go).
+
 ## After 1337779
 
 **Upgrade `user-theme`: ProjectPortal puts a person's shared theme on their account.**
