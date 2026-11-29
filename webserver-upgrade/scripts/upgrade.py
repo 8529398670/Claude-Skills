@@ -260,7 +260,9 @@ def parse_items(text: str) -> list[Item]:
             continue
         if current is None:
             continue
-        if not line.strip():
+        if not line.strip() or line.startswith("- "):
+            # A blank line ends the block, and so does the entry's own text
+            # (a "- " bullet), so nothing quoted there is taken as a mark.
             current = None
             continue
         start = ITEM_FIELD.match(line)

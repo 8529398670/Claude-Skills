@@ -40,6 +40,7 @@ Marks: `"owner_sign_in"`, `IssuePortalOwnerLink`, `SetPortalSignsInOwner`, `sign
 **Upgrade `user-theme`: ProjectPortal puts a person's shared theme on their account.**
 Needs: `appearance`.
 Marks: `"user_theme"`, `admin_set_user_theme`, `"change the theme of"`
+
 - `POST /api/admin/users/{user_id}/theme`, body `{"theme": Theme}`, answers
   `{"ok": true, "theme_id": "..."}`. Admin key or admin session, with the
   ladder. It is a contract route, and `/api/me` lists `user_theme` while the
@@ -1238,7 +1239,7 @@ at startup with a `refusing to start` message. `GET /.env` answers 404.
 ## After d943458
 
 **Upgrade `bootstrap-grid`: layout is Bootstrap's grid, mobile first, and a test keeps it that way.**
-Marks: `aside-sticky`, `phone-only`, `server/static/frontend_rules_test.go`
+Marks: `aside-sticky`, `phone-only`
 
 The hand-written CSS grids are gone; every side-by-side layout is a Bootstrap
 `.row`. Media queries only add from a breakpoint up, except the stacked phone
@@ -1332,7 +1333,7 @@ spec with the old.
 `scripts/api_docs.sh` changes nothing.
 
 **Upgrade `keys-manage-accounts`: API keys and MCP agents can make accounts, login links and invite links, and sign devices out; revoking a key voids the links it made.**
-Marks: `VoidLinksMintedByKeyTx`, `minted_by_key`, `server/routes/mcp_tools_accounts.go`
+Marks: `VoidLinksMintedByKeyTx`, `minted_by_key`
 
 `RequireSession` comes off the account, login-link, device and invite-link
 routes, so an admin key (and the matching MCP tools) can create, rename,
@@ -1644,7 +1645,7 @@ Settings and reload: the link is
 
 **Upgrade `about`: an About screen in the menu, switched on by `app.show_about`.**
 Needs: `app-repo`
-Marks: `about-panel`, `About.init`, `about-facts`
+Marks: `about-panel`, `About.init`
 
 A new screen, About, in the sidebar after Files, shown only while
 `app.show_about` is on (off by default; the Settings screen has the switch).
@@ -1709,7 +1710,7 @@ and nothing scrolls sideways.
 ## After 8232d6e
 
 **Upgrade `desktop-layout`: screens lay out for a desktop by what they are.**
-Marks: `.view-split`, `.view-full`, `.theme-edit-body`, `logs-date-button`, `#signed-in) {`
+Marks: `.view-full`, `logs-date-button`, `#signed-in) {`
 
 Each screen's desktop layout now follows what the screen is (the table in
 `references/frontend.md`, "Desktop layout"). Tables get the whole width,
@@ -2101,7 +2102,7 @@ Take the deliveries heading in `static/index.html`, the listener in
 uses `ui.copy`, so it needs `dismiss-boxes`' key if that was left out.
 
 **Upgrade `keyboard-shortcuts`: A Shortcuts screen where each person changes every key, saved to their account, with keys shown for the OS they are on.**
-Marks: `shortcuts-modal`, `Shortcuts.register`, `SetMyShortcuts`
+Marks: `shortcuts-modal`, `Shortcuts.register`
 Files: `static/js/shortcuts.js`, `server/models/shortcuts.go`, `server/routes/shortcuts.go`, `server/routes/shortcuts_test.go`
 
 Take `static/js/shortcuts.js`, its `<script>` tag after `undo.js`, the `#shortcuts`
@@ -2163,7 +2164,7 @@ colours by name, and the two WSU presets now draw from it. Their colours are
 unchanged. Take the block above `Theme`.
 
 **Upgrade `theme-layers`: A second colour, layered cards and tinted chrome in every theme.**
-Marks: `--app-second`, `Theme.colours`, `check_themes.js`
+Marks: `--app-second`, `check_themes.js`
 Files: `scripts/check_themes.js`
 
 Every preset gains `second`, for where you are: the active nav item, headings,
@@ -2224,7 +2225,7 @@ something in place or in a dialog. They need the `#form-modal` block from
 
 **Upgrade `rename-keys`: Renaming API keys and changing their expiry.**
 Needs: `api_keys`, `edit-helpers`.
-Marks: `RenameMyAPIKey`, `undo.rename_key`, `rename_key:`
+Marks: `undo.rename_key`, `rename_key:`
 
 Four new routes
 (`/api/keys/:id/rename` and `/expiry`, and the same under `/api/admin/keys`), so
@@ -2284,7 +2285,7 @@ odd id or user agent in them may be this.
 
 **Upgrade `rename-files`: Renaming files.**
 Needs: `files`, `edit-helpers`.
-Marks: `RenameMyFile`, `undo.rename_file`, `rename_file:`
+Marks: `undo.rename_file`, `rename_file:`
 
 Two new routes (`/api/files/:id/rename`, and the same under
 `/api/admin/files`), so take the file model and route changes and the
@@ -2314,7 +2315,7 @@ admin's row has neither.
 
 **Upgrade `name-sessions`: Naming your sessions.**
 Needs: `edit-helpers`.
-Marks: `LabelMySession`, `undo.rename_session`, `rename_session:`
+Marks: `undo.rename_session`, `rename_session:`
 
 One new route (`/api/account/sessions/:id/label`), so take
 the session model and route changes and the `config/openapi.json` entry. The record
@@ -2327,7 +2328,7 @@ browser and system stay underneath. Ctrl+Z puts it back. Clear the name and the
 worked-out one returns. An admin's Sessions view shows the name but cannot edit it.
 
 **Upgrade `sort-columns`: Sorting table columns.**
-Marks: `Pager.sortable`, `th-sort`, `sendSorted`
+Marks: `Pager.sortable`, `th-sort`
 
 List routes take `?sort=` and `?dir=`, so take the paging
 code (the sorting in `server/routes/pagination.go` or `app/routes/helpers.py`), each

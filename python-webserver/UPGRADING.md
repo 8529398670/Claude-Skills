@@ -42,6 +42,7 @@ Marks: `"owner_sign_in"`, `signs_in_owner`, `issue_owner_link`, `portal-owner-si
 **Upgrade `user-theme`: ProjectPortal puts a person's shared theme on their account.**
 Needs: `appearance`.
 Marks: `"user_theme"`, `admin_set_user_theme`, `"change the theme of"`
+
 - `POST /api/admin/users/{user_id}/theme`, body `{"theme": Theme}`, answers
   `{"ok": true, "theme_id": "..."}`. Admin key or admin session, with the
   ladder. It is a contract route, and `/api/me` lists `user_theme` while the
@@ -1139,7 +1140,7 @@ at startup with a `refusing to start` message. `GET /.env` answers 404.
 ## After d943458
 
 **Upgrade `bootstrap-grid`: layout is Bootstrap's grid, mobile first, and a test keeps it that way.**
-Marks: `aside-sticky`, `phone-only`, `app/tests/test_frontend_rules.py`
+Marks: `aside-sticky`, `phone-only`
 
 The hand-written CSS grids are gone; every side-by-side layout is a Bootstrap
 `.row`. Media queries only add from a breakpoint up, except the stacked phone
@@ -1232,7 +1233,7 @@ new spec with the old.
 passes, and a second `scripts/api_docs.sh` changes nothing.
 
 **Upgrade `keys-manage-accounts`: API keys and MCP agents can make accounts, login links and invite links, and sign devices out; revoking a key voids the links it made.**
-Marks: `void_links_minted_by_key`, `minted_by_key`, `app/routes/mcp_tools_accounts.py`
+Marks: `void_links_minted_by_key`, `minted_by_key`
 
 `RequireSession` comes off the account, login-link, device and invite-link
 routes, so an admin key (and the matching MCP tools) can create, rename,
@@ -1549,7 +1550,7 @@ Settings and reload: the link is
 
 **Upgrade `about`: an About screen in the menu, switched on by `app.show_about`.**
 Needs: `app-repo`
-Marks: `about-panel`, `About.init`, `about-facts`
+Marks: `about-panel`, `About.init`
 
 A new screen, About, in the sidebar after Files, shown only while
 `app.show_about` is on (off by default; the Settings screen has the switch).
@@ -1614,7 +1615,7 @@ and nothing scrolls sideways.
 ## After 8232d6e
 
 **Upgrade `desktop-layout`: screens lay out for a desktop by what they are.**
-Marks: `.view-split`, `.view-full`, `.theme-edit-body`, `logs-date-button`, `#signed-in) {`
+Marks: `.view-full`, `logs-date-button`, `#signed-in) {`
 
 Each screen's desktop layout now follows what the screen is (the table in
 `references/frontend.md`, "Desktop layout"). Tables get the whole width,
@@ -2065,7 +2066,7 @@ colours by name, and the two WSU presets now draw from it. Their colours are
 unchanged. Take the block above `Theme`.
 
 **Upgrade `theme-layers`: A second colour, layered cards and tinted chrome in every theme.**
-Marks: `--app-second`, `Theme.colours`, `check_themes.js`
+Marks: `--app-second`, `check_themes.js`
 Files: `scripts/check_themes.js`
 
 Every preset gains `second`, for where you are: the active nav item, headings,

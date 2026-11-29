@@ -370,6 +370,11 @@ class Items(unittest.TestCase):
         self.assertEqual(taken, [])
         self.assertEqual({item.name for item in left}, {"rename-things", "hooks-edit", "helpers"})
 
+    def test_the_entry_text_after_the_block_is_not_marks(self):
+        entries = "**Upgrade `one`: One.**\nMarks: `m1`,\n  `m2`\n- body `{\"x\": X}` is prose\n"
+        (item,) = upgrade.parse_items(entries)
+        self.assertEqual(item.marks, ["m1", "m2"])
+
     def test_needing_a_skipped_upgrade_skips_it_too(self):
         entries = "**Upgrade `one`: One.**\nMarks: `m1`\n\n**Upgrade `two`: Two.**\nNeeds: `one`.\nMarks: `m2`\n"
         offers = upgrade.sort_offers(upgrade.parse_items(entries), {}, {"a": File(b"m1 m2")}, {}, IDENTITY, {}, [])
