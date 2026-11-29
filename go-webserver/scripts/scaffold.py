@@ -238,19 +238,22 @@ SWITCH_VALUE = re.compile(r"\b(true|false)\b( *)")
 
 def parse_features(value: str) -> tuple[set[str], list[str]]:
     """--features' value as the set to switch on, plus any feature added because
-    another needs it. "none" is the core alone, plus what every app needs.
+    another needs it. "all" is every feature (the default SKILL.md asks for);
+    "none" is the core alone, plus what every app needs.
 
     `api_keys` is always added (ALWAYS_ON): ProjectPortal runs every app
     through a key of its own service account (SKILL.md, "Portal contract"),
     and its Connect card, models and routes are all `feature:api_keys`. An app
     scaffolded without it cannot be connected to the portal."""
     names = [name.strip() for name in value.split(",") if name.strip()]
-    if names == ["none"]:
+    if names == ["all"]:
+        names = list(FEATURES)
+    elif names == ["none"]:
         names = []
     else:
         unknown = sorted(set(names) - set(FEATURES))
         if unknown or not names:
-            raise SystemExit(f"Unknown feature(s): {', '.join(unknown) or '(empty)'}. Choose from: {', '.join(FEATURES)}, or none.")
+            raise SystemExit(f"Unknown feature(s): {', '.join(unknown) or '(empty)'}. Choose from: {', '.join(FEATURES)}, or all, or none.")
     chosen = set(names)
     needs = {need for name in chosen for need in FEATURES[name][2]} | set(ALWAYS_ON)
     added = sorted(needs - chosen)
@@ -405,7 +408,7 @@ def main() -> None:
     parser.add_argument("target_dir")
     parser.add_argument("project_name")
     parser.add_argument("module_path", nargs="?")
-    parser.add_argument("--features", help=f"comma-separated, or none; leave it out for the template's defaults. Choose from: {', '.join(FEATURES)}")
+    parser.add_argument("--features", help=f"comma-separated, or all, or none; leave it out for the template's defaults. Choose from: {', '.join(FEATURES)}")
     parser.add_argument("--without", default="", help=f"parts a project normally has to leave out, comma-separated. Choose from: {', '.join(PIECES)}")
     parser.add_argument("--repo", help="where the source lives, e.g. https://github.com/you/app (an ssh remote is fine); becomes app.repo. Left out, a github.com/... module path is used")
     parser.add_argument("--port", type=int, help="the port to use in place of a random free one; demo.py pins its demo to one so the browser keeps it signed in")
