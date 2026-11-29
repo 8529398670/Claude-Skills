@@ -53,7 +53,9 @@ screen that breaks one is not done.
 `grid-template-columns` outside the components above, and a table not right
 inside a `.table-responsive`, a screen without a `data-path`, and a `#hash`
 route or a `?query` on a page URL. How much room a table gets and which icons are
-used are judgement calls, so those are checked by eye.
+used are judgement calls, so those are checked by eye: and so is whether a
+bar's controls share one height and one centre line, at 375, 1440 and
+1920px.
 
 ## No build step, ever
 
@@ -216,7 +218,7 @@ and utility classes (`card`, `btn`, `form-control`, `table`, `alert`, `badge`,
 icon is `<i class="bi bi-<name>" aria-hidden="true"></i>` (see
 [Hard rules](#hard-rules)).
 
-Two things to know when mixing it with this frontend's rules:
+What to know when mixing it with this frontend's rules:
 
 - **`data-i18n` replaces an element's text**, icons included. Where an icon
   sits beside a label, the key goes on an inner `<span>`:
@@ -225,6 +227,26 @@ Two things to know when mixing it with this frontend's rules:
   are `!important`, so `style.css` restates `[hidden] { display: none
   !important; }` after Bootstrap. Keep that rule; the app shows and hides
   whole sections with the attribute.
+- **Buttons are sized by Bootstrap, never by hand.** A button is `btn`, a
+  variant, and `btn-sm` or `btn-lg` for its size, in the navbar too. Never
+  set `height`, `padding`, `font-size` or `line-height` on a `.btn` in
+  `style.css`. A row of buttons is `d-flex flex-wrap align-items-center
+  gap-2`; an icon and a label are
+  `<i class="bi bi-crop" aria-hidden="true"></i> <span data-i18n="..."></span>`
+  inside the button; a count is a stock `<span class="badge ...">` beside them.
+- **The 44px floor stretches a button without centring it.** `style.css`
+  gives every button that is not `btn-sm` a `min-height` of 44px ([CSS
+  structure](#css-structure)), but Bootstrap's `.btn` is `inline-block`, so
+  its label stays at the top of the taller box. Where that shows (in a bar,
+  or beside a shorter control), use `btn-sm`, or add `d-inline-flex
+  align-items-center justify-content-center gap-1` to the button: classes,
+  not a new rule.
+- **`app-icon-button` is for a bare icon.** It sets `font-size: 1.5rem`, so a
+  label inside it comes out huge. A link with words on the bar is
+  `btn btn-sm btn-link`.
+- **Bootstrap lifts a badge inside a button by 1px** (`.btn .badge { top:
+  -1px }`). Inside a `d-inline-flex align-items-center` button that leaves the
+  count off the line; add `top-0` to the badge.
 
 To upgrade, delete the old files from `static/vendor/` and re-run
 `misc/vendor.sh` for the new version (the commands are in the vendor README).
