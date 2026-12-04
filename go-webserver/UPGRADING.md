@@ -3,6 +3,45 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After bf763ee
+
+**Upgrade `brand`: every app gets its own monogram icon and accent color, and a choice of two looks (`app.look`: style1 or style2).**
+Marks: `server/brand`, `/js/brand.js`, `--app-radius`, `app-brand-mark`
+- New package `server/brand` (brand.go, icon.go, handler.go, brand_test.go):
+  serves `/icon.svg`, `/favicon.ico`, `/icon-192.png`, `/icon-512.png`,
+  `/apple-touch-icon.png`, `/site.webmanifest` and `/js/brand.js`, made from
+  `app.name`, `app.accent` and `app.initials` (or a square `static/icon.png`),
+  `private, no-cache` with an ETag. Registered in `routes.Register` just
+  before the static catch-all; `static.Server` gains `FS()`.
+- New dependency `golang.org/x/image` (the Go Bold font, sfnt, vector, draw).
+- `static/favicon.ico` is deleted: the route answers it. An app that replaced
+  it with its own icon should turn that into a square `static/icon.png`.
+- Config: `app.accent` and `app.initials` (`[live]`, empty by default) and
+  `app.look` (`[live]`, `style1` or `style2`, default `style1`) in
+  `AppSection`, `Config`, the live reload, validation, `defaults.yaml` and
+  `config.example.yaml`; `yamledit_test.go` gets sample values and a
+  `commentStart` that ignores a `#` inside quotes.
+- Every page's `<head>` (index.html, docs.html, errorpage.go): the four icon
+  and manifest links, and `/js/brand.js` before `theme.js`. The navbar brand,
+  the docs title and the error page show `/icon.svg` (`.app-brand`,
+  `.app-brand-mark`). The error page's and docs pages' tab titles follow
+  `nav.page_title`.
+- `theme.js`: the Default theme takes `Brand.accent`, `Brand.second` and
+  `Brand.second_dark` when `brand.js` loaded. A saved theme list keeps its
+  own copy of Default. `scripts/check_themes.js` takes an optional JSON list
+  of brands and checks each one's Default.
+- `style.css`: shape, depth, space and motion tokens (`--app-space-*`,
+  `--app-radius*`, `--app-shadow*`, `--app-duration`, `--app-ease`) mapped onto
+  Bootstrap's radius and shadow variables, and the style1 look (floating
+  cards, rounder dialogs, menus, alerts, toasts and pill badges, eased
+  transitions, pressed buttons, `.app-lift`), with `[data-look="style2"]`
+  rules for the style2 look (smaller corners, grey shadows, no press or lift).
+  `docs.css` gains `.app-brand-mark`.
+- `no_store_test.go` skips `brand.Paths` in the no-store sweep and checks
+  they revalidate.
+- Docs: new `references/ui.md`; SKILL.md, frontend.md and architecture.md
+  point at it.
+
 ## After 0c98e8d
 
 **Upgrade `owner-sign-in`: the owner may let ProjectPortal sign them in (portal contract capability `owner_sign_in`).**

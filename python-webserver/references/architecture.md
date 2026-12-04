@@ -1730,7 +1730,10 @@ A missing path is a 404, whether or not it has an extension: see
 missing `.js` or `.css` gets plain text, since serving HTML for one would leave
 the browser reporting a confusing MIME error instead of the real problem.
 
-`static/favicon.ico` is a neutral placeholder: replace the file to brand an app.
+The icon in every size, the web manifest and `/js/brand.js` are made by
+`app/core/brand.py` (served by `app/routes/brand.py`) from `app.name`,
+`app.accent` and `app.initials`, not served from `static/`; see
+[ui.md](ui.md#the-brand-one-color-and-a-monogram).
 
 **Search engines are told to stay out, twice.** These are private apps, so
 `static/robots.txt` disallows everything, which also stops polite crawlers

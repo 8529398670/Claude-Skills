@@ -36,6 +36,7 @@ from typing import Any
 
 import yaml
 
+from app.core import brand
 from app.core.layout import PINNED, in_container
 
 # APP_SLUG names the application on disk. It is what turns into
@@ -122,6 +123,9 @@ class AppSection:
     name: str
     repo: str
     description: str
+    accent: str
+    initials: str
+    look: str
     show_about: bool  # feature:about
 
 
@@ -447,6 +451,12 @@ class Config:
     repo: str = ""
     # app.description.
     description: str = ""
+    # app.accent and app.initials as written: empty means worked out from
+    # app.name. app.look: style1 or style2, empty meaning style1. See
+    # app/core/brand.py.
+    accent: str = ""
+    initials: str = ""
+    look: str = ""
     # app.show_about: About in the menu. # feature:about
     show_about: bool = False  # feature:about
 
@@ -844,6 +854,12 @@ def validate(file: File) -> list[str]:
         "https://github.com/you/app (https, no query)",
     )
     check(len(file.app.description) <= 500, "app.description must be 500 characters or fewer")
+    check(brand.valid_accent(file.app.accent.strip()), f"app.accent {file.app.accent!r} must be empty or a color like #4338ca")
+    check(
+        brand.valid_initials(file.app.initials.strip()),
+        f"app.initials {file.app.initials!r} must be empty or one to three letters A-Z or digits",
+    )
+    check(brand.valid_look(file.app.look.strip()), f"app.look {file.app.look!r} must be style1 or style2")
 
     server = file.server
     check(server.host.strip() != "", "server.host must not be empty")
@@ -1157,6 +1173,9 @@ def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Con
         live_reload=file.server.live_reload,
         repo=clean_repo(file.app.repo),
         description=file.app.description,
+        accent=file.app.accent.strip().lower(),
+        initials=file.app.initials.strip().upper(),
+        look=file.app.look.strip(),
         show_about=file.app.show_about,  # feature:about
         metrics_enabled=file.metrics.enabled,  # feature:metrics
         # >>> feature:logs

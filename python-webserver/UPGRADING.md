@@ -3,6 +3,48 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After bf763ee
+
+**Upgrade `brand`: every app gets its own monogram icon and accent color, and a choice of two looks (`app.look`: style1 or style2).**
+Marks: `app/core/brand.py`, `/js/brand.js`, `--app-radius`, `app-brand-mark`
+- New `app/core/brand.py` (colors, initials, the icon drawn in plain Python,
+  PNG and ICO writers), `app/core/brand_glyphs.py` (Go Bold's outlines of
+  A-Z and 0-9, generated), `app/routes/brand.py` and `app/tests/test_brand.py`.
+  The routes serve `/icon.svg`, `/favicon.ico`, `/icon-192.png`,
+  `/icon-512.png`, `/apple-touch-icon.png`, `/site.webmanifest` and
+  `/js/brand.js`, made from `app.name`, `app.accent` and `app.initials` (or a
+  square `static/icon.png`), `private, no-cache` with an ETag. `build_routes`
+  adds them just before `/api/{rest:path}` and the static catch-all. No new
+  dependency.
+- `static/favicon.ico` is deleted: the route answers it. An app that replaced
+  it with its own icon should turn that into a square `static/icon.png`.
+- Config: `app.accent` and `app.initials` (`[live]`, empty by default) and
+  `app.look` (`[live]`, `style1` or `style2`, default `style1`) in
+  `AppSection`, `Config`, `config_live`, `validate()`, `defaults.yaml` and
+  `config.example.yaml`; `tests/support.py` gets sample values and
+  `test_yaml_edit.py` a `comment_start` that ignores a `#` inside quotes.
+- `apidocs/generate.py` leaves `brand.PATHS` out of the API docs;
+  `test_no_store.py` skips them in the no-store sweep and checks they
+  revalidate (its static-file check now uses the vendored font).
+- Every page's `<head>` (index.html, docs.html, `core/error_page.py`): the four
+  icon and manifest links, and `/js/brand.js` before `theme.js`. The navbar
+  brand, the docs title and the error page show `/icon.svg` (`.app-brand`,
+  `.app-brand-mark`). The error page's and docs pages' tab titles follow
+  `nav.page_title`.
+- `theme.js`: the Default theme takes `Brand.accent`, `Brand.second` and
+  `Brand.second_dark` when `brand.js` loaded. A saved theme list keeps its
+  own copy of Default. `scripts/check_themes.js` takes an optional JSON list
+  of brands and checks each one's Default.
+- `style.css`: shape, depth, space and motion tokens (`--app-space-*`,
+  `--app-radius*`, `--app-shadow*`, `--app-duration`, `--app-ease`) mapped onto
+  Bootstrap's radius and shadow variables, and the style1 look (floating
+  cards, rounder dialogs, menus, alerts, toasts and pill badges, eased
+  transitions, pressed buttons, `.app-lift`), with `[data-look="style2"]`
+  rules for the style2 look (smaller corners, grey shadows, no press or lift).
+  `docs.css` gains `.app-brand-mark`.
+- Docs: new `references/ui.md`; SKILL.md, frontend.md and architecture.md
+  point at it.
+
 ## After 0c98e8d
 
 **Upgrade `owner-sign-in`: the owner lets ProjectPortal's account sign them in

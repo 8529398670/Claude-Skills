@@ -16,6 +16,7 @@ import (
 
 	config "{{MODULE_PATH}}/server/config" // feature:files
 	apidoc "{{MODULE_PATH}}/server/apidoc"
+	brand "{{MODULE_PATH}}/server/brand"
 	routegen "{{MODULE_PATH}}/server/apidoc/routegen"
 )
 
@@ -27,7 +28,8 @@ import (
 var updateAPIDocs = flag.Bool( "update" , false , "rewrite config/api.json, config/mcp.json, config/api.md and config/mcp.md from the code" )
 
 // notDocumented is what the route table has that is not an API: the pages a
-// link opens, and the catch-alls.
+// link opens, and the catch-alls. The icon files (brand.Paths) are skipped
+// too.
 var notDocumented = map[string]bool{
 	"GET /login/*": true,
 	"GET /join/*":  true,
@@ -72,7 +74,15 @@ func documentedRoutes( app *fiber.App ) ( routes []apidoc.Route ) {
 		if route.Method != http.MethodGet && route.Method != http.MethodPost && route.Method != http.MethodDelete { continue }
 		if route.Path == "/fail" || route.Path == "/panic" { continue } // newMonitored's own
 		if notDocumented[ route.Method + " " + route.Path ] { continue }
+		if route.Method == http.MethodGet && isBrandPath( route.Path ) { continue }
 		routes = append( routes , apidoc.Route{ Method: route.Method , Path: route.Path , Name: route.Name } )
+	}
+	return
+}
+
+func isBrandPath( path string ) ( result bool ) {
+	for _ , served := range brand.Paths {
+		if served == path { return true }
 	}
 	return
 }

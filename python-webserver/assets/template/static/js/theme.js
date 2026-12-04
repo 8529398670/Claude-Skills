@@ -92,8 +92,14 @@ const Theme = {
   // theme reaches people who already made their own list. Never reuse or
   // lower a since; moving a theme in this list does not move it in saved ones.
   builtIn: [
-    { id: "default" , mode: "light" , accent: "#1f5fd6" , second: "#0b7a75" , overrides: { rowEven: "#edf2fb" } ,
-      dark: { accent: "#6ea0ff" , second: "#5fd3c4" , overrides: { rowEven: "#222b38" } } },
+    // Default is the app's own color (server/brand, from app.accent in
+    // config.yaml, served as /js/brand.js) in both modes, so the page matches
+    // the tab icon. A page without brand.js gets the blue and teal.
+    typeof Brand === "object"
+      ? { id: "default" , mode: "light" , accent: Brand.accent , second: Brand.second ,
+          dark: { accent: Brand.accent , second: Brand.second_dark } }
+      : { id: "default" , mode: "light" , accent: "#1f5fd6" , second: "#0b7a75" , overrides: { rowEven: "#edf2fb" } ,
+          dark: { accent: "#6ea0ff" , second: "#5fd3c4" , overrides: { rowEven: "#222b38" } } },
     // >>> feature:appearance
     { id: "ocean" , mode: "light" , accent: "#0b7285" , second: "#bd5418" , background: "#eef6f8" , surface: "#ffffff" , overrides: { rowEven: "#e6f2f5" } ,
       dark: { accent: "#3bc9db" , second: "#ff922b" , background: "#0b1a1f" , surface: "#12262d" , overrides: { rowEven: "#183540" } } },

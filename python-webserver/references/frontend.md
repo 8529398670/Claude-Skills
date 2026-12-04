@@ -854,6 +854,8 @@ Things worth preserving when editing:
   color-mode script, which follows `prefers-color-scheme`, is deliberately
   not included, so the app looks the same for everyone unless someone
   chooses otherwise.
+- **Shape, depth, space and motion are tokens too** (`--app-radius*`,
+  `--app-shadow*`, `--app-space-*`, `--app-duration`): see [ui.md](ui.md#tokens-no-one-off-values).
 - **Colors are the `--app-*` tokens at the top of `style.css`.** Change a
   token, not a rule. The block under them hands the tokens to Bootstrap's
   `--bs-*` variables; components Bootstrap compiles colors into

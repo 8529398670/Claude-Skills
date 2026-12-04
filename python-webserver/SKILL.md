@@ -481,6 +481,11 @@ but stay consistent with the patterns already there:
   Give each its own file in `static/js/` with its own `init()`, included
   from the HTML. Do not keep appending to `app.js` -- `keys.js` is the
   worked example.
+- **Read `references/ui.md` before the first screen.** The app already has
+  its own icon and color (`app.accent`, `app.initials`; a logo goes in
+  `static/icon.png`), and every corner, shadow, gap and transition is a token
+  in `style.css`. New CSS uses the tokens, never a hex color, a px radius or a
+  shadow of its own, so a new screen matches the rest and follows the theme.
 - **New user actions are undoable.** Anything that changes what the page
   shows or stores goes through `Undo.run( { label , do , undo } )` (or
   `Undo.record` once it has happened), so Ctrl+Z / Ctrl+Y cover it. Deletes
@@ -1159,6 +1164,10 @@ Read these when the task goes past "scaffold and build features":
   `config.yaml` through the image, TLS/reverse-proxy expectations, the secret
   key, backups, stopping, health vs readiness and a scrape setup, streams
   through a proxy, operating the container, and running without Docker.
+- `references/ui.md` -- how the app looks: the generated icon and accent
+  (`app.accent`, `app.initials`, a logo in `static/icon.png`), the shape,
+  depth, space and motion tokens, the style1 and style2 looks, and what a screen needs
+  before it is done. Read before adding any screen, card, dialog or page.
 - `references/frontend.md` -- the language.yaml contract in detail, the
   no-build-step rule and how to vendor a library, the JS file conventions,
   Bootstrap, the sidebar/screen shell, and the light-mode CSS structure.
