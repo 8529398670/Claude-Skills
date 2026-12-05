@@ -180,8 +180,7 @@
   --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
   --app-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.35);
 }
-/* app.look style2 (server/brand sets data-look from it): neutral surfaces,
-   modest corners, light grey shadows and color-only motion. */
+/* app.look style2 (server/brand sets data-look from it). */
 :root[data-look="style2"] {
   --app-radius-sm: 0.375rem;
   --app-radius: 0.5rem;
@@ -483,10 +482,6 @@ progress { accent-color: var(--app-second); }
 .nav-link-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .nav-link-sub { font-size: 0.8rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-link-sub:empty { display: none; }
-/* A viewer changes nothing (the server's ViewOnly guard refuses it with 403
-   view_only), so the controls that would, marked data-write, are not shown.
-   App.init sets data-view-only on <html> for a viewer. */
-html[data-view-only] [data-write] { display: none !important; }
 .sidebar-heading {
   margin: 1rem 0 0.25rem;
   padding: 0 var(--bs-nav-link-padding-x);
@@ -900,4 +895,12 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A viewer reads and changes nothing (role viewer): app.js marks <html>
+   data-view-only, and every control that writes carries data-write. The
+   server refuses those calls anyway (403 view_only); this only keeps them out
+   of sight. Bootstrap has no class for "hidden under a parent's state". */
+[data-view-only] [data-write] {
+  display: none !important;
 }

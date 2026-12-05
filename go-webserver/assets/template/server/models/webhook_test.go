@@ -36,6 +36,15 @@ func TestValidWebhook( t *testing.T ) {
 	if ValidWebhook( "x" , "https://a.example" , []string{ EventWebhookTest } ) { t.Fatal( "the test event is not a subscription" ) }
 }
 
+// The limits count characters, as Python's len() does, not bytes.
+func TestWebhookLimitsCountCharacters( t *testing.T ) {
+	events := []string{ EventUserCreated }
+	if ValidWebhook( strings.Repeat( "é" , 80 ) , "https://a.example" , events ) == false { t.Error( "80 two-byte characters is a name of 80" ) }
+	if ValidWebhook( strings.Repeat( "é" , 81 ) , "https://a.example" , events ) { t.Error( "81 characters is too long" ) }
+	if ValidWebhook( "x" , "https://a.example/" + strings.Repeat( "é" , 2000 - len( "https://a.example/" ) ) , events ) == false { t.Error( "2000 characters is a url of 2000" ) }
+	if ValidWebhook( "x" , "https://a.example/" + strings.Repeat( "é" , 2001 - len( "https://a.example/" ) ) , events ) { t.Error( "2001 characters is too long" ) }
+}
+
 func TestPurgeWebhooksKeepsWhatIsRecent( t *testing.T ) {
 	store := testStore( t )
 	old := time.Now().UTC().Add( -8 * 24 * time.Hour )

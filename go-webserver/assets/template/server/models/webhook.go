@@ -8,6 +8,7 @@ import (
 	sort "sort"
 	strings "strings"
 	time "time"
+	utf8 "unicode/utf8"
 
 	db "{{MODULE_PATH}}/server/db"
 	encryption "{{MODULE_PATH}}/server/encryption"
@@ -131,8 +132,9 @@ func ValidWebhook( name string , url string , events []string ) ( result bool ) 
 
 // ValidWebhookName is the name half of ValidWebhook, for a rename.
 func ValidWebhookName( name string ) ( result bool ) {
-	trimmed := strings.TrimSpace( name )
-	result = len( trimmed ) >= 1 && len( trimmed ) <= webhookNameMax
+	// Characters, not bytes: an 80-letter name in another script is still 80.
+	length := utf8.RuneCountInString( strings.TrimSpace( name ) )
+	result = length >= 1 && length <= webhookNameMax
 	return
 }
 
@@ -140,7 +142,8 @@ func ValidWebhookName( name string ) ( result bool ) {
 // webhooks.CheckURL's job here too.
 func ValidWebhookTarget( target WebhookTarget ) ( result bool ) {
 	url , events := target.URL , target.Events
-	if len( url ) < 1 || len( url ) > webhookURLMax || len( events ) == 0 { return }
+	length := utf8.RuneCountInString( url )
+	if length < 1 || length > webhookURLMax || len( events ) == 0 { return }
 	for _ , event := range events {
 		known := event == WebhookAllEvents
 		for _ , candidate := range WebhookEvents {

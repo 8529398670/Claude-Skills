@@ -3,6 +3,78 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After ad1a6f8
+
+Fixes only, so Python matches Go where the two had drifted. No new route,
+screen, setting or button, no config, no migration.
+
+- **A key's stored role that is not admin, user or viewer acts as `viewer`**
+  (it acted as `user`). `users.lower_role` falls to viewer for an unknown role,
+  and `api_keys.narrow_role` no longer substitutes `user` first.
+- **Maintenance is checked before the viewer guard** (`app/main.py`): a
+  viewer's write during maintenance gets the 503, not the 403. The 503 JSON
+  body now carries `"code": "maintenance"`, which joins `ERROR_CODES`
+  (`app/core/error_codes.py`), `ErrorReply.code` and `MaintenanceReply` in
+  `app/apidocs/__init__.py`, and the skill's list of codes.
+- **Five more security headers** in `PLAIN_HEADERS` (so on every response):
+  `x-xss-protection: 0`, `cross-origin-embedder-policy: require-corp`,
+  `origin-agent-cluster: ?1`, `x-download-options: noopen`,
+  `x-permitted-cross-domain-policies: none`. An app whose own pages load
+  another origin's images or scripts without CORS or CORP headers needs a
+  look at `cross-origin-embedder-policy`.
+- **Revoking or deleting a key clears `may_sign_in` and `may_mint_keys` on the
+  keys it minted, and revokes minted keys that were deleted** (`revoke_minted_tx`
+  in `app/models/api_keys.py`), as Go's `revokeKeysMintedByTx` does.
+- **`POST /api/logs/events` answers 400 `malformed request body`** when an event
+  does not decode as Go's `uiEvent` (text where text goes, a list of text for
+  `fields`, objects for `detail` and `client`), instead of skipping it
+  (`decodes_as_events` in `app/routes/logs.py`).
+- **MCP: a failure outside a tool call is a JSON-RPC `-32603` `internal error`**
+  (`INTERNAL_ERROR` in `app/mcp/protocol.py`), detail in the log. A tool that
+  raises is still a tool result with `isError`. The id and params checks stay.
+- **`/api/me` capabilities end `admin_sessions, owner_sign_in, user_theme`**
+  (`capabilities` in `app/routes/account.py`), the order Go lists them in.
+- **A job whose `last_started` is in the future counts as due** (`Registry.run_due`
+  in `app/core/jobs.py`).
+- **Job notes in Go's words** (`app/core/housekeeping.py`): `purge` is
+  `expired N accounts, removed N sessions, N login links, N keys, N invite links,
+  N challenges, N webhook rows` (a part for each feature the app has, zeros
+  included), and `backup` is `wrote <file>, removed N old`.
+- **`/metrics` text matches Go's** (`app/core/metrics.py`): the HELP lines, the
+  job gauges as whole seconds, and `_sum` and `app_uptime_seconds` written as
+  Go's `%g` (`go_float`).
+- **Webhooks: receivers dedupe on the payload's `id`.** A resend is a new delivery
+  with a new `X-Webhook-Delivery` and the same payload `id`; the comment in
+  `app/core/webhooks.py` and `references/architecture.md` said the opposite.
+- **Route docs:** `GET /api/account/storage` no longer says 0 is no quota
+  (`files.quota_bytes_per_user` must be above 0), and `GET /api/files` says it lists
+  ready files only.
+- **`docker/Dockerfile` also copies `config/api.md` (`openapi`) and
+  `config/mcp.json` and `config/mcp.md` (`mcp`)**, which `app/core/assets.py`
+  reads. The trailing `# feature:x` marker on a COPY line is removed by
+  `prune.py` from every scaffolded Dockerfile, kept or not, so it never reaches
+  Docker.
+- **Turning sign-in on for a service account's key answers 403 `service_account`**
+  (it was a 500): `set_my_key_sign_in` in `app/routes/api_keys.py`.
+- **A viewer may call `POST /api/bulk/account/sessions/revoke`**, as it may end a
+  single session (`VIEW_ONLY_ALLOWED` in `app/core/security.py`).
+- **`manage`'s help lists `admin|user|viewer`** for `--role` on `create-login` and
+  `create-key`. `set-disabled` keeps `--enable` to re-enable.
+- `references/architecture.md` said files have no MCP tools; every file route has
+  one except the chunk upload.
+- Touches also `config/api.json`, `config/api.md`, `config/mcp.json` and
+  `config/mcp.md` (regenerate with `scripts/api_docs.sh`).
+
+**Test:** a viewer's write in `full` maintenance, a revoked parent key's minted
+children, `/metrics`, `/api/me`, and the Webhooks screen's Resend.
+
+**`static/` and `config/language.yaml` are now identical to go-webserver's** (fixes, taken with the frontend):
+- The viewer UI is Go's: a `view-only-banner` above the screens (`app.view_only_badge`, `app.view_only_body`), the plain `display-name-text` in place of the rename form, and `data-write` on the Appearance and Shortcuts links. The sidebar `view-only-badge` and `nav.view_only` are gone; `App.showViewOnly` replaces the inline view-only code in `app.js`, and `style.css` takes Go's `[data-view-only] [data-write]` rule.
+- A viewer's own file names are plain text (`files.js`). An invite link whose people join as viewers says so (`invite_links.viewer_note`).
+- The Role picker lists user, viewer, admin with `admin.role_picker_label` and `admin.make_viewer_confirm`; the expiry note is `admin.expires_note`. `admin.role_select_label`, `admin.role_confirm`, `admin.expires_line` and `invite_links.role_user` / `role_viewer` are removed; an invite's role options use `admin.role_user` and `admin.role_viewer`.
+- `api.js` gains `setUserExpiry`. The `index.html` navigation comment, `portal.js`, `settings.js` and `vendor/README.md` are reworded to match.
+- `language.yaml` differs from go-webserver's only in `settings.apply_scripts_help` (no `scripts/build.sh` here).
+
 ## After bf763ee
 
 **Upgrade `brand`: every app gets its own monogram icon and accent color, and a choice of two looks (`app.look`: style1 or style2).**
@@ -31,10 +103,12 @@ Marks: `app/core/brand.py`, `/js/brand.js`, `--app-radius`, `app-brand-mark`
   brand, the docs title and the error page show `/icon.svg` (`.app-brand`,
   `.app-brand-mark`). The error page's and docs pages' tab titles follow
   `nav.page_title`.
-- `theme.js`: the Default theme takes `Brand.accent`, `Brand.second` and
-  `Brand.second_dark` when `brand.js` loaded. A saved theme list keeps its
-  own copy of Default. `scripts/check_themes.js` takes an optional JSON list
-  of brands and checks each one's Default.
+- `theme.js`: a new built-in theme, Mono (`id: "mono"`, `since: 4`, right
+  after Default, inside the appearance block), takes `Brand.accent`,
+  `Brand.second` and `Brand.second_dark`; it is left out when `brand.js` did
+  not load. Default keeps its blue and teal. `language.yaml` gets
+  `theme.preset_mono`. `scripts/check_themes.js` takes an optional JSON list
+  of brands and checks each one's Mono.
 - `style.css`: shape, depth, space and motion tokens (`--app-space-*`,
   `--app-radius*`, `--app-shadow*`, `--app-duration`, `--app-ease`) mapped onto
   Bootstrap's radius and shadow variables, and the style1 look (floating

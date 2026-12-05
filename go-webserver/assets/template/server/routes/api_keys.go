@@ -526,6 +526,9 @@ func ( handlers *Handlers ) setMyAPIKeySignIn( c fiber.Ctx , in *apiKeySignInReq
 	case errors.Is( set_err , models.ErrAPIKeyMinted ):
 		err = refuse( fiber.StatusBadRequest , set_err.Error() )
 		return
+	case errors.Is( set_err , models.ErrServiceAccount ):
+		err = serviceAccountRefusal()
+		return
 	case set_err != nil:
 		err = set_err
 		return

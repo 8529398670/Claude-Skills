@@ -8,7 +8,7 @@ const path = require( "path" );
 const vm = require( "vm" );
 
 // An argument is a JSON list of brands (server/brand: what /js/brand.js
-// defines), and each one's Default theme is checked too: TestEveryAccentIsReadable
+// defines), and each one's Mono theme is checked too: TestEveryAccentIsReadable
 // passes every palette color.
 const source = fs.readFileSync( path.join( __dirname , ".." , "static" , "js" , "theme.js" ) , "utf8" );
 function load( brand ) {
@@ -36,7 +36,7 @@ Theme.builtIn.forEach( ( theme ) => add( Theme , theme , "" ) );
 const brands = process.argv[ 2 ] ? JSON.parse( process.argv[ 2 ] ) : [];
 brands.forEach( ( brand ) => {
   const Branded = load( brand );
-  add( Branded , Branded.builtIn[ 0 ] , "accent " + brand.accent + ": " );
+  add( Branded , Branded.builtIn.find( ( theme ) => theme.id === "mono" ) , "accent " + brand.accent + ": " );
 } );
 
 let failed = 0;

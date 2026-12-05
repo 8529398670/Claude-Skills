@@ -6,6 +6,7 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
+	apidoc "{{MODULE_PATH}}/server/apidoc"
 	middleware "{{MODULE_PATH}}/server/middleware"
 	models "{{MODULE_PATH}}/server/models"
 	security "{{MODULE_PATH}}/server/security"
@@ -34,7 +35,9 @@ func ( handlers *Handlers ) Maintenance( c fiber.Ctx ) ( err error ) {
 		err = handlers.ErrorPages.Send( c , fiber.StatusServiceUnavailable , "" )
 		return
 	}
-	err = c.Status( fiber.StatusServiceUnavailable ).JSON( fiber.Map{ "error": "this app is in maintenance mode" , "maintenance": mode } )
+	body := apidoc.ErrorBody( fiber.StatusServiceUnavailable , "this app is in maintenance mode" , apidoc.CodeMaintenance )
+	body[ "maintenance" ] = mode
+	err = c.Status( fiber.StatusServiceUnavailable ).JSON( body )
 	return
 }
 

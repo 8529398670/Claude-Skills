@@ -1,0 +1,98 @@
+# 13. Conformance
+
+## Purpose
+
+How to tell that an implementation, a template or a port, meets this spec.
+Three layers, from cheapest to most thorough: shared test vectors, black-box
+checks against a running server, and the templates' own test suites, which a
+port re-creates.
+
+## Rules
+
+- **CONF-1** A port MUST pass every shared test vector below, reading the file
+  as it is (no hand-copied cases).
+- **CONF-2** Every reply a port gives on a route in `config/api.json` MUST
+  validate against that route's reply schema, and every refusal against `Error`.
+  Both templates check this in their route tests; a port SHOULD do the same.
+- **CONF-3** A running port MUST pass `scripts/contract_check.sh <base_url>`
+  (from either template) with an admin key of a service account on stdin. It is
+  read-only and reports PASS / WARN / FAIL per part of the portal contract.
+- **CONF-4** The shared vector files MUST stay byte-identical between the two
+  templates. Each template's tests read its own copy.
+- **CONF-5** `tests/test_spec_coverage.py` in this folder MUST pass: every
+  route, MCP tool, config key and language.yaml group in either template is
+  named in the spec section that owns it.
+- **CONF-6** A behavior change to either template updates the spec section that
+  owns it in the same change. A rule both templates no longer follow is marked
+  *withdrawn*, not deleted.
+
+## Shared test vectors
+
+| File | Go copy | Python copy | Proves |
+|---|---|---|---|
+| `webhook_cases.json` | `server/webhooks/webhook_cases.json` | `app/tests/webhook_cases.json` | `signatures`: exact `t=<ts>,v1=<hex>` header for a secret, timestamp and body; `blocked` / `allowed` / `urls`: which webhook target addresses are refused (see `08-background.md`) |
+| `yaml_edit_cases.json` | `server/config/testdata/yaml_edit_cases.json` | `app/tests/yaml_edit_cases.json` | Comment-preserving in-place edits of config.yaml: each case is `{name, input, edits:[{path, value}], deletes?, output}`, or `error` instead of `output` for an edit that must be refused (see `09-config.md`) |
+
+Vectors kept inside one template's tests only: the subkey derivation
+(`server/encryption/subkey_test.go`, Go). A port SHOULD reproduce it; moving it
+into a shared JSON file is an open question.
+
+Contract files that are themselves conformance data: `config/api.json`
+(shapes), `config/mcp.json` (tool list per role), `config/defaults.yaml`
+(keys, defaults, apply modes), `config/language.yaml` (string keys).
+
+## What each test suite proves
+
+The Go suite (`*_test.go`, `go test ./...`) and the Python suite
+(`app/tests/test_*.py`) mirror each other file for file. A port re-creates them
+from this table; the third column is where the behavior is specified.
+
+| Area | Go | Python | Spec |
+|---|---|---|---|
+| Login links, reuse, expiry, races | `routes/login_links_test.go`, `models/login_token_test.go` | `test_login_tokens.py` | 03 |
+| Who handed out a way in, what survives losing the right | `routes/ways_in_test.go` | `test_ways_in.py` | 03, 04 |
+| Sessions and devices | `routes/sessions_test.go` | `test_sessions.py` | 03 |
+| Passwords | `routes/passwords_test.go` | `test_passwords.py` | 03 |
+| Two-factor | `routes/two_factor_test.go` | spread over `test_ways_in.py`, `test_passwords.py`, `test_sessions.py`, `test_attempts.py` (no file of its own: a gap) | 03 |
+| Invite links, PINs, name matching | `routes/invite_links_test.go`, `models/invite_link_test.go` | `test_invite_links.py` | 03 |
+| Guess limiter | `models/attempts_test.go` | `test_attempts.py` | 03 |
+| Admin user routes, owner ladder | `routes/admin_test.go`, `routes/actor_audit_test.go` | `test_admin_users.py`, `test_actor_audit.py` | 03 |
+| API keys, lineage, minting, rotation | `routes/api_keys_test.go`, `key_lineage_test.go`, `key_rotation_test.go` | `test_api_keys.py`, `test_key_lineage.py`, `test_key_minting.py`, `test_key_rotation.py` | 04 |
+| MCP, and every key route has a tool | `routes/mcp_test.go`, `mcp_parity_test.go`, `bulk_mcp_test.go` | `test_mcp_parity.py` | 04 |
+| Portal contract | `routes/contract_test.go`, `portal_conformance_test.go`, `portal_test.go` | `test_portal_contract.py`, `test_portal_conformance.py`, `test_portal_account.py` | 04, 11 |
+| Typed request checks, same 400 words in both | `routes/typed_routes_test.go`, `apidoc/routegen/routegen_test.go` | `test_typed_routes.py`, `test_route_list.py` | 05 |
+| Error codes, error pages | `routes/error_codes_test.go`, `middleware/error_pages_test.go` | `test_error_codes.py`, `test_error_pages.py` | 05 |
+| Paging, bulk routes, no-store | `routes/pagination_test.go`, `bulk_test.go`, `no_store_test.go` | `test_pagination.py`, `test_bulk.py`, `test_no_store.py` | 05 |
+| Rate limits | `middleware/ratelimit_test.go` | `test_rate_limit.py` | 05 |
+| API docs match the code | `routes/openapi_test.go`, `api_docs_test.go`, `api_docs_md_test.go` | `test_openapi.py`, `test_api_docs.py`, `test_api_docs_md.py` | 05 |
+| Feature switches off and back on | `routes/switches_test.go` | `test_switches.py` | 01 |
+| Files | `routes/files_test.go`, `models/file_test.go` | `test_files.py`, `test_files_routes.py` | 06 |
+| Sealing, migrations, soft delete, re-seal | `db/sealing_test.go`, `db/migrate_test.go`, `models/soft_delete_test.go`, `models/reseal_test.go` | `test_sealing.py`, `test_migrations.py`, `test_soft_delete.py` | 02 |
+| Subkeys, key rotation | `encryption/subkey_test.go`, `rotate/rotate_test.go` | `test_rotate.py`, `test_config_secret.py` | 07 |
+| Jobs | `jobs/jobs_test.go` | `test_jobs.py`, `test_jobs_routes.py` | 08 |
+| Webhooks | `webhooks/webhooks_test.go`, `routes/webhooks_test.go`, `models/webhook_test.go` | `test_webhooks.py` | 08 |
+| Activity log, IP names | `logs/logs_test.go`, `middleware/request_log_test.go`, `routes/ip_names_test.go` | `test_logs.py`, `test_ip_names.py`, `test_ip_names_routes.py` | 08 |
+| SSE | `stream/stream_test.go` | `test_sse.py` | 08 |
+| Maintenance, monitoring | `middleware/maintenance_test.go`, `routes/maintenance_test.go`, `routes/monitoring_test.go` | `test_maintenance.py`, `test_monitoring.py` | 08 |
+| Backups, stopping cleanly | `backup/backup_test.go` | `test_backup.py`, `test_graceful.py` | 08 |
+| Config: schema, live reload, edits, public URL, scripts | `config/*_test.go` | `test_config_schema.py`, `test_config_live.py`, `test_yaml_edit.py`, `test_public_url.py`, `test_scripts.py` | 09, 11 |
+| Settings screen | `routes/settings_test.go` | `test_settings_routes.py` | 09 |
+| Frontend hard rules, static serving, themes | `static/frontend_rules_test.go`, `static/static_test.go`, `static/theme_test.go`, `assets/assets_test.go`, `routes/themes_test.go` | `test_frontend_rules.py`, `test_static_files.py`, `test_themes.py`, `test_theme_routes.py` | 10 |
+| Shortcuts, About, brand | `routes/shortcuts_test.go`, `about_test.go`, `brand/brand_test.go` | `test_shortcuts.py`, `test_about.py`, `test_brand.py` | 10 |
+| Control socket | `control/control_test.go` | (none: no socket) | 11 |
+
+## Porting checklist
+
+1. Read `SPEC.md`, then `01` and `03`.
+2. Load the four contract files; generate route stubs from `api.json`.
+3. Implement `07` (crypto) and `02` (storage) first, and pass the vectors.
+4. Implement `03` and `04`, re-creating the tests in the table above.
+5. Serve the shared `static/` and `config/language.yaml` unchanged; implement `05`, `10`.
+6. Implement `06`, `08`, `09`, `11` features in any order.
+7. Run `contract_check.sh` against the running port.
+
+## Why
+
+The vectors exist because two implementations otherwise drift on exactly the
+details nobody re-reads: an HMAC input, a YAML comment. See
+`go-webserver/references/architecture.md` "Webhooks" and "Live configuration".

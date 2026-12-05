@@ -155,7 +155,7 @@ func TestTheCodesSayWhy( t *testing.T ) {
 	// <<< feature:api_keys
 
 	// The error handler's answers: a 429, a 405.
-	app := fiber.New( fiber.Config{ ErrorHandler: middleware.NewErrorHandler( nil ) } )
+	app := fiber.New( fiber.Config{ ErrorHandler: middleware.NewErrorHandler( nil , nil ) } )
 	app.Get( "/busy" , func( c fiber.Ctx ) ( err error ) { err = fiber.ErrTooManyRequests; return } )
 	app.Get( "/wrong" , func( c fiber.Ctx ) ( err error ) { err = fiber.ErrMethodNotAllowed; return } )
 	for path , want := range map[ string ]string{ "/busy": apidoc.CodeRateLimited , "/wrong": apidoc.CodeInvalid } {

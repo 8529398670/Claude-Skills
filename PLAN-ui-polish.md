@@ -9,9 +9,9 @@ the first pass, and its icon shows consistently.
 |---|---|
 | API URLs | Leave JSON raw. Browsers show a generic icon for non-HTML responses; accepted. |
 | App icon | Generated monogram SVG: app initials on an accent color. |
-| Accent color | Hashed from the app name into the look's curated palette (pastels for style1, clear accents for style2); `config.yaml` can override. |
-| Accent use | Themes the UI too: buttons, links, focus rings, selection. |
-| Look | Both, picked by `app.look` [live]: style1 (default: pastels, rounder shapes, gentle motion) or style2 (clear accents, neutral surfaces, modest corners, grey shadows, color-only motion). Style2 added 2026-12-04. |
+| Accent color | Hashed from the app name into the look's palette; `config.yaml` can override. |
+| Accent use | The Mono theme (added 2026-12-04): buttons, links, focus rings, selection in the accent. Default stays blue and teal. |
+| Look | Both, picked by `app.look` [live]: style1 (default) or style2. Style2 added 2026-12-04. |
 | Motion | Style1: 180ms ease, button press, card lift. Style2: 150ms color and shadow only. Both honour `prefers-reduced-motion`. |
 | UI rules | Design tokens; consistent page shell on every page. |
 | Rules live in | `references/ui.md` per skill, plus tokens and shell built into the template. |

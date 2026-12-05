@@ -302,9 +302,8 @@ def narrow_role(account_role: str, key_role: str) -> str:
     trusting what was stored, is what makes demotion work. If an admin mints
     an admin key and later becomes an ordinary user, the row still says admin
     -- and every request it authenticates is treated as a user. A viewer
-    account's admin key acts as a viewer."""
-    if not valid_role(key_role):
-        key_role = ROLE_USER
+    account's admin key acts as a viewer. A stored role that is not one of
+    the three fails closed to viewer (lower_role)."""
     return lower_role(account_role, key_role)
 
 
@@ -577,8 +576,12 @@ def revoke_minted_tx(tx: Transaction, key_id: str) -> int:
                 continue
             seen.add(child_id)
             queue.append(child_id)
-            if record.get("revoked_at") is None and record.get("deleted_at") is None:
+            if record.get("revoked_at") is None:
+                # A deleted child is revoked too, so restoring it later does
+                # not bring it back. Both key rights go with it.
                 record["revoked_at"] = now
+                record["may_sign_in"] = False
+                record["may_mint_keys"] = False
                 tx.put(BUCKET_API_KEYS, child_id, record)
                 revoked += 1
             login_tokens.void_links_minted_by_key(tx, child_id)

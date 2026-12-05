@@ -10,6 +10,7 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
+	apidoc "{{MODULE_PATH}}/server/apidoc"
 	config "{{MODULE_PATH}}/server/config"
 	errorpage "{{MODULE_PATH}}/server/errorpage"
 	language "{{MODULE_PATH}}/server/language"
@@ -49,7 +50,7 @@ func TestFullMaintenanceLeavesOnlyTheOwnersSession( t *testing.T ) {
 		t.Fatalf( "the owner was refused: %d %v" , status , reply )
 	}
 	status , reply := alice.do( t , http.MethodGet , "/api/team" , nil )
-	if status != fiber.StatusServiceUnavailable || reply[ "maintenance" ] != "full" {
+	if status != fiber.StatusServiceUnavailable || reply[ "maintenance" ] != "full" || reply[ "code" ] != apidoc.CodeMaintenance {
 		t.Fatalf( "%d %v" , status , reply )
 	}
 	// >>> feature:api_keys

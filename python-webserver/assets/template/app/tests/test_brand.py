@@ -63,7 +63,7 @@ class BrandTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_every_accent_is_readable(self) -> None:
-        """theme.js builds the Default theme from the accent; check_themes.js
+        """theme.js builds the Mono theme from the accent; check_themes.js
         holds it to every readability check, in light and dark."""
         brands = [
             asdict(brand.from_settings("x", accent, look=look))

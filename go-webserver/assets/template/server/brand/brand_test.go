@@ -48,7 +48,7 @@ func TestInkReadsOnEveryAccent( t *testing.T ) {
 	}
 }
 
-// Every palette color, as the Default theme, holds to the same contrast as
+// Every palette color, as the Mono theme, holds to the same contrast as
 // the built-in themes: theme.js's own maths, run by scripts/check_themes.js.
 func TestEveryAccentIsReadable( t *testing.T ) {
 	node , err := exec.LookPath( "node" )

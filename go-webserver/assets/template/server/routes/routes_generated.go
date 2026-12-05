@@ -89,7 +89,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	// >>> feature:files
 	apidoc.Mount( app , "GET" , "/api/account/storage" , apidoc.Op{
 		Summary: "Your storage",
-		Description: "How many bytes your files use, and your quota (0 is no limit).",
+		Description: "How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
 		Tag: "Files",
 		Feature: "files",
 		Errors: []int{ 401 , 404 },
@@ -614,7 +614,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.restoreMyFile , handlers.featureGuards()[ "files" ] , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "GET" , "/api/files" , apidoc.Op{
 		Summary: "List your files",
-		Description: "Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.",
+		Description: "Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.",
 		Tag: "Files",
 		Feature: "files",
 		Errors: []int{ 400 , 401 , 404 },
@@ -1553,7 +1553,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "GET /api/files" , handlers.listMyFiles , mcp.Tool{
 		Name: "files_list",
 		Title: "List your files",
-		Description: "Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.",
+		Description: "Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.",
 		ReadOnly: true,
 		Enabled: handlers.filesOn,
 	} , nil ) )
@@ -1605,7 +1605,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForRoute( "GET /api/account/storage" , handlers.myStorage , mcp.Tool{
 		Name: "my_storage",
 		Title: "Your storage",
-		Description: "How many bytes your files use, and your quota (0 is no limit).",
+		Description: "How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
 		ReadOnly: true,
 		Enabled: handlers.filesOn,
 	} , nil ) )

@@ -1227,8 +1227,9 @@ hours, and the sixth failure gives up. Finished deliveries stay listed for 7 day
 Each run sends at most 50.
 
 **Delivery is at least once.** A crash between the send and recording it sends it
-again, so a receiver dedupes on `X-Webhook-Delivery`. A retry sends the same bytes
-with the same id.
+again, so a receiver dedupes on the payload's `id`. A retry sends the same bytes
+with the same `X-Webhook-Delivery`, and a resend the same bytes under a new one, so
+only the payload `id` is stable across both.
 
 **Events are a fixed list** in `server/models/webhook.go`, because their names are a promise to
 whoever receives them, which the activity log's free-text messages are not:
@@ -1378,7 +1379,10 @@ no record once it is a day old. It removes the record first, so a crash leaves a
 stray for the next run rather than a record pointing at nothing. That is also why
 deleting an account needs no code for files.
 
-`file.uploaded` and `file.deleted` go to webhooks. There are no MCP tools.
+`file.uploaded` and `file.deleted` go to webhooks. MCP has tools for files (`files_start_upload`,
+`files_finish_upload`, `files_list`, `files_get`, `files_download_url`, `files_rename`,
+`files_delete`, `files_restore`, `my_storage`, and the admin ones); only the chunk upload route has
+none, since MCP messages are JSON and the bytes go over HTTP to the `chunk_url` the start tool returns.
 
 ### Sending a file from a script
 

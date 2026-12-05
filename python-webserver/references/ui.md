@@ -64,10 +64,10 @@ a second, so it runs once per change of setting, off the event loop.
 icon, because the reply is JSON, not a page with a `<head>`. That is expected;
 do not wrap API replies in HTML to fix it.
 
-**The accent is the Default theme.** `theme.js` builds the Default theme from
+**The accent is the Mono theme.** `theme.js` builds the Mono theme from
 `Brand.accent` and `Brand.second` (light) and `Brand.second_dark` (dark), so
-the buttons match the tab icon. Text colors are still worked out by
-`theme.js` until they read. `test_every_accent_is_readable` (`app/tests/test_brand.py`)
+in Mono the buttons match the tab icon; Default stays blue and teal. Text
+colors are still worked out by `theme.js` until they read. `test_every_accent_is_readable` (`app/tests/test_brand.py`)
 runs `scripts/check_themes.js` over every color of both palettes; a color added to
 `brand.PALETTES` has to pass it. A hand-set `app.accent` is not checked: the
 Appearance screen shows any pair that falls short.
@@ -95,20 +95,10 @@ mistake: it will not follow the theme or dark mode.
 
 ## The look: style1 or style2
 
-style1 is soft and pastel; style2 is clean and neutral.
-
 `app.look` picks one of two looks. Both use the same tokens and the same
 markup; `brand.js` sets `data-look` on `<html>` and `style.css` swaps the
 token values (the `[data-look="style2"]` rules), so a screen is written once
 and looks right in either.
-
-| | `style1` (default) | `style2` |
-|---|---|---|
-| Accent | a pastel; the initials are its own deep shade | a clear color white reads on |
-| Second color | the accent's hue, deeper | a slate grey with a little of the accent |
-| Corners | round (`--app-radius` 1rem) | modest (0.5rem) |
-| Shadows | soft, tinted with the second color | light, grey |
-| Motion | buttons press in, `.app-lift` cards rise | color and shadow only |
 
 For both:
 

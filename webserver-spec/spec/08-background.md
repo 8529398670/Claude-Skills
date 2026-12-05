@@ -1,0 +1,535 @@
+# 08. Background work, logs, live updates and operations
+
+## Purpose
+
+Everything the server does when nobody is asking: the job registry and the
+built-in jobs, signed outbound webhooks, the activity log, live updates to open
+pages, maintenance mode, health and metrics, backups, and the order in which
+all of it stops. Rule prefixes: JOB (jobs and shutdown), HOOK (webhooks), LOG
+(activity log), LIVE (streams and reload), MAINT (maintenance mode), MON
+(monitoring), BAK (backups).
+
+## Rules
+
+### Jobs
+
+- **JOB-1** Background work MUST run as named jobs in one registry. Each job has
+  a unique name, an interval, and a function that returns a one-line note or an
+  error. Registering a name twice is a programming error and MUST fail at
+  startup. A job MUST NOT start while the same job is still running; the
+  overlapping attempt is refused, not queued.
+- **JOB-2** A scheduler tick every 30 seconds starts each job that is due. A job
+  is due when it has never started, or `now - last_started >= interval`.
+  `last_started` is written to the database **before** the run (and `runs` is
+  incremented), so due times survive a restart and a job that crashes the
+  process is not retried in a tight loop.
+- **JOB-3** A job's record keeps `name`, `runs`, `last_started`, `last_finished`,
+  `last_ok`, `last_note`, `last_error`, `last_success` and `last_failure`.
+  A panic or exception inside a job MUST be caught and recorded as a failure
+  with the error text; it never stops the scheduler.
+- **JOB-4** A failed run MUST write a `system` log entry (`background job
+  failed`, detail `job` and `error`) and call the failure hook, which queues the
+  webhook `job.failed` (`{job}`). The job named `webhooks` is the exception: its
+  own failure never queues an event, so a broken delivery cannot feed itself.
+- **JOB-5** `POST /api/owner/jobs/{name}/run` ("Run now", owner only, session or
+  key as `api.json` says) starts the job at once in the background and answers
+  202; entry `job_run` (detail `name`). A name that is not registered is 404
+  `not found`. A job that is already running is 409 `job already running`. Run
+  now does not make a job exempt from its own checks (the scheduled backup job
+  still answers `not due`, BAK-12).
+- **JOB-6** `GET /api/owner/jobs` lists every job with `name`,
+  `interval_seconds`, `running`, `interrupted`, `runs`, `next_due`,
+  `last_started`, `last_finished`, `last_ok`, `last_note`, `last_error`.
+  `interrupted` is true when a start has no later finish and the job is not
+  running now (the process died mid-run). `next_due` is `last_started +
+  interval`, or now for a job that has never run.
+- **JOB-7** Built-in jobs. Each runs every hour unless noted:
+
+  | Name | Does | Present when |
+  |---|---|---|
+  | `purge` | in this order: expires accounts past their expiry; removes expired sessions and login links; then dead API keys, dead invite links, expired two-factor challenges, and webhook rows (deleted endpoints past their undo window, deliveries finished more than 7 days ago) | always; each cleaner only with its feature |
+  | `prune-logs` | LOG-23 | logs enabled when the process started |
+  | `backup` | BAK-11 | feature `backups` |
+  | `files` | FILE-24 | feature `files` (runs with the switch off) |
+  | `webhooks` | HOOK-14, **every 60 seconds** | feature `webhooks` |
+
+  A job whose feature switch is off MUST do nothing and report a note saying so
+  (`switched off`, `off`), not fail.
+- **JOB-8** Stopping: the registry's stop waits at most 5 seconds for running
+  jobs and cancels nothing; a job still running after that is abandoned, and the
+  process exits without waiting for it. Jobs MUST therefore be safe to cut off
+  at any point (database writes before file deletes, FILE-24).
+
+### Webhooks
+
+- **HOOK-1** Feature `webhooks` (switch `webhooks.enabled`, live). Off, every
+  route answers 404, no event is queued, nothing is sent, and the job's note is
+  `switched off`. Stored endpoints and deliveries are kept.
+- **HOOK-2** An **endpoint** has an id, a name (1-80 characters after trim), a
+  target URL (1-2000 characters), a list of events (never empty), a sealed
+  signing secret (the `webhooks` subkey, `07-crypto.md`), `enabled`, and the
+  soft-delete pair. It is managed only by the owner, in a browser session; there
+  are no MCP tools for it.
+- **HOOK-3** The event names are exactly: `user.created`, `user.disabled`,
+  `user.deleted`, `api_key.created`, `api_key.revoked`, `invite_link.created`,
+  `invite_link.revoked`, `job.failed`, `file.uploaded`, `file.deleted`.
+  `webhook.test` exists only for HOOK-15 and is never subscribable. An endpoint
+  subscribes to a list of names, or to `*`, which means every event except
+  `webhook.test`. A stored list that lacks a name an event has since gained does
+  not receive it, but `*` always does. `GET /api/owner/webhooks/events` lists the
+  names.
+- **HOOK-4** The `data` of each event holds ids and labels only, never secrets
+  or the target URL:
+
+  | Event | `data` keys |
+  |---|---|
+  | `user.created` | `user_id`, `display_name`, `role`, and `invite_link_id` when it came from an invite |
+  | `user.disabled` | `user_id`, `disabled` |
+  | `user.deleted` | `user_id` |
+  | `api_key.created` | `key_id`, `user_id`, `name`, `role`, and `created_by` when a key made it |
+  | `api_key.revoked` | `key_id`, `user_id` |
+  | `invite_link.created` | `link_id`, `label` |
+  | `invite_link.revoked` | `link_id` |
+  | `job.failed` | `job` |
+  | `file.uploaded` | `file_id`, `user_id`, `name`, `size` |
+  | `file.deleted` | `file_id`, `user_id`, `name` |
+  | `webhook.test` | `webhook_id` |
+
+- **HOOK-5** The body of a delivery is one JSON object with `id` (a random
+  event id), `event`, `created_at`, `data`, and, when someone caused the event,
+  `actor` (`actor_user_id`, `actor_name`, `actor_key_id`, `actor_key_name`, those
+  that apply). The body is rendered **once**, when the event is queued, and
+  stored byte for byte; every attempt and every resend sends those exact bytes.
+- **HOOK-6** Events use an **outbox**: emitting an event writes one delivery
+  record per matching, enabled endpoint, in the same step as the change that
+  caused it, then wakes the `webhooks` job so it goes out within moments rather
+  than a minute. A failure to queue MUST NOT fail the caller. Delivery is
+  at-least-once: a receiver MUST be able to see the same event twice.
+- **HOOK-7** A delivery is a `POST` of the stored body with these headers:
+
+  | Header | Value |
+  |---|---|
+  | `Content-Type` | `application/json` |
+  | `User-Agent` | `webhooks` |
+  | `X-Webhook-Event` | the event name |
+  | `X-Webhook-Delivery` | the delivery record's id |
+  | `X-Webhook-Signature` | `t=<unix seconds>,v1=<hex>` |
+
+- **HOOK-8** The signature is HMAC-SHA256, lowercase hex. The key is the
+  endpoint's signing secret as text, including its `whsec_` prefix, as UTF-8
+  bytes. The message is the ASCII timestamp, a dot, then the body bytes:
+  `"<t>.<body>"`. `t` is taken fresh on every attempt, so a retry carries a new
+  timestamp over the same body. A receiver SHOULD reject a timestamp more than a
+  few minutes old. Both templates read the shared vector (secret, timestamp,
+  body, expected header) from `webhook_cases.json`, and a new implementation
+  MUST pass it (`13-conformance.md`).
+- **HOOK-9** The secret is `whsec_` followed by 24 random bytes in base64url.
+  It is shown once, in the reply to create and to rotate (`/rotate-secret`),
+  and never again.
+- **HOOK-10** An attempt succeeds on any 2xx answer. Redirects are NOT followed
+  (a 3xx is a failure), the response body is not used, and each attempt has a
+  total timeout of `webhooks.timeout_seconds` (10, 1-60).
+- **HOOK-11** Retries: a failed attempt that may succeed later schedules the
+  next one after 1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours, for
+  attempts 1 to 5. The sixth failure sets status `failed` for good. A failure
+  that cannot get better is final at once: the endpoint is off, deleted or
+  missing (`the endpoint is off`), the target fails the check of HOOK-12, or the
+  signing secret cannot be unsealed (`the signing secret could not be read`).
+- **HOOK-12** The target MUST be public. The check runs when an endpoint is
+  created, when its target changes, and again before **every** send:
+  - a full `https` URL with a host, no user-info, at most 2000 characters
+    (`http` only while `webhooks.allow_private_targets` is on, default off);
+  - the host is not `localhost`, not `*.localhost`, and not an IP literal in a
+    blocked range (an IPv4-mapped IPv6 address is judged as its IPv4 form);
+  - a host name passes this static check and is judged at connect time.
+- **HOOK-13** The **dialled address** MUST be checked too: after the name is
+  resolved, every address, and the one actually connected to, is tested against
+  the blocked ranges, and a blocked one is never connected to (this defeats DNS
+  rebinding and names that resolve to private space). No proxy environment
+  variable may redirect the request. Blocked ranges: `0.0.0.0/8`, `10.0.0.0/8`,
+  `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`,
+  `192.0.0.0/24`, `192.0.2.0/24`, `192.168.0.0/16`, `198.18.0.0/15`,
+  `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `::/128`,
+  `::1/128`, `64:ff9b::/96`, `100::/64`, `2001:db8::/32`, `2002::/16`,
+  `fc00::/7`, `fe80::/10`, `ff00::/8`.
+- **HOOK-14** Each run of the `webhooks` job sends at most 50 deliveries that are
+  `pending` with `next_attempt_at` due, oldest first, and reports `sent <n>,
+  failed <m>`, `nothing to send` or `switched off`. A finished delivery
+  (`delivered` or `failed`) is kept 7 days, then removed by `purge`.
+- **HOOK-15** Owner routes (names in `api.json`, tag Webhooks): list and create
+  endpoints; `/enabled`, `/rename`, `/target`, `/rotate-secret`, `/delete`,
+  `/restore` on `{webhook_id}`; `POST .../test`; `GET .../deliveries`; and
+  `POST .../deliveries/{delivery_id}/resend`.
+  - Rename and target changes take an optional `expect` (the current name, or
+    the current target); a mismatch is 409 (for the target, `the webhook was
+    changed somewhere else in the meantime`).
+  - Test queues a `webhook.test` delivery to that endpoint only and answers 202.
+    A switched-off endpoint still gets the delivery, which fails with `the
+    endpoint is off`.
+  - Deliveries list newest first, paged, without bodies.
+  - Resend works only on a `failed` delivery (else 409 `delivery_not_failed`; no
+    such delivery is 404 `no such delivery`), creates a **new** delivery record
+    with a new id and the **same body**, and answers 202.
+  - Because the body is stored, a resend carries the original payload `id`
+    while `X-Webhook-Delivery` is the new record's id. A receiver MUST therefore
+    deduplicate on the payload `id`, not on the header.
+  - Delete and restore follow the soft-delete rule (`02-data-model.md`).
+- **HOOK-16** Validation: name 1-80 after trim, URL 1-2000, at least one known
+  event. The messages are `name must be 1-80 characters, the url at most 2000,
+  and at least one known event picked` (create), `name must be 1-80 characters`
+  (rename) and `the url must be at most 2000 characters, with at least one known
+  event picked` (target).
+- **HOOK-17** Activity entries: `webhook created` (detail
+  `webhook_id`, `name`), `webhook enabled set`, `webhook renamed`, `webhook
+  target changed` (detail `webhook_id`, `events`), `webhook secret rotated`,
+  `webhook deleted`, `webhook restored`, `webhook delivery resent`. The target
+  URL MUST NOT be logged.
+
+### Activity log
+
+- **LOG-1** Piece `logs`. The server MUST keep an activity log of what happened,
+  never of what was said. Whether the log runs is `logs.enabled` (restart).
+  Off, nothing is written, nothing is read, the Logs screen is gone, and
+  `/api/logs/events` answers 404.
+- **LOG-2** The log is one file per UTC day: `<app dir>/logs/YYYY-MM-DD.jsonl`.
+  When a file reaches `logs.max_file_mb` (50), the next lines go to a new part
+  `YYYY-MM-DD.N.jsonl`. After compression (LOG-23) a file ends `.jsonl.gz`. A
+  restart continues in the newest uncompressed part of today.
+- **LOG-3** A line is one JSON object. With `server.encrypt_at_rest` on, a line
+  is instead `base64(nonce(24) || ciphertext || tag(16))` (standard base64) under
+  the `logs` subkey (`07-crypto.md`). A reader tells them apart by a first
+  character of `{`. It MUST also open lines sealed with `secret.key` itself,
+  from before subkeys. A line longer than 1 MiB or that cannot be read is
+  skipped, never fatal.
+- **LOG-4** Writes MUST never block a request. Entries go to an in-memory queue
+  of 10 000; when it is full the entry is dropped and counted. The count is
+  shown on the Logs screen and as the metric `app_logs_dropped_total`; when
+  drops have happened a `warn` entry `<n> log entries dropped: the writer fell
+  behind` is written. The writer flushes every second or every 200 lines.
+- **LOG-5** An entry has `ts`, `kind`, `level`, `request_id`, `actor`
+  (`user_id`, `name`, `role`, `method` of `session`, `api_key` or `anon`,
+  `key_id`, `key_name`), `ip`, `ua` (at most 300 characters), `request`
+  (`method`, `path`, `status`, `ms`, `bytes_out`, `referer`), `ui` (`action`,
+  `screen`, `target`, `fields`, `detail`, `at`), `client`, `msg` (at most 500)
+  and `detail`. Fields that do not apply are left out.
+- **LOG-6** Kinds: `request`, `ui`, `auth`, `admin`, `error`, `system`. Levels:
+  `info`, `warn`, `error`. A response with status 500 or above is kind `error`
+  and level `error`; 400-499 is level `warn`. `auth` and `admin` entries carry a
+  free-text `msg` and a `detail` of ids and names only; the helper that writes
+  them adds the actor to `detail`.
+- **LOG-7** Every request is logged once, after it finishes, as kind `request`,
+  except: `/api/logs/events`, `/api/health`, `/api/ready`, `/metrics`,
+  `/api/owner/logs*` (so reading the log does not fill it), and static assets
+  unless `logs.static_assets` (false).
+- **LOG-8** Never logged, anywhere: request or response bodies, cookies, the
+  `Authorization` header, an API key's secret. In a logged path, the segment
+  after `/login/` or `/join/` becomes `…`. In a query string, the value of any
+  of `token`, `key`, `secret`, `code`, `credential`, `csrf_token`, `pin`,
+  `password`, `password_digest`, `challenge`, `recovery_code` (keys matched
+  without regard to case) becomes `…`. A path is capped at 300 characters and
+  the referer, redacted the same way, at 300.
+- **LOG-9** Each request has an id: 16 hex characters made by the server (a
+  caller-supplied value is ignored). It is the `X-Request-ID` response header on
+  **every** response, the `request_id` of its log entries, the `request_id` of a
+  5xx JSON body, and printed on the error page. The id is made by the outermost
+  middleware, so even a refused request has one.
+- **LOG-10** `logs.echo` (true) prints one console line per logged request,
+  `[req] METHOD PATH STATUS ms IP name`. `logs.ui_clicks` (true) tells the page
+  whether to send click events (`logs_ui_clicks` in `/api/me`).
+- **LOG-11** Client events: `POST /api/logs/events` takes `{tab, events[]}`,
+  answers `{accepted}`. It is feature `logs`: 404 when the log is off. Allowed `action` values:
+  `session_start`, `nav`, `click`, `submit`, `undo`, `redo`, `error`,
+  `fetch_fail`; others are dropped. At most 50 events per call and 600 per
+  account per minute (sliding window; the rest are dropped, not refused).
+- **LOG-12** The server MUST bound every client-supplied field: `tab` 32
+  characters, `screen` and `target` 120, `at` 40, `fields` at most 30 entries of
+  at most 60 characters; `detail` and `client` are kept only when their JSON is
+  at most 2048 bytes and strings inside are cut to 200. `error` and `fetch_fail`
+  events are level `error`. `client` is read only from `session_start`. The
+  server, never the client, sets `ts`, actor, `ip`, `ua`.
+- **LOG-13** The owner's Logs routes (names in `api.json`, tag Logs) answer 404
+  `not_found` to anyone but the owner's browser session, so their existence is
+  not shown. They are: the days list (`q`), one day (`days/{date}`), its
+  download, its delete, prune, the live stream (LIVE-6), and the ip-names
+  list, set and remove.
+- **LOG-14** The days list returns, per day, `date`, `bytes`, `parts`,
+  `compressed`, `entries`, `errors` and, for a search, `matches`; plus
+  `total_bytes`, `dropped` and `settings` (the `logs.*` keys and `encrypted`).
+  A search leaves out days with no matches.
+- **LOG-15** One day pages with `before` (a line number, 0 or more) and `limit`
+  (1-1000, default 200) and returns entries newest first, each with its line
+  `pos` and `ip_name`, and `next` for the following page. A malformed date is 400
+  `bad_day`.
+- **LOG-16** Download of a day answers `application/x-ndjson` with
+  `Content-Disposition: attachment; filename="logs-<date>.jsonl"`, plain
+  (decrypted, decompressed) lines oldest first, each with `ip_name` added.
+- **LOG-17** Deleting a day removes all its parts; today's log cannot be deleted
+  (409 `logs_today`). 
+- **LOG-18** Search: the query is split into terms that are **all** required. A
+  bare word matches anywhere in the lowercased entry JSON or in the `ip_name`; a
+  `"quoted phrase"` is one term; `key:value` filters; a comma in the value means
+  OR; a leading `-` negates the term. Keys: `kind`, `level`, `user` (a name
+  substring or an exact id; an entry without a user id never matches), `status`
+  (a code, or `4xx` or `5xx`), `method`, `path` (prefix), `ip` (prefix, or a
+  substring of its name), `action`, `screen`. An unknown key, or one with an
+  empty value, is treated as free text. A query never fails.
+- **LOG-19** ip-names label addresses on screen. A target is an address or a
+  CIDR range, stored normalised: IPv4-mapped IPv6 unwrapped, any zone dropped, a
+  range masked to its network, a range covering one address stored as that
+  address. A name is 1-80 characters after trim. Bad input is 400
+  `bad_ip_target` or `bad_ip_name`. Names are added when the log is **read**, never
+  written into the file, and the most specific match wins (exact address, then
+  the narrower range, then the wider). Entries `ip name set` and `ip name
+  removed` (detail `target`).
+- **LOG-20** Retention keys (all `[live]`): `logs.retention_days` (30, 1-3650),
+  `logs.max_total_mb` (500), `logs.max_file_mb` (50, from 1 to `max_total_mb`),
+  `logs.compress_after_days` (1, 0 or more; 0 never compresses).
+- **LOG-21** Prune (the `prune-logs` job, and `POST` prune for the owner, which
+  answers `{compressed, deleted, bytes_before, bytes_after}`) works on whole UTC
+  days and MUST never touch today. In order:
+  1. a day older than `retention_days` is deleted;
+  2. a day at least `compress_after_days` old (when above 0) is gzipped part by
+     part, each written to a temporary name and renamed into place;
+  3. while the total exceeds `max_total_mb`, the oldest day is deleted.
+- **LOG-22** Shutdown MUST flush: the logger is the last thing to close, so the
+  `server stopped` entry and everything queued before it reach the disk
+  (JOB-9).
+- **LOG-23** The job `prune-logs` runs LOG-21 hourly and reports what it did.
+  It is registered only when the log was enabled at start.
+
+### Live updates
+
+- **LIVE-1** Two kinds of server-sent stream exist: the owner's log stream and,
+  while developing, the frontend reload. Both MUST be cheap and closable.
+- **LIVE-2** One hub carries event streams. It MUST serve at most 8 clients at
+  once; a ninth gets 503 with JSON `{"error":"too many live streams"}`. Each
+  client has a queue of 16 messages, and a nudge for a client whose queue is
+  full is dropped rather than waited for: a stream carries "something changed",
+  not data.
+- **LIVE-3** A stream response has `Content-Type: text/event-stream`,
+  `Cache-Control: no-store` and `X-Accel-Buffering: no`. It starts with
+  `retry: 5000` (a blank line ends it) and one `event: changed` / `data: 1`
+  frame, so a client reads once at connect. A heartbeat comment `: ping` follows
+  every 15 seconds. `HEAD` answers the headers only.
+- **LIVE-4** Every write to a stream has a 30-second deadline; a stalled reader
+  must not hold a slot. Access is re-checked on **every** heartbeat, and the
+  stream ends when the check says no or a write fails (a session that was
+  signed out or demoted stops receiving at the next ping).
+- **LIVE-5** Closing the hub (shutdown) ends every open stream and refuses new
+  ones, so a stream never delays stopping.
+- **LIVE-6** `GET /api/owner/logs/stream` sends `event: changed` after new log
+  entries are flushed, at most once per second. The page then re-reads through
+  the normal Logs routes. Its access check is that the session still belongs to
+  the owner.
+- **LIVE-7** Frontend live reload is `GET /api/live?boot=<id>&since=<stamp>`: a
+  long poll of up to 25 seconds, answered `Cache-Control: no-store` with `{boot,
+  stamp, changed}`. `boot` is new on each process start; a page whose `boot`
+  differs reloads, as does a `changed` of null. The server looks at the
+  modification time and size of the static files every 300 ms and ignores names
+  starting with a dot. Closing the watcher answers waiting requests.
+- **LIVE-8** `server.live_reload` (restart): `auto` turns it on only for a
+  development build (`version` is `dev`; Go also needs static files served from
+  disk rather than embedded), `always`, or `never`. When off, the route does not
+  exist and answers 404.
+
+### Maintenance mode
+
+- **MAINT-1** Piece `maintenance`. `server.maintenance` is `none`, `read_only` or
+  `full` (live). Any other value is refused when the config loads. The mode is
+  reported to pages as `maintenance` in `/api/me`; the banner text
+  `server.announcement` is a separate setting.
+- **MAINT-2** Always open in every mode: `/api/health`, `/api/ready`, `/metrics`,
+  `/api/language`, `/api/me`, `/api/logout`, `/api/login`, `/api/login/options`,
+  `/api/login/two-factor`, `/api/login/password`, `/login`, `/login/*`, and
+  static assets that are not HTML. Signing in must work so the owner can get in.
+- **MAINT-3** `read_only` lets `GET` and `HEAD` through and refuses every other
+  method, and also refuses `/join`, `/join/*`, `/api/join/*` (feature
+  `invite_links`) and `POST /mcp`. `full` refuses everything not in MAINT-2.
+- **MAINT-4** The owner's **browser session** is exempt from refusal. An owner's
+  API key is not. The check fails closed: if the actor cannot be determined, the
+  request is refused. The command line `manage` and the control socket are not
+  requests and are unaffected; jobs keep running.
+- **MAINT-5** A refusal is 503 with `Retry-After: 300`. A browser page request
+  (`GET` or `HEAD`, not under `/api`, `/mcp` or `/metrics`, with `Accept`
+  containing `text/html`) gets the error page; everything else gets JSON
+  `{"error":"this app is in maintenance mode","code":"maintenance","maintenance":"<mode>"}`. This body
+  has no `code` field.
+- **MAINT-6** The path is normalised before it is compared, so case or a
+  trailing slash cannot slip past. The check runs after the actor is loaded and
+  inside the request log, so refusals are logged.
+
+### Monitoring
+
+- **MON-1** `GET /api/health` is public, touches nothing, and answers 200
+  `{"ok":true}`. The `health` subcommand does `GET
+  http://127.0.0.1:<port>/api/health` with a 2-second timeout and needs 200.
+- **MON-2** `GET /api/ready` is public and answers 200 `{"ok":true}` or 503
+  `{"ok":false}`. It is ready only when the database answers, the schema version
+  is the latest, and the owner record is readable. It waits at most 2 seconds,
+  and concurrent callers share one check. It is not logged and counts against the
+  general rate budget.
+- **MON-3** Feature `metrics`: `GET /metrics` exists only with `metrics.enabled`
+  (false) **and** `auth.api_keys`; otherwise 404. It accepts an **admin API key
+  only**; a browser session is refused. It is not logged. The answer is
+  Prometheus text, `Content-Type: text/plain; version=0.0.4; charset=utf-8`.
+- **MON-4** Metrics live in memory and reset on restart. Every family has `HELP`
+  and `TYPE` lines, an `app_` prefix and no path labels (path labels would let
+  attackers grow memory):
+
+  | Family | Type | Labels |
+  |---|---|---|
+  | `app_http_requests_total` | counter | `method`, `status_class` |
+  | `app_http_request_duration_seconds` | histogram | `le` only |
+  | `app_http_requests_in_flight` | gauge | |
+  | `app_uptime_seconds` | gauge | |
+  | `app_logs_dropped_total` | counter | |
+  | `app_job_last_success_timestamp_seconds` | gauge | `job` |
+  | `app_job_last_failure_timestamp_seconds` | gauge | `job` |
+
+  `method` is one of a fixed list or `OTHER`; `status_class` is `1xx` to `5xx`.
+  Histogram buckets: 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 and
+  `+Inf`. Event streams are left out of the duration histogram. A job gauge is
+  written only for a job that has such a time.
+- **MON-5** The request id of LOG-9 is part of monitoring: it MUST be on every
+  response and in every 5xx body, so a report can be matched to a log line.
+
+### Backups
+
+- **BAK-1** `manage backup` and `manage restore` are core and always present.
+  Scheduled backups are the feature `backups` (`backups.enabled`, default
+  false).
+- **BAK-2** A backup is one `.tar.gz` (gzip level 1) containing `manifest.json`,
+  `app.db`, `config.yaml`, the `storage/` tree, and `secret.key` only when asked
+  (`include-key`). It MUST NOT contain `logs/`, `uploads/` or symbolic links.
+- **BAK-3** Names are `backup-YYYYMMDD-HHMMSS.tar.gz` (manual) and
+  `auto-YYYYMMDD-HHMMSS.tar.gz` (scheduled), UTC. A backup is written to a
+  temporary `.backup-*` file in the target directory, synced, then renamed; an
+  existing target is refused, never overwritten. `-out` may be a file or a
+  directory. The default directory is `<app dir>/backups`.
+- **BAK-4** The manifest is JSON with `format` (1), `app`, `created_at`,
+  `schema_version`, `encrypt_at_rest`, `key_fingerprint` and `contains_key`. The
+  fingerprint is the first 16 hex characters of SHA-256 of
+  `key-fingerprint-v1:` followed by the key's hex.
+- **BAK-5** The database copy MUST be a consistent snapshot taken while the
+  server runs. `storage/` is copied as is (finished files never change,
+  FILE-14). A file that shrinks while being read fails the backup.
+- **BAK-6** Without `include-key`, the archive does not hold the key; the
+  manifest's fingerprint tells which key a backup needs (BAK-9).
+- **BAK-7** Restore needs the server stopped, and checks twice (the database
+  lock, or the server lock file) that it is. It MUST ask for explicit
+  confirmation (`-yes` / `--yes`).
+- **BAK-8** Restore unpacks into a `.restore-*` directory inside the app dir and
+  validates every entry first: only the allowed names, no absolute paths, no
+  `..`, no backslashes, only regular files and directories, no duplicates. The
+  manifest must have `format` 1, a `schema_version` not newer than this build,
+  and the archive must hold `app.db`. Its `encrypt_at_rest` MUST equal the
+  current `config.yaml`'s.
+- **BAK-9** The key is found by the manifest's fingerprint, trying in order:
+  the key file named with `-key-file` / `--key-file`, the current
+  `secret.key`, the one inside the archive. If none matches, restore is refused
+  and the message names the fingerprint. When the key differs from the current
+  one, or the records are sealed the older way, the records are re-keyed onto the
+  current key. `secret.key` is never rewritten.
+- **BAK-10** After the restored database reads back, the swap is done by
+  renames, never deletes: `app.db` becomes `app.db.before-restore-<stamp>`,
+  `storage/` becomes `storage.before-restore-<stamp>`, and the archive's
+  `config.yaml` is kept as `config.yaml.from-backup-<stamp>`. A failed rename of
+  the database rolls the rest back. The live `config.yaml` is never replaced.
+- **BAK-11** The job `backup` runs hourly, but only writes when due: when
+  there is no `auto-` backup, or the newest is older than `backups.interval_hours`
+  (24, at least 1) less 5 minutes. After writing it keeps the newest
+  `backups.keep` (7, at least 1) `auto-` backups, never touching manual ones,
+  removes `.backup-*` and `.snapshot-*` leftovers older than 24 hours, and
+  writes the `system` entry `scheduled backup written` (detail `path`, `bytes`,
+  `removed`).
+- **BAK-12** The job's notes are `off` (feature switched off), `not due`
+  (also what Run now answers when nothing is due), and `wrote <name>`.
+
+### Stopping cleanly
+
+- **JOB-9** On a stop signal the process MUST stop in this order, so no
+  accepted work is lost and the log is complete: first stop taking new work and
+  close the live streams and the reload watcher (LIVE-5); then let in-flight
+  requests finish for up to 10 seconds; then stop the job registry (JOB-8); then
+  write the `server stopped` entry and close the logger, flushing it (LOG-22);
+  then close the database. The container's stop timeout MUST be longer than the
+  sum (20 seconds in both templates' `docker/run.sh`). Job threads left
+  running at exit MUST NOT keep the process alive.
+
+## Wire formats
+
+- Schemas in `api.json` (names): the job row, the webhook endpoint and
+  delivery rows, the log day list, day page, ip-name rows, and the client event
+  batch. Tags: Jobs, Webhooks, Logs, Monitoring.
+- Webhook delivery: headers of HOOK-7; the signature header
+  `X-Webhook-Signature: t=<unix seconds>,v1=<hex>`; the body of HOOK-5. The
+  shared test vector is `webhook_cases.json`.
+- Log line (plain): one JSON object per line, fields of LOG-5. Sealed: one base64
+  string per line.
+- Stream frames: `retry: 5000`, `event: changed` + `data: 1`, `: ping`.
+- Refusals: maintenance 503 body (MAINT-5); too many streams 503 `{"error":"too
+  many live streams"}`.
+- Error codes named here: 404 `not found`, 409 `job already running`, 409
+  `delivery_not_failed`, 404 `no such delivery`, 400 `bad_day`, 409 `logs_today`,
+  400 `bad_ip_target`, 400 `bad_ip_name`.
+- Config keys: `webhooks.enabled`, `webhooks.timeout_seconds`,
+  `webhooks.allow_private_targets`, `logs.enabled` (restart), `logs.retention_days`,
+  `logs.max_total_mb`, `logs.max_file_mb`, `logs.compress_after_days`,
+  `logs.static_assets`, `logs.ui_clicks`, `logs.echo`, `server.maintenance`,
+  `server.announcement`, `server.live_reload` (restart), `metrics.enabled`,
+  `backups.enabled`, `backups.interval_hours`, `backups.keep`.
+
+## State and flows
+
+Records: `jobs` (JOB-3), `webhooks` and `webhook_deliveries` (HOOK-2, HOOK-14),
+the log files on disk (LOG-2), `ip_names` (LOG-19).
+
+```
+event happens -> delivery row(s) pending -> webhooks job wakes
+   attempt n: check target (HOOK-12) -> dial + check address (HOOK-13)
+              -> POST signed body -> 2xx: delivered
+                                  -> else n<6: next_attempt_at = now + wait[n]
+                                  -> n=6 or unfixable: failed (owner may resend)
+```
+
+Wait after failed attempt 1..5: 1 min, 5 min, 30 min, 2 h, 12 h.
+
+Order of the stack for one request (outermost first): request id, request log,
+actor loading, maintenance check, the remaining guards of `05-http.md`.
+
+Stop order: signal; close streams and watcher; drain 10 s; stop jobs 5 s; `server
+stopped`; flush logger; close control socket and database.
+
+## Implementation notes
+
+| | Go | Python |
+|---|---|---|
+| Jobs | `server/jobs/jobs.go`, `housekeeping.go`, `files.go`; `server/models/job.go`; `server/routes/jobs.go` | `app/core/jobs.py`, `housekeeping.py`; `app/models/jobs.py`; `app/routes/jobs.py` |
+| Webhooks | `server/webhooks/webhooks.go`; `server/models/webhook.go`; `server/routes/webhooks.go`; vector `server/webhooks/webhook_cases.json` | `app/core/webhooks.py`; `app/models/webhooks.py`; `app/routes/webhooks.py`; vector `app/tests/webhook_cases.json` |
+| Sending | `http.Client` with a `Control` hook on the dialer (address check), `DisableKeepAlives`, reads up to 64 KiB of the answer | `http.client` with a guarded `_create_connection`, a `threading.Timer` deadline, never reads the answer |
+| Payload key order and `created_at` | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
+| Log writer | `server/logs/writer.go`, `store.go`, `entry.go`, `redact.go`, `query.go`, `off.go`; `server/middleware/request_log.go`, `request_id.go`; `server/models/ip_name.go`; `server/routes/logs.go`, `audit.go` | `app/core/logs.py`, `request_log.py`, `request_id.py`; `app/models/ip_names.py`; `app/routes/logs.py` |
+| SSE hub | `server/stream/stream.go`; log stream in `server/routes/logs.go` (`streamLogs`) | `app/core/sse.py`; log stream in `app/routes/logs.py` |
+| Live reload | `server/livereload/livereload.go`; polls from construction; walks hidden directories but ignores dotfiles | `app/core/live_reload.py`; polling starts at the first request; skips hidden directories |
+| Maintenance | `server/middleware/maintenance.go` | `app/core/maintenance.py` |
+| Metrics | `server/metrics/` | `app/core/metrics.py` (`go_float` reproduces Go's `%g`, so the text is the same) |
+| Health | `server/healthcheck/`; `server/routes/` health and ready | `app/core/healthcheck.py`; `app/routes/` health and ready |
+| Backups | `server/backup/backup.go`, `manage.go`, `control.go`; snapshot is a bbolt read transaction; `manage backup` can run against a live server through the control socket; flags `-out -include-key`, `-from -yes -key-file`; restore lock is the bbolt lock | `app/core/backup.py`, `manage.py`; snapshot is `VACUUM INTO`; opens the database directly; flags `--out --include-key`, `--from --yes --key-file`; restore lock is the server lock file; WAL and SHM files move with the database |
+| Manifest on restore | tolerates a missing `schema_version` | requires every field, including `schema_version` |
+| Shutdown | signal, then close control socket, log stream hub and reload watcher; drain (`drainWait` 10 s); deferred in order: stop jobs, `server stopped`, `logger.Close`, control close, store close | `graceful.Server` (`app/core/graceful.py`) runs `on_stop` first (hub and watcher); uvicorn waits up to 10 s (`timeout_graceful_shutdown`); lifespan shutdown then cancels the config watcher, stops jobs, closes the hub, writes `server stopped`, closes the logger (join up to 10 s); job threads are daemons |
+
+## Why
+
+- The outbox and why delivery is at-least-once, signing, the retry curve and
+  the SSRF defence: `references/architecture.md` "Webhooks".
+- Jobs persisted in the database and the Run now rule: "Background jobs".
+- Why the log records actions and never bodies, redaction, ip-names and the
+  search syntax: "The activity log".
+- Streams as a nudge instead of data, the heartbeat access check, and reload:
+  "Live updates".
+- Why the owner's browser session is exempt and the check fails closed:
+  "Maintenance mode".
+- Why health, ready and metrics are separate, and metrics are key-only:
+  "Monitoring".
+- Why the stop order ends with the logger: the Python reference's "Stopping
+  cleanly".

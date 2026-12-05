@@ -55,7 +55,9 @@
 # An unknown key is an error, not a silently ignored typo.
 
 app:
-  # Shown in the page title and the startup log. [restart]
+  # The app's name where the server needs one: the brand icon and the web
+  # manifest, the startup log, backups, and the MCP server's name. The page
+  # title is not this: it is app.title in language.yaml. [restart]
   name: "{{PROJECT_NAME}}"
 
   # Where this app's source lives, e.g. https://github.com/you/app -- just the
@@ -69,7 +71,7 @@ app:
   # One line on what this app is for, shown on the About screen. [live]
   description: ""
 
-  # The app's color: its icon, and the main color of the Default theme. Empty
+  # The app's color: its icon, and the main color of the Mono theme. Empty
   # picks one of app.look's colors from app.name, the same one every time;
   # set #rrggbb to choose. [live]
   accent: ""
@@ -80,9 +82,7 @@ app:
   # static/icon.png (512px or larger) in place. [live]
   initials: ""
 
-  # How the app looks: style1 (pastel accents, round corners, gentle
-  # motion) or style2 (clear accents, neutral surfaces, modest corners, color
-  # transitions only). references/ui.md has both. [live]
+  # How the app looks: style1 or style2. [live]
   look: "style1"
 
   # Adds About to the menu: the description above, the version, the source

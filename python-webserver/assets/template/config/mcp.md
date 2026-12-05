@@ -893,7 +893,7 @@ One file: its details, and for an unfinished upload how many pieces have arrived
 
 ## files_list
 
-Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.
+Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.
 
 |  |  |
 |---|---|
@@ -1035,7 +1035,7 @@ People with an active account, a page at a time: id and display name. Use the id
 
 ## my_storage
 
-How many bytes your files use, and your quota (0 is no limit).
+How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).
 
 |  |  |
 |---|---|

@@ -9,8 +9,8 @@ those settings changes every one of them on the next page load. An app with a
 real logo puts a square static/icon.png (512px or larger) in place and every
 one of them shows that instead.
 
-The accent is also the Default theme's main color (theme.js reads it from
-/js/brand.js), so the tab icon and the buttons on the page match.
+The accent is also the Mono theme's main color (theme.js reads it from
+/js/brand.js), so in Mono the tab icon and the buttons on the page match.
 
 Everything is drawn here, in plain Python, so the app needs no imaging
 library: the letters are Go Bold's outlines (app/core/brand_glyphs.py), filled
@@ -37,7 +37,7 @@ LOOK_STYLE2 = "style2"
 # by a hash of app.name. The same lists as Go's, so an app gets the same color
 # in either language.
 PALETTES = {
-    # Soft pastels, each dark enough that its own deep shade reads on it and
+    # style1's accents, each dark enough that its own deep shade reads on it and
     # light enough that near-black text does.
     LOOK_STYLE1: (
         "#f28fb3",  # rose
@@ -51,7 +51,7 @@ PALETTES = {
         "#6ccfc6",  # teal
         "#97a7f5",  # periwinkle
     ),
-    # Clear colors deep enough that white reads on them.
+    # style2's accents, deep enough that white reads on them.
     LOOK_STYLE2: (
         "#4338ca",  # indigo
         "#1d4ed8",  # blue
@@ -76,7 +76,7 @@ class Brand:
 
     name: str
     initials: str
-    # The main color: the icon's ground and the Default theme's accent in
+    # The main color: the icon's ground and the Mono theme's accent in
     # both modes.
     accent: str
     # app.look: style1 or style2. brand.js sets it on <html> as data-look,
@@ -85,7 +85,7 @@ class Brand:
     # The initials on the icon. Style1: the accent's own deep shade. Style2:
     # white, or near-black on an accent too light for white.
     ink: str
-    # The Default theme's second color in light and dark mode. Style1: the
+    # The Mono theme's second color in light and dark mode. Style1: the
     # accent's hue, a shade deeper for a light page and lighter for a dark
     # one. Style2: a slate grey with a little of the accent in it, so the page
     # stays neutral and the accent is the one color on it. The brand tests

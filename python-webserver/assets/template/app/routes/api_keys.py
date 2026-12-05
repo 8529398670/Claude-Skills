@@ -43,7 +43,7 @@ from app.models import RestoreError, api_keys, to_iso, users
 from app.models import webhooks  # feature:webhooks
 from app.routes.admin import DateTime, OkReply, UserIDPath
 from app.routes.helpers import refuse_key_born
-from app.routes.helpers import Dir, Page, Paged, Refused, act_on_refusals, get_config, get_store, match_rows, not_found, restore_refusal, sorted_page
+from app.routes.helpers import Dir, Page, Paged, Refused, act_on_refusals, get_config, get_store, match_rows, not_found, restore_refusal, service_account_refusal, sorted_page
 from app.routes.logs import audit
 from app.routes.logs import webhook_actor  # feature:webhooks
 
@@ -410,6 +410,8 @@ def set_my_key_sign_in(request: Request, body: SetKeySignIn) -> APIKey:
         raise Refused(400, "only a live key can be allowed to make sign-in links") from None
     except api_keys.APIKeyMintedError as refusal:
         raise Refused(400, str(refusal)) from None
+    except users.ServiceAccountError:
+        raise service_account_refusal() from None
     if key is None:
         raise Refused(404, "no such api key")
     audit(request, KIND_AUTH, "api key sign-in links changed", {"key_id": key.id, "may_sign_in": key.may_sign_in})

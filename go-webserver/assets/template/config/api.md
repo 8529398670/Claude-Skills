@@ -1259,7 +1259,7 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 
 Your storage
 
-How many bytes your files use, and your quota (0 is no limit).
+How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).
 
 |  |  |
 |---|---|
@@ -1491,7 +1491,7 @@ Runs POST /api/files/{file_id}/restore once per item: items holds each one's id 
 
 List your files
 
-Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.
+Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.
 
 |  |  |
 |---|---|
@@ -3890,7 +3890,7 @@ The shapes the routes above refer to by name.
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `code` | string | no | one of `not_authenticated`, `not_admin`, `view_only`, `session_only`, `owner_required`, `owner_protected`, `key_minting_off`, `service_account`, `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden` | On a 4xx: why, for a program to branch on (error is for a person). The list is closed. |
+| `code` | string | no | one of `not_authenticated`, `not_admin`, `view_only`, `session_only`, `owner_required`, `owner_protected`, `key_minting_off`, `service_account`, `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden`, `maintenance` | On a 4xx: why, for a program to branch on (error is for a person). The list is closed. |
 | `error` | string | yes |  |  |
 | `field` | string | no |  | On a 400 about one field: its name. |
 | `request_id` | string | no |  | On a 5xx: the reference that finds this failure in the log. |
@@ -3999,6 +3999,7 @@ One of these:
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `code` | string | yes | one of `maintenance` |  |
 | `error` | string | yes |  |  |
 | `maintenance` | string | yes | one of `read_only`, `full` |  |
 

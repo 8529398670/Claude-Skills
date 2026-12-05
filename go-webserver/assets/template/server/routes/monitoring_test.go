@@ -47,7 +47,7 @@ func newMonitored( t *testing.T , logging bool ) ( fixture *monitored ) {
 	handlers.Logs = logger // feature:logs
 	handlers.Metrics = metrics.New() // feature:metrics
 
-	app := fiber.New( fiber.Config{ ErrorHandler: middleware.NewErrorHandler( nil ) } )
+	app := fiber.New( fiber.Config{ ErrorHandler: middleware.NewErrorHandler( nil , nil ) } )
 	app.Use( middleware.RequestID() )
 	app.Use( middleware.Metrics( handlers.Metrics ) ) // feature:metrics
 	app.Use( middleware.Recover( settings ) )

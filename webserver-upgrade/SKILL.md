@@ -178,6 +178,14 @@ numbered commit messages have restarted before. Label anything that isn't a fix,
 as "Entry format" at the end of that file explains, or it reaches every app
 without anyone being asked.
 
+A change to what the server does also updates the section of
+`../webserver-spec/spec/` that owns it, in the same change, and its coverage
+check has to pass:
+
+```bash
+cd ~/.claude/skills/webserver-spec && python3 -B -m unittest discover -s tests
+```
+
 Uncommitted skill changes are not included in an update: a target is always a
 commit.
 

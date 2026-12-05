@@ -611,7 +611,8 @@ appears without a refresh. Its text is the `settings:` block in
 `static/js/theme.js` is loaded in `<head>`, before the stylesheet paints, and
 applies the kept theme at once, so a dark choice never flashes light.
 `Theme.builtIn` lists Default (first, and light: what a new browser shows) and
-ten ready-made themes -- ocean, forest, sepia, grape, cerise, pink, WSU (Wright
+eleven ready-made themes -- mono (the app's own color, from
+`/js/brand.js`), ocean, forest, sepia, grape, cerise, pink, WSU (Wright
 State University green and gold), OSU (Ohio State scarlet and gray), midnight,
 slate. Each has colors for both
 light and dark. A theme is `{ id , name , mode , accent , second , background? ,

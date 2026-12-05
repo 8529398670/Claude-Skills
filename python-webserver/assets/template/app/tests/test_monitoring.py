@@ -338,8 +338,8 @@ class MetricsSeriesTest(MonitoringTestCase):
         mark_started(self.store, "broken", utc_now())
         mark_finished(self.store, "broken", utc_now(), "", "disk full")
         text = self.scrape()
-        self.assertRegex(text, r'app_job_last_success_timestamp_seconds\{job="purge"\} \d+\.\d+\n')
-        self.assertRegex(text, r'app_job_last_failure_timestamp_seconds\{job="broken"\} \d+\.\d+\n')
+        self.assertRegex(text, r'app_job_last_success_timestamp_seconds\{job="purge"\} \d+\n')
+        self.assertRegex(text, r'app_job_last_failure_timestamp_seconds\{job="broken"\} \d+\n')
         self.assertNotIn('app_job_last_failure_timestamp_seconds{job="purge"}', text)
         self.assertNotIn('app_job_last_success_timestamp_seconds{job="broken"}', text)
         self.assertNotIn('job="prune-logs"', text)
@@ -351,7 +351,21 @@ class MetricsSeriesTest(MonitoringTestCase):
 
 
     # <<< feature:logs
+
+
+class GoFloatTest(unittest.TestCase):
+    def test_written_as_gos_percent_g_writes_it(self) -> None:
+        cases = {0.0: "0", 0.5: "0.5", 100.0: "100", 123456.0: "123456", 1234567.0: "1.234567e+06", 0.0001: "0.0001", 0.00001: "1e-05", 1.5e-05: "1.5e-05", 12.345: "12.345"}
+        for value, want in cases.items():
+            self.assertEqual(metrics.go_float(value), want)
+
+    def test_the_help_lines_are_gos(self) -> None:
+        text = metrics.Metrics().render(0, {})
+        self.assertIn("# HELP app_http_requests_total Requests answered, by method and status class.\n", text)
+        self.assertIn("# HELP app_uptime_seconds Seconds since the server started.\n", text)
 # <<< feature:metrics
+
+
 class ReadyTest(MonitoringTestCase):
     def test_ready_says_nothing_more(self) -> None:
         response = self.client.get("/api/ready")

@@ -1246,8 +1246,9 @@ hours, and the sixth failure gives up. Finished deliveries stay listed for 7 day
 Each run sends at most 50. An MCP tool runs its route's handler, so it fires the same events.
 
 **Delivery is at least once.** A crash between the send and recording it sends it
-again, so a receiver dedupes on `X-Webhook-Delivery`. A retry sends the same bytes
-with the same id.
+again, so a receiver dedupes on the payload's `id`. A retry sends the same bytes
+with the same `id` and the same `X-Webhook-Delivery`; a resend is a new delivery,
+with a new `X-Webhook-Delivery` and the same payload `id`.
 
 **Events are a fixed list** in `app/models/webhooks.py`, because their names are a promise to
 whoever receives them, which the activity log's free-text messages are not:
@@ -1263,7 +1264,7 @@ detail.
 **What a receiver gets** is a POST with this JSON body, and these headers:
 
 ```
-{"id":"<delivery id>","event":"user.created","created_at":"...","data":{...}}
+{"id":"<event id>","event":"user.created","created_at":"...","data":{...}}
 
 X-Webhook-Event:     user.created
 X-Webhook-Delivery:  <delivery id>
@@ -1400,7 +1401,8 @@ no record once it is a day old. It removes the record first, so a crash leaves a
 stray for the next run rather than a record pointing at nothing. That is also why
 deleting an account needs no code for files.
 
-`file.uploaded` and `file.deleted` go to webhooks. There are no MCP tools.
+`file.uploaded` and `file.deleted` go to webhooks. Every file route has an MCP tool
+except the chunk upload (`POST /api/files/{file_id}/chunks/{index}`): file bytes travel over HTTP.
 
 ### Sending a file from a script
 

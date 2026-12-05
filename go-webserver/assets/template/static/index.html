@@ -61,8 +61,9 @@
   <div class="app-shell">
     <!--
       Every signed-in screen is one entry here and one data-view section in
-      <main>. nav.js shows the one the URL hash names, and hides an entry
-      whose section the app left hidden (admin-only, switched off, ...).
+      <main>. nav.js shows the one the URL path names (an old #hash bookmark is
+      adopted once), and hides an entry whose section the app left hidden
+      (admin-only, switched off, ...).
       offcanvas-lg: a slide-in panel on a phone, a fixed column from lg up.
     -->
     <aside id="sidebar" class="offcanvas-lg offcanvas-start app-sidebar" tabindex="-1" aria-labelledby="sidebar-title" hidden>
@@ -397,7 +398,7 @@
             select is revealed only for an admin (see keys.js) because a key can
             never carry more permission than the account that owns it.
           -->
-          <section class="card" id="api-keys-panel" data-path="/account/api-keys" data-write hidden>
+          <section class="card" id="api-keys-panel" data-path="/account/api-keys" hidden>
             <div class="card-body">
               <h3 class="card-title" data-i18n="api_keys.heading"></h3>
               <p class="text-body-secondary" data-i18n="api_keys.description"></p>
@@ -411,7 +412,7 @@
               </p>
               <!-- <<< feature:openapi -->
 
-              <form id="create-key-form" class="row g-3 align-items-end" autocomplete="off">
+              <form id="create-key-form" data-write class="row g-3 align-items-end" autocomplete="off">
                 <div class="col-md">
                   <label for="key-name" class="form-label" data-i18n="api_keys.name_label"></label>
                   <input id="key-name" class="form-control" name="name" maxlength="80" required
@@ -480,7 +481,7 @@
             it. Nothing here the API keys card cannot do; it saves the reading.
             See mcp.js.
           -->
-          <section class="card" id="mcp-panel" data-write hidden>
+          <section class="card" id="mcp-panel" hidden>
             <div class="card-body">
               <h3 class="card-title" data-i18n="mcp.heading"></h3>
               <p class="text-body-secondary" data-i18n="mcp.description"></p>
@@ -510,7 +511,7 @@
                 </div>
               </fieldset>
 
-              <form id="mcp-key-form" class="row g-3 align-items-end" autocomplete="off">
+              <form id="mcp-key-form" data-write class="row g-3 align-items-end" autocomplete="off">
                 <div class="col-md">
                   <label for="mcp-key-name" class="form-label" data-i18n="mcp.name_label"></label>
                   <input id="mcp-key-name" class="form-control" name="name" maxlength="80" required />

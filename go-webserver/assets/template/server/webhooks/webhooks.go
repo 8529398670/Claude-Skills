@@ -5,7 +5,9 @@
 // returns; the webhooks job sends them. So a slow or dead receiver never holds
 // up a request, and a restart loses nothing. Delivery is at least once: a crash
 // between the send and writing down that it worked sends it again, so a
-// receiver dedupes on the delivery id.
+// receiver dedupes on the payload's "id", which stays the same through retries
+// and through a resend. The X-Webhook-Delivery header is a new value for a
+// resend, so it is not the thing to dedupe on.
 //
 // This is the only code in the template that calls an address someone typed,
 // which makes it the one place a server-side request forgery could start. The

@@ -6,6 +6,8 @@ from __future__ import annotations
 import unittest
 
 from app.core.maintenance import allows
+from app.models import users  # feature:api_keys
+from app.models import api_keys  # feature:api_keys
 from app.tests.route_support import RoutesTestCase
 
 NONE, READ_ONLY, FULL = "none", "read_only", "full"
@@ -54,7 +56,7 @@ class MaintenanceRoutesTest(RoutesTestCase):
         self.set_config(maintenance=FULL)
         self.assertEqual(self.call("GET", "/api/team", cookie=self.owner_cookie)[0], 200)
         status, reply = self.call("GET", "/api/team", cookie=self.user_cookie)
-        self.assertEqual((status, reply["maintenance"]), (503, FULL))
+        self.assertEqual((status, reply["maintenance"], reply["code"]), (503, FULL, "maintenance"))
         # >>> feature:api_keys
         # The owner's key is not the owner's session.
         response = self.request("GET", "/api/team", key=self.admin_key)
@@ -74,6 +76,20 @@ class MaintenanceRoutesTest(RoutesTestCase):
         status, _ = self.call("POST", "/api/account/rename", cookie=self.owner_cookie, body={"csrf_token": owner_csrf, "display_name": "Boss"})
         self.assertEqual(status, 200)
 
+    # >>> feature:api_keys
+    def test_a_viewers_write_meets_the_503_not_the_403(self) -> None:
+        """Maintenance is checked before the viewer guard, as in Go."""
+        viewer = users.create_user(self.store, "Vera", users.ROLE_VIEWER)
+        key, _ = api_keys.issue_api_key(self.store, viewer.id, "reader", users.ROLE_VIEWER, 3600)
+        body = {"display_name": "Vee"}
+        self.set_config(maintenance=READ_ONLY)
+        status, reply = self.call("POST", "/api/account/rename", key=key, body=body)
+        self.assertEqual((status, reply["code"]), (503, "maintenance"))
+        self.set_config(maintenance=NONE)
+        status, reply = self.call("POST", "/api/account/rename", key=key, body=body)
+        self.assertEqual((status, reply["code"]), (403, "view_only"))
+
+    # <<< feature:api_keys
     def test_it_applies_without_a_restart(self) -> None:
         for mode, status in ((NONE, 200), (FULL, 503), (NONE, 200)):
             self.set_config(maintenance=mode)

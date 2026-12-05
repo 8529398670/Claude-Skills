@@ -230,7 +230,8 @@
               "invalid",
               "conflict",
               "rate_limited",
-              "forbidden"
+              "forbidden",
+              "maintenance"
             ],
             "type": "string"
           },
@@ -566,6 +567,12 @@
       },
       "Maintenance": {
         "properties": {
+          "code": {
+            "enum": [
+              "maintenance"
+            ],
+            "type": "string"
+          },
           "error": {
             "type": "string"
           },
@@ -578,6 +585,7 @@
           }
         },
         "required": [
+          "code",
           "error",
           "maintenance"
         ],
@@ -623,7 +631,7 @@
             "type": "boolean"
           },
           "capabilities": {
-            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, user_theme, owner_sign_in.",
+            "description": "The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme.",
             "items": {
               "type": "string"
             },
@@ -2662,7 +2670,7 @@
     },
     "/api/account/storage": {
       "get": {
-        "description": "How many bytes your files use, and your quota (0 is no limit).",
+        "description": "How many bytes your files use, and your quota (files.quota_bytes_per_user, always above 0).",
         "operationId": "get_api_account_storage",
         "responses": {
           "200": {
@@ -8455,7 +8463,7 @@
     },
     "/api/files": {
       "get": {
-        "description": "Your uploaded files, a page at a time: id, name, type, size, state (uploading or ready) and when. next is the offset of the following page, or null on the last one.",
+        "description": "Your uploaded files, a page at a time: id, name, type, size, state (always ready: a file still uploading is not listed) and when. next is the offset of the following page, or null on the last one.",
         "operationId": "get_api_files",
         "parameters": [
           {

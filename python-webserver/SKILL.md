@@ -1122,6 +1122,7 @@ plus `"field"` on a 400 about one field. Show `error`, and branch on `code`.
 | `conflict` | a 409 |
 | `rate_limited` | a 429 |
 | `forbidden` | any other 403: a bad csrf token, a cross-origin call |
+| `maintenance` | a 503: the app is in maintenance mode |
 
 **Who did it.** Every admin action's log entry carries `actor_user_id` and
 `actor_name` in its detail. When the action came through a key, it also carries
@@ -1137,6 +1138,12 @@ GET calls. It prints one PASS, WARN or FAIL line per part of the contract.
 ## Reference files
 
 Read these when the task goes past "scaffold and build features":
+
+- `../webserver-spec/SPEC.md` -- the language-neutral spec of what this server
+  does, shared with the other webserver skill: numbered rules, wire formats, the
+  module map and the conformance tests. Read it to build an equivalent server
+  without the template, to port it, or to check a behavior change; update it in
+  the same change as the template.
 
 - `references/architecture.md` -- the auth model, passwords and what hashing
   them in the browser does and does not buy, two-factor sign-in, invite links (who they

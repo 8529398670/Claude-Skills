@@ -3,6 +3,110 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After ad1a6f8
+
+**Fixes from the Go and Python parity review. Every item is a fix; take them
+together.** Run `scripts/api_docs.sh` after (the route docs and the error code
+list changed) and the app's tests. These bring the Go template in line with the Python one,
+so a client sees one answer from either.
+
+- **A body over `server.body_limit` is answered like any other error.** The
+  server refuses it before middleware runs, so the answer had no `X-Request-ID`
+  and none of the security headers, and said "bad request". Now:
+  - `statusText` says "request body too large" for 413.
+  - `NewErrorHandler( pages , settings )` takes the settings. An answer with no
+    request id gets one, and the security headers `SecurityHeaders` sends
+    (`setSecurityHeaders`). `RequestID` calls the new `assignRequestID`.
+  - Callers change: `main.go`, and tests that build `NewErrorHandler( x )`
+    (`NewErrorHandler( x , nil )` leaves the headers off).
+- **HSTS follows `server.secure_cookies`, not the scheme.** fiber's helmet sent it
+  only on a request it saw as HTTPS, which behind Cloudflare Tunnel is never.
+  helmet is gone: `securityHeaderList` in `server/middleware/middleware.go` is the
+  plain list of headers (the same values helmet sent, plus `X-Robots-Tag`, the
+  same list python-webserver sends), `setSecurityHeaders` sets it, and adds
+  `Strict-Transport-Security: max-age=63072000; includeSubDomains` whenever
+  `secure_cookies` is on. An app that changed the helmet config moves its change
+  into the list.
+- **MCP checks a message exactly as the Python template does**
+  (`server/mcp/message.go`, new; `mcp.go`). A request `id` must be a string or an
+  integer (`-32600`, "id must be a string or a number", for null, a boolean, a
+  fraction, an array or an object). `params` that is not an object is `-32602`
+  "params must be an object" for every method, with the empty values (null,
+  false, 0, "", [], {}) read as `{}`; so is `arguments`, "arguments must be an
+  object". A body that is JSON but not an object is `-32600` "invalid request"
+  (it was a parse error), and a `protocolVersion` that is not a string is just
+  an unknown one. `-32603` for an internal failure stays.
+- **bcrypt cost 12 everywhere** (`encryption.bcryptCost`, was the library's 10).
+  A hash made at 10 still verifies. A new login link, password or PIN takes
+  about four times as long to hash. Tests would slow down as much, so
+  `encryption.UseCheapBcryptForTests()` drops the cost to the minimum, called
+  from a `TestMain` in `server/routes/fixture_test.go` and
+  `server/models/helpers_test.go`.
+- **A job name registered twice panics** with `jobs: job "x" is already
+  registered`, as Python raises `ValueError`, instead of replacing the first
+  (`server/jobs/jobs.go`).
+- **An unknown first argument to the binary prints the usage on stderr and exits
+  1** (`main.go`, with `manage.UsageText` and `config.CommandUsageText`). No
+  arguments still starts the server.
+- **`manage set-disabled` takes `-enable`** (re-enable; without it the command
+  disables), as Python's `--enable`. `-disabled=true|false` still works and is
+  deprecated; `-enable` wins if both are given. The usage text says so.
+- **`manage` help text:** roles are "admin, user or viewer" (the flags and the
+  `-role` errors), and the stale mention of a "standalone tool in the image" is
+  replaced by `docker exec <name> /app/server manage ...`.
+- **`config/defaults.yaml` and `config.example.yaml`: the comment on `app.name`**
+  says what it feeds (the brand icon and manifest, the startup log, backups, the
+  MCP server's name). The page title is `app.title` in `language.yaml`.
+- **Webhook name and URL limits count characters, not bytes**
+  (`ValidWebhookName`, `ValidWebhookTarget`; the routes already did). The
+  receiver's answer is read up to 64 KiB and thrown away, so nothing changes
+  there.
+- **Webhook docs: dedupe on the payload `id`.** A resend is a new delivery with
+  a new `X-Webhook-Delivery`, and the same body. The comment in
+  `server/webhooks/webhooks.go` and `references/architecture.md` said the
+  delivery id.
+- **The maintenance 503 carries `"code": "maintenance"`** beside `error` (and
+  `maintenance`), like every other refusal. `apidoc.CodeMaintenance` is in
+  `ErrorCodes`, in the `code` enum of `apidoc.ErrorReply`, and in the code table
+  in SKILL.md. `maintenance_test.go` checks it.
+- **Route docs:** `GET /api/account/storage` no longer says a quota of 0 is no
+  limit (`files.quota_bytes_per_user` is always above 0), and `GET /api/files`
+  says it lists ready files only. Regenerate with `scripts/api_docs.sh`.
+- **An unparseable stored record names `server.encrypt_at_rest`** as the likely
+  cause (`db.decode`), as Python does.
+- **`POST /api/keys/{key_id}/sign-in` on a service account's key** is 403 with
+  code `service_account` (`serviceAccountRefusal`), not a 500.
+- **A viewer may end several of its own sessions at once:**
+  `POST /api/bulk/account/sessions/revoke` joins the single-session route in
+  `security.ViewerMayCall`, so it is no longer refused `view_only`.
+- **`scripts/run.bat` stamps the skill and its commit** (`main.skill`,
+  `main.skillCommit`, read from `.skill-origin.yaml`), as `scripts/lib.sh` does,
+  so `/api/me` is right for an app run from Windows.
+- **`references/architecture.md`:** files do have MCP tools. Only the chunk
+  upload route has none.
+- Touches: `main.go`, `scripts/run.bat`, `config/defaults.yaml`,
+  `config/config.example.yaml`, `server/apidoc/{apidoc,codes}.go`,
+  `server/config/command.go`, `server/db/db.go`, `server/encryption`,
+  `server/jobs/jobs.go`, `server/manage/manage.go`, `server/mcp/{mcp,message}.go`,
+  `server/middleware/{errors,middleware,request_id}.go`,
+  `server/models/webhook.go`, `server/routes/{api_keys,files,maintenance}.go`,
+  `server/security/security.go`, `server/webhooks/webhooks.go`, the generated
+  docs and route table, and the tests `body_limit_test.go`,
+  `mcp_validation_test.go`, `TestRegisteringANameTwicePanics`,
+  `TestBcryptHashesAtCostTwelveAndStillVerifiesOlderOnes`,
+  `TestWebhookLimitsCountCharacters`, `TestAnUnreadableRecordNamesEncryptAtRest`
+  and `TestTurningOnSignInForAServiceAccountsKeyIsRefused`.
+
+**Upgrade `key-mint-button`: the owner can switch an admin key's key-minting on or off from the API keys screen.**
+Needs: `api_keys`.
+Marks: `setKeyMintKeys`, `mint_confirm`
+- `static/js/api.js`: `setKeyMintKeys` (`POST /api/keys/{key_id}/mint-keys`, already here). `static/js/keys.js`: `mintButton`, and the "mints keys" and "minted by key" badges. `config/language.yaml`: `api_keys.mint_off_button`, `mint_on_button`, `status_mint`, `minted_by`, `mint_confirm`, `mint_turned_on`, `mint_turned_off`.
+
+**`static/` is now identical in both webserver skills** (fixes, taken with the frontend):
+- The API keys and MCP cards stay visible to a viewer, who may list its own keys; only the create forms carry `data-write` (they were on the whole panels). A viewer's key names are plain text.
+- A user may choose a viewer role for a key it makes. An expired account's status badge is `warning`.
+- `files.js`, `invites.js`, `portal.js`, `settings.js`, `vendor/README.md` and the navigation comment in `index.html` are reworded or merged with python-webserver's copies.
+
 ## After bf763ee
 
 **Upgrade `brand`: every app gets its own monogram icon and accent color, and a choice of two looks (`app.look`: style1 or style2).**
@@ -26,10 +130,12 @@ Marks: `server/brand`, `/js/brand.js`, `--app-radius`, `app-brand-mark`
   the docs title and the error page show `/icon.svg` (`.app-brand`,
   `.app-brand-mark`). The error page's and docs pages' tab titles follow
   `nav.page_title`.
-- `theme.js`: the Default theme takes `Brand.accent`, `Brand.second` and
-  `Brand.second_dark` when `brand.js` loaded. A saved theme list keeps its
-  own copy of Default. `scripts/check_themes.js` takes an optional JSON list
-  of brands and checks each one's Default.
+- `theme.js`: a new built-in theme, Mono (`id: "mono"`, `since: 4`, right
+  after Default, inside the appearance block), takes `Brand.accent`,
+  `Brand.second` and `Brand.second_dark`; it is left out when `brand.js` did
+  not load. Default keeps its blue and teal. `language.yaml` gets
+  `theme.preset_mono`. `scripts/check_themes.js` takes an optional JSON list
+  of brands and checks each one's Mono.
 - `style.css`: shape, depth, space and motion tokens (`--app-space-*`,
   `--app-radius*`, `--app-shadow*`, `--app-duration`, `--app-ease`) mapped onto
   Bootstrap's radius and shadow variables, and the style1 look (floating
