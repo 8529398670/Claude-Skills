@@ -76,7 +76,7 @@ An app scaffolded before stamps existed needs one.
    ask the user about everything under "Ask about", in plain words. Only they can
    answer this, even if the app seems to need something. Don't ask about what it
    lists as left out.
-2. **Prepare:** `prepare <app> --skip a,b`, naming the upgrades they turned down,
+2. **Prepare:** pull the app first; `prepare` fetches and refuses an app behind its remote. Then `prepare <app> --skip a,b`, naming the upgrades they turned down,
    or `--skip none` if they want them all. It refuses without `--skip` while there
    is anything to ask about. It writes only to a staging directory outside the
    repo, and refuses if a file it touches has uncommitted changes.

@@ -543,6 +543,23 @@ class Pruned(Repo):
             self.add("logs")
 
 
+class Behind(Repo):
+    def test_prepare_refuses_an_app_behind_its_remote(self):
+        remote = Path(self.scratch.name) / "remote.git"
+        run_git(self.app, "clone", "-q", "--bare", str(self.app), str(remote))
+        run_git(self.app, "remote", "add", "origin", str(remote))
+        run_git(self.app, "fetch", "-q", "origin")
+        run_git(self.app, "branch", "-q", "--set-upstream-to=origin/master")
+        other = Path(self.scratch.name) / "other"
+        run_git(self.app, "clone", "-q", str(remote), str(other))
+        (other / "elsewhere.go").write_text("pushed from another machine\n")
+        run_git(other, "add", ".")
+        run_git(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "elsewhere")
+        run_git(other, "push", "-q")
+        with self.assertRaisesRegex(upgrade.Refused, "1 commit\\(s\\) behind origin/master"):
+            self.run_command(upgrade.command_prepare)
+
+
 class OldApps(Repo):
     def setUp(self):
         super().setUp()

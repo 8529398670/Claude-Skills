@@ -985,6 +985,23 @@ def pending_journal(state: Path) -> Path | None:
     return journals[-1] if journals else None
 
 
+def refuse_if_behind(app: Path) -> None:
+    """An app is often pushed from more than one machine. Merging into a copy
+    that is behind its remote means redoing the work after the pull, so fetch
+    first and refuse. An app with no upstream, or a fetch that fails (offline),
+    is let through with a warning."""
+    if not git(app, "rev-parse", "--abbrev-ref", "@{upstream}", check=False).strip():
+        return
+    done = subprocess.run(["git", "-C", str(app), "fetch", "-q"], capture_output=True)
+    if done.returncode != 0:
+        print(f"warning: could not fetch {app.name}, so it may be behind its remote: {done.stderr.decode(errors='replace').strip()}\n")
+        return
+    behind = git(app, "rev-list", "--count", "HEAD..@{upstream}", check=False).decode().strip()
+    if behind and behind != "0":
+        upstream = git(app, "rev-parse", "--abbrev-ref", "@{upstream}").decode().strip()
+        raise Refused(f"{app.name} is {behind} commit(s) behind {upstream}. Pull first, then run this again.")
+
+
 def refuse_if_unsettled(app: Path, state: Path) -> None:
     """An apply that is still uncommitted has to be committed or rolled back
     first, or a second one would stack on it and neither could be undone."""
@@ -1048,6 +1065,7 @@ def command_add_feature(arguments: argparse.Namespace) -> None:
     note_inferred(app, identity)
     state = state_dir(arguments, identity)
     refuse_if_unsettled(app, state)
+    refuse_if_behind(app)
     commit = origin["commit"]
     wanted = set(parse_features(arguments.features))
     extra = wanted - set(identity.pruned)
@@ -1087,6 +1105,7 @@ def command_prepare(arguments: argparse.Namespace) -> None:
     note_inferred(app, identity)
     state = state_dir(arguments, identity)
     refuse_if_unsettled(app, state)
+    refuse_if_behind(app)
     target = resolve_commit(arguments.to)
     if origin["commit"] == target:
         print(f"{app.name} is already at {short(target)}.")
