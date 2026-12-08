@@ -18,8 +18,10 @@ asking. Code already in the app is never removed.
 
 **Only what the app has comes through.** A part cut out of an app, listed under
 `pruned:` in its stamp, is cut out of both renders, so an update brings none of it. An
-app from before pruning has no such list: it keeps everything it has, and fixes still
-reach all of it. To bring a part in, use `add-feature`.
+app stamped before pruning has no such list. A part that is switched off and whose own
+files the app is entirely without counts as cut, and so does anything that needs it:
+`prepare` names them, and `apply` writes the list into the stamp. Every other part it
+keeps, and fixes still reach all of it. To bring a part in, use `add-feature`.
 
 All commands are `python3 <skill_dir>/scripts/upgrade.py <command>`.
 

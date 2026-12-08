@@ -23,8 +23,10 @@ Commands:
 Fixes always land in code the app has. An upgrade, which is anything labelled as
 one in the skill's UPGRADING.md, lands only if it is wanted: see Item and sort_offers.
 A part cut out of the app (`pruned:` in its stamp) is cut out of both renders too, so
-an update brings none of it. An app from before pruning has no such list, keeps all
-its code, and goes on getting fixes in all of it. Nothing here ever removes a part.
+an update brings none of it. An app stamped before pruning has no such list: a part
+whose own files it is entirely without counts as cut (see missing_parts), and the
+next apply writes the list. Every other part it keeps, and goes on getting fixes in
+all of it. Nothing here ever removes a part.
 
 It never commits, pushes, deploys or opens a database. Everything before
 `apply` happens outside the app, so an unresolved conflict cannot reach a repo
@@ -115,6 +117,9 @@ class Identity:
     # Whether the app has the template's tests. Apps stamped before the
     # choice existed have them.
     tests: bool = True
+    # Whether `pruned` was worked out from the app's files, because its stamp
+    # has no list. See missing_parts.
+    pruned_inferred: bool = False
 
 
 @dataclasses.dataclass
@@ -365,9 +370,67 @@ def identify(app: Path, features: list[str] | None = None) -> Identity:
 
     if features is None:
         features = parse_features(origin.get("features", ""))
+    pruned = parse_features(origin.get("pruned", ""))
+    inferred = "pruned" not in origin and bool(origin.get("commit"))
+    if inferred:
+        pruned = missing_parts(app, origin["commit"], skill, features)
     repo = REPO_LINE.search(defaults)
-    return Identity(skill, name, origin.get("slug") or slugify(name), module, number(port), number(host_port), features, parse_features(origin.get("pruned", "")),
-                    repo.group(0).split('"')[1] if repo else None, origin.get("tests", "true").lower() != "false")
+    return Identity(skill, name, origin.get("slug") or slugify(name), module, number(port), number(host_port), features, pruned,
+                    repo.group(0).split('"')[1] if repo else None, origin.get("tests", "true").lower() != "false", inferred and bool(pruned))
+
+
+# A whole-file marker naming one part, as prune.py reads it.
+WHOLE_FILE_PART = re.compile(r"whole-file feature:([a-z0-9_]+)(?![a-z0-9_|])")
+WHOLE_FILE_LINES = 10
+_PARTS: dict[tuple[str, str], dict[str, tuple[tuple[str, ...], tuple[str, ...]]]] = {}
+
+
+def is_test_path(path: str) -> bool:
+    return "/tests/" in path or path.endswith("_test.go")
+
+
+def parts_at(commit: str, skill: str) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """Every part that can be cut at this commit: its own files, the ones a
+    `whole-file` marker gives to it alone, tests aside, and what it needs. Empty
+    for a commit from before pruning, or one this repo does not have."""
+    key = (commit, skill)
+    if key not in _PARTS:
+        _PARTS[key] = {}
+        scaffold = git(SKILLS_REPO, "show", f"{commit}:{skill}/scripts/scaffold.py", check=False)
+        if b"--prune" in scaffold:
+            needs = needs_table(commit, skill)
+            files: dict[str, list[str]] = {name: [] for name in needs}
+            with tempfile.TemporaryDirectory(prefix="webserver-upgrade-") as scratch:
+                template = export_commit(commit, skill, Path(scratch)) / "assets" / "template"
+                for path in sorted(template.rglob("*")):
+                    relative = path.relative_to(template).as_posix()
+                    if not path.is_file() or is_test_path(relative):
+                        continue
+                    with path.open("r", encoding="utf-8", errors="replace") as handle:
+                        head = "".join(handle.readline() for _ in range(WHOLE_FILE_LINES))
+                    found = WHOLE_FILE_PART.search(head)
+                    if found and found.group(1) in files:
+                        files[found.group(1)].append(relative)
+            _PARTS[key] = {name: (tuple(files[name]), needs[name]) for name in needs}
+    return _PARTS[key]
+
+
+def missing_parts(app: Path, commit: str, skill: str, features: list[str]) -> list[str]:
+    """The parts an app stamped before pruning was made without: switched off,
+    and none of their own files in the app. Anything that needs one of them goes
+    with it, as a scaffold would cut it. A part with files, even renamed or
+    half deleted, is kept, so it goes on getting fixes."""
+    parts = parts_at(commit, skill)
+    gone = {name for name, (files, _) in parts.items()
+            if name not in features and files and not any((app / path).exists() for path in files)}
+    changed = True
+    while changed:
+        changed = False
+        for name, (_, needs) in parts.items():
+            if name not in gone and name not in features and gone & set(needs):
+                gone.add(name)
+                changed = True
+    return sorted(gone)
 
 
 # ---------------------------------------------------------------- rendering
@@ -787,6 +850,12 @@ def require_origin(app: Path) -> dict[str, str]:
     return origin
 
 
+def note_inferred(app: Path, identity: Identity) -> None:
+    if identity.pruned_inferred:
+        print(f"{app.name}'s stamp has no pruned list, and it has none of the files of: {', '.join(identity.pruned)}.")
+        print("Those count as cut, so neither render has them; `apply` writes the list into the stamp.\n")
+
+
 def files_of(items: list[Item], names) -> set[str]:
     return {path for item in items if item.name in names for path in item.files}
 
@@ -976,6 +1045,7 @@ def command_add_feature(arguments: argparse.Namespace) -> None:
     app = app_dir(arguments.app)
     origin = require_origin(app)
     identity = identify(app)
+    note_inferred(app, identity)
     state = state_dir(arguments, identity)
     refuse_if_unsettled(app, state)
     commit = origin["commit"]
@@ -1014,6 +1084,7 @@ def command_prepare(arguments: argparse.Namespace) -> None:
     app = app_dir(arguments.app)
     origin = require_origin(app)
     identity = identify(app)
+    note_inferred(app, identity)
     state = state_dir(arguments, identity)
     refuse_if_unsettled(app, state)
     target = resolve_commit(arguments.to)
@@ -1077,6 +1148,7 @@ def command_offers(arguments: argparse.Namespace) -> None:
     app = app_dir(arguments.app)
     origin = require_origin(app)
     identity = identify(app)
+    note_inferred(app, identity)
     target = resolve_commit(arguments.to)
     if origin["commit"] == target:
         print(f"{app.name} is already at {short(target)}.")

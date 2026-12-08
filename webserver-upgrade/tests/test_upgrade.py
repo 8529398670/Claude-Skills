@@ -544,8 +544,62 @@ class Pruned(Repo):
 
 
 class OldApps(Repo):
-    def test_an_app_from_before_pruning_has_nothing_pruned(self):
+    def setUp(self):
+        super().setUp()
+        saved = upgrade.parts_at
+        upgrade.parts_at = lambda commit, skill: {
+            "webhooks": (("hooks.go",), ()),
+            "logs": (("logs.go",), ()),
+            "audit": ((), ("logs",)),
+            "files": (("files.go",), ()),
+        }
+        self.addCleanup(lambda: setattr(upgrade, "parts_at", saved))
+        for name in ("hooks.go", "logs.go"):
+            (self.app / name).write_text("kept\n")
+        run_git(self.app, "add", ".")
+        run_git(self.app, "commit", "-qm", "parts")
+
+    def test_an_app_from_before_pruning_keeps_what_it_has(self):
+        (self.app / "files.go").write_text("kept\n")
+        identity = upgrade.identify(self.app)
+        self.assertEqual(identity.pruned, [])
+        self.assertFalse(identity.pruned_inferred)
+
+    def test_a_part_whose_files_are_all_gone_counts_as_cut(self):
+        identity = upgrade.identify(self.app)
+        self.assertEqual(identity.pruned, ["files"])
+        self.assertTrue(identity.pruned_inferred)
+
+    def test_what_needs_a_missing_part_goes_with_it(self):
+        (self.app / "files.go").write_text("kept\n")
+        (self.app / "logs.go").unlink()
+        self.assertEqual(upgrade.identify(self.app).pruned, ["audit", "logs"])
+
+    def test_a_switched_on_part_is_never_inferred(self):
+        stamp = self.app / ".skill-origin.yaml"
+        stamp.write_text(stamp.read_text().replace("features: [api_keys]", "features: [api_keys, files]"))
         self.assertEqual(upgrade.identify(self.app).pruned, [])
+
+    def test_a_stamped_list_wins_even_when_empty(self):
+        stamp = self.app / ".skill-origin.yaml"
+        stamp.write_text(stamp.read_text() + "pruned: []\n")
+        self.assertEqual(upgrade.identify(self.app).pruned, [])
+
+    def test_the_missing_part_stays_out_and_apply_writes_the_list(self):
+        def render(commit, identity, table=None):
+            files = dict(self.renders[commit])
+            if "files" not in identity.pruned:
+                files["files.go"] = File(b"files\n")
+                files["same.go"] = File(files["same.go"].data + b"emit\n")
+            return files, {}
+        upgrade.render = render
+        output = self.run_command(upgrade.command_prepare)
+        self.assertIn("none of the files of: files", output)
+        self.assertNotIn(b"emit", self.staged("same.go").read_bytes())
+        self.assertFalse(self.staged("files.go").exists())
+        self.resolve_both()
+        self.run_command(upgrade.command_apply)
+        self.assertIn("pruned: [files]", (self.app / ".skill-origin.yaml").read_text())
 
     def test_an_update_never_takes_a_part_out_of_it(self):
         # The new render is the same template with every marker gone, so nothing
