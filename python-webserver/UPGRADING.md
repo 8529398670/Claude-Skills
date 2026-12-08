@@ -3,6 +3,46 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 7cd4dfa
+
+**Upgrade `agent-keys`: an agent on MCP mints a short-lived API key for itself.**
+Needs: `api_keys`.
+Marks: `mint_self_agent_key`, `status_agent`
+Files: `app/tests/test_agent_keys.py`
+
+Spec KEY-31..35, MCP-18. An MCP client holds its key out of the agent's sight, so
+the agent can only make one tool call at a time. Now it can ask for an API key
+of its own, an hour by default, and call the HTTP API from a script or VM for
+bulk work or a route with no tool. Take it whole. Run
+`scripts/api_docs.sh` after (two new routes, a new tool, a new key field).
+
+- **Model** (`app/models/api_keys.py`): `APIKey.agent_key` (stored, read with a
+  `False` default); `AGENT_KEY_MAX_PER_PARENT` (5),
+  `AGENT_KEY_DEFAULT_TTL_SECONDS` (1h), `AGENT_KEY_MAX_TTL_SECONDS` (24h);
+  `AgentKeyMintsError`, `AgentKeyLimitError`; `mint_agent_key( store , parent ,
+  name , role , ttl_seconds )`; `issue_api_key` takes `agent=False` and calls the
+  new `agent_key_allowed_tx` inside its transaction. An agent key records the
+  calling key as `minted_by_key`, so revoking that key revokes it and it never
+  outlives it; it never gets `may_sign_in` or `may_mint_keys`.
+- **Routes** (`app/routes/api_keys.py`): `POST /api/keys/self/mint` (KEY_ONLY,
+  tool `mint_api_key`, `mint_self_agent_key`, reply `AgentKey`: the key and
+  credential plus `base_url`, `api_doc_url`, `revoke_url`, `usage`) and
+  `POST /api/keys/self/revoke` (KEY_ONLY, http only, `revoke_self`). An agent key
+  asking for another gets 403 `key_minting_off`; a role above the calling key's
+  is 400 with `field: "role"`. The `APIKey` reply gains `agent_key`.
+- **Viewers** (`app/core/security.py`, `VIEW_ONLY_ALLOWED`): both routes are let
+  through.
+- **MCP instructions**: `Server( registry , instructions )`
+  (`app/mcp/protocol.py`), passed from `app/routes/mcp_manifest.py`;
+  `instructions( request )` lives in `app/routes/mcp_tools.py`. `initialize`
+  answers `instructions` pointing the agent at `mint_api_key`, `/api/api.md`
+  and `/api/keys/self/revoke`.
+- **Key list UI** (`static/js/keys.js` `statusCell`, `config/language.yaml`
+  `api_keys.status_agent`, `api_keys.agent_minted_by`): an "agent key" badge and
+  "made through MCP by key ...".
+- **Tests**: `app/tests/test_agent_keys.py` (new); `test_mcp_parity.py`'s route
+  walk skips `/api/keys/self/revoke`, which would revoke the key it walks with.
+
 ## After ad1a6f8
 
 Fixes only, so Python matches Go where the two had drifted. No new route,

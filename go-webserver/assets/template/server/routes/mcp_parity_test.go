@@ -112,6 +112,7 @@ func TestTheSpecSaysWhoMayCallEachRoute( t *testing.T ) {
 	for name , operation := range operations {
 		if operation.Public { continue }
 		if operation.Path == "/api/logout" || operation.Path == "/api/owner/logs/stream" { continue } // would end or hold the test
+		if operation.Path == "/api/keys/self/revoke" { continue } // would revoke the key the walk calls with (agent_keys_test.go covers it) // feature:api_keys
 		names = append( names , name )
 	}
 	sort.Strings( names )

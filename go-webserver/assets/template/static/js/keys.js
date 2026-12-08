@@ -216,8 +216,12 @@ const Keys = {
     if ( key.may_mint_keys && key.live ) {
       badges.push( document.createTextNode( " " ) , Dom.badge( I18n.get( "api_keys.status_mint" ) , "danger" ) );
     }
+    if ( key.agent_key ) {
+      badges.push( document.createTextNode( " " ) , Dom.badge( I18n.get( "api_keys.status_agent" ) , "info" ) );
+    }
     if ( key.minted_by_key ) {
-      badges.push( Dom.el( "div" , { class: "small text-body-secondary" , text: I18n.get( "api_keys.minted_by" ).replace( "{key}" , () => key.minted_by_key ) } ) );
+      const text = I18n.get( key.agent_key ? "api_keys.agent_minted_by" : "api_keys.minted_by" ).replace( "{key}" , () => key.minted_by_key );
+      badges.push( Dom.el( "div" , { class: "small text-body-secondary" , text } ) );
     }
     return Dom.el( "td" , { children: badges } );
   },

@@ -102,7 +102,8 @@ section that owns it (the last table); how credentials are checked is
   `POST /api/logout`, `POST /api/account/login-link/cancel`,
   `POST /api/account/sessions/revoke-others`,
   `POST /api/account/sessions/{session_id}/revoke`,
-  `POST /api/keys/self/rotate`, and the sign-in routes (`/api/login*`,
+  `POST /api/keys/self/rotate`, `POST /api/keys/self/mint` (a viewer agent
+  key, KEY-31), `POST /api/keys/self/revoke`, and the sign-in routes (`/api/login*`,
   `/api/join/*`). Anything else is 403 `view_only`. `/mcp` is let through, and
   each tool is held to the same rule by its own route (MCP-16).
 

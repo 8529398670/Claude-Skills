@@ -354,6 +354,10 @@ func ViewerMayCall( method string , path string ) ( ok bool ) {
 	// keeps itself current like any other (portal contract v3).
 	case path == "/api/keys/self/rotate": // feature:api_keys
 		ok = true // feature:api_keys
+	// A viewer key may make a viewer agent key (no stronger than itself), and
+	// revoke itself, which only takes power away.
+	case path == "/api/keys/self/mint" || path == "/api/keys/self/revoke": // feature:api_keys
+		ok = true // feature:api_keys
 	case strings.HasPrefix( path , "/api/account/sessions/" ) && strings.HasSuffix( path , "/revoke" ):
 		ok = true
 	}

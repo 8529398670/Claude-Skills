@@ -198,6 +198,7 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// the API in another shape, not a wider one.
 	mcp_server := mcp.New( handlers.Settings.Boot().ProjectName , handlers.Version )
 	handlers.registerMCPTools( mcp_server )
+	mcp_server.Instructions = handlers.mcpInstructions
 	handlers.MCP = mcp_server
 	// <<< feature:mcp
 

@@ -593,6 +593,8 @@ api_keys:
   mint_on_button: "Key minting: on"
   status_mint: "mints keys"
   minted_by: "minted by key {key}"
+  status_agent: "agent key"
+  agent_minted_by: "made through MCP by key {key}"
   mint_confirm: "Let this key mint and revoke API keys for every other account? Whoever holds it can then act as anyone but you, through the keys it makes. Every key it mints is revoked when you revoke this one."
   mint_turned_on: "This key can now mint keys."
   mint_turned_off: "This key can no longer mint keys. The keys it already minted keep working until you revoke this one."

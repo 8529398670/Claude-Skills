@@ -425,7 +425,10 @@ VIEW_ONLY_ALLOWED = re.compile(
     r"^/(?:api/logout|api/account/login-link/cancel|api/account/sessions/revoke-others"
     r"|api/account/sessions/[^/]+/revoke|api/bulk/account/sessions/revoke|mcp|api/login(?:/[^/]+)?|api/join/[^/]+"
     # A key rotating its own secret takes the old one away (portal contract v3).
-    r"|api/keys/self/rotate)$"
+    r"|api/keys/self/rotate"
+    # A viewer key may make a viewer agent key (no stronger than itself), and
+    # revoke itself, which only takes power away.
+    r"|api/keys/self/mint|api/keys/self/revoke)$"
 )
 
 

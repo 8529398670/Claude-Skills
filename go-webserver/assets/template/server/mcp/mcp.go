@@ -51,6 +51,10 @@ const (
 type Server struct {
 	Name    string
 	Version string
+	// Instructions, when set, is what initialize tells the model before any
+	// tool (spec MCP-18), from the request so addresses use the host the
+	// client reached.
+	Instructions func( c fiber.Ctx ) string
 	tools   []*Tool
 	by_name map[ string ]*Tool
 }
@@ -136,7 +140,7 @@ func ( server *Server ) Handle( c fiber.Ctx ) ( err error ) {
 	var call_err error
 	switch method {
 	case "initialize":
-		result , call_err = server.initialize( params )
+		result , call_err = server.initialize( c , params )
 	case "ping":
 		result = fiber.Map{}
 	case "tools/list":
@@ -193,7 +197,7 @@ func supported( version string ) ( result bool ) {
 
 // initialize negotiates the revision: the client's if we know it, otherwise
 // our newest, and the client decides whether it can live with that.
-func ( server *Server ) initialize( params json.RawMessage ) ( result any , err error ) {
+func ( server *Server ) initialize( c fiber.Ctx , params json.RawMessage ) ( result any , err error ) {
 	// A protocolVersion that is not a string is one we do not know.
 	var body struct {
 		ProtocolVersion any `json:"protocolVersion"`
@@ -210,6 +214,9 @@ func ( server *Server ) initialize( params json.RawMessage ) ( result any , err 
 		// never changes under one.
 		"capabilities": fiber.Map{ "tools": fiber.Map{ "listChanged": false } },
 		"serverInfo":   fiber.Map{ "name": server.Name , "version": server.Version },
+	}
+	if server.Instructions != nil {
+		if text := server.Instructions( c ); text != "" { result.( fiber.Map )[ "instructions" ] = text }
 	}
 	return
 }

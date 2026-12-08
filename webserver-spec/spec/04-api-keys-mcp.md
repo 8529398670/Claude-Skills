@@ -77,8 +77,8 @@ Browser sign-in is `03-auth.md`; the HTTP layer they sit behind is
 - **KEY-15** Lists of keys never carry a secret or hash. A row carries `id`,
   `user_id`, `display_name` (the owning account), `name`, `role`, `created_at`,
   `created_by`, `created_by_name`, `last_used_at`, `expires_at`, `revoked`,
-  `revoked_at`, `expired`, `live`, `may_sign_in`, `may_mint_keys` and
-  `minted_by_key`. Creating a key (and minting one) replies with that row plus
+  `revoked_at`, `expired`, `live`, `may_sign_in`, `may_mint_keys`,
+  `minted_by_key` and `agent_key` (KEY-31). Creating a key (and minting one) replies with that row plus
   `credential`; rotating replies `{credential}` only.
 
 ### Rotation
@@ -135,14 +135,48 @@ Browser sign-in is `03-auth.md`; the HTTP layer they sit behind is
   changing a password, a PIN, two-factor, and for rotating a key: a key must not
   convert itself into a permanent way in.
 
+### Agent keys
+
+An agent that reaches the app through MCP holds a key it cannot see: the
+client keeps it. An agent key is a short-lived key the agent makes for itself,
+so it can call the HTTP API directly (from a script, a VM, a bulk job) when
+one tool call at a time is too slow or a route has no tool.
+
+- **KEY-31** `POST /api/keys/self/mint` (KEY_ONLY, viewers too; MCP tool
+  `mint_api_key`) makes an **agent key** for the calling key's account. Body,
+  all optional: `name` (1-80 characters, default `Agent key`), `role` (default
+  the calling key's effective role; a lower one may be asked for, a higher one
+  is 400 `invalid` with `field: "role"`), `expires_in_minutes` (1-1440, default
+  60). The new key has `agent_key: true`, `minted_by_key` = the calling key,
+  `created_by` empty, and its expiry is capped at the calling key's (KEY-20).
+  It never gets `may_sign_in` or `may_mint_keys`. It counts toward the
+  account's live keys (KEY-10).
+- **KEY-32** An agent key MUST NOT make agent keys: 403 `key_minting_off`. A
+  calling key holds at most **5** live agent keys; a sixth is 400 `invalid`
+  until one is revoked or expires. A dead calling key makes nothing (403).
+- **KEY-33** The reply is the key row (KEY-15) plus `credential`, `base_url`
+  (the address the request reached, no trailing slash), `api_doc_url` (the
+  full address of `GET /api/api.md`), `revoke_url` (the full address of
+  `POST /api/keys/self/revoke`) and `usage` (one sentence: send
+  `Authorization: Bearer <credential>`, read the reference, revoke when done).
+  Like every credential, it is shown only in this reply.
+- **KEY-34** `POST /api/keys/self/revoke` (KEY_ONLY, viewers too) revokes the
+  calling key, and with it everything it made (KEY-22). It has no MCP tool: over
+  MCP it would end the agent's own connection.
+- **KEY-35** Agent keys show in the account's key list like any key, with
+  `agent_key: true` and the key that made them; the UI marks them as made
+  through MCP. Revoking or deleting the parent revokes them (KEY-22).
+
 ### Which routes a key may use
 
 - **KEY-24** A route's access level (HTTP-3) says whether a key may call it.
   SIGNED routes accept a key; SESSION_ONLY routes answer 403 `session_only`;
   KEY_ONLY routes need a key. Managing keys (list, make, rename, expiry, delete,
   restore, rotate, grant rights) is SESSION_ONLY on purpose: a stolen key cannot
-  mint more or extend itself. The exceptions are the minting routes of KEY-20
-  and self-rotate (KEY-17).
+  mint more or extend itself. The exceptions are the minting routes of KEY-20,
+  self-rotate (KEY-17), and agent keys (KEY-31): short-lived, never stronger
+  than the key that made them, and dead with it, so they give a thief nothing
+  the calling key does not already give.
 - **KEY-25** Keys are exempt from the CSRF check (HTTP-8): the credential is in
   the `Authorization` header, which a browser never attaches on its own, so no
   cross-site page can ride it.
@@ -189,7 +223,8 @@ Browser sign-in is `03-auth.md`; the HTTP layer they sit behind is
   request with no `Origin` is fine (non-browser client).
 - **MCP-6** `initialize` replies `protocolVersion` (the client's if supported,
   else the newest), `capabilities: {tools: {listChanged: false}}`, and
-  `serverInfo: {name: <project name>, version: <app version>}`.
+  `serverInfo: {name: <project name>, version: <app version>}`, and
+  `instructions` (MCP-18).
 - **MCP-7** `tools/list` returns the tools the **acting role** may use: admin-only
   tools are hidden from non-admin keys (MCP-16 for viewers). Each carries
   `name`, `title`, `description`, `inputSchema` and
@@ -232,10 +267,17 @@ Browser sign-in is `03-auth.md`; the HTTP layer they sit behind is
   edited by hand. Keys: `auth`, `description`, `endpoint`, `http_only`,
   `protocolVersions`, `tools`, `transport`. Each tool: `name`, `title`,
   `description`, `inputSchema`, `annotations`, `adminOnly`, `route`.
+- **MCP-18** `initialize` returns `instructions`: plain text a client shows the
+  model before any tool. It MUST say that the tools are the app's HTTP API, one
+  route each; that for bulk work, large data, or a route with no tool the agent
+  may call `mint_api_key` for a key (one hour by default) and call the HTTP API
+  itself, using the reference at the full address of `GET /api/api.md`; and
+  that it should revoke that key when done. Addresses are built from the
+  address the request reached.
 
 ## The tools
 
-All 61 tools in `config/mcp.json`. "Min role" is the lowest effective key role
+All 62 tools in `config/mcp.json`. "Min role" is the lowest effective key role
 that sees the tool; "Viewer sees it" is the viewer-key rule (MCP-16).
 
 | Tool | Route | Min role | Viewer sees it | Destructive |
@@ -297,6 +339,7 @@ that sees the tool; "Viewer sees it" is the viewer-key rule (MCP-16).
 | `revoke_my_other_sessions` | `POST /api/account/sessions/revoke-others` | user | yes | yes |
 | `revoke_my_session` | `POST /api/account/sessions/{session_id}/revoke` | user | yes | yes |
 | `revoke_my_session_bulk` | `POST /api/bulk/account/sessions/revoke` | user | no | yes |
+| `mint_api_key` | `POST /api/keys/self/mint` | viewer | yes | no |
 | `set_shortcuts` | `POST /api/account/shortcuts` | user | no | no |
 | `set_theme` | `POST /api/account/theme` | user | no | no |
 | `set_themes` | `POST /api/account/themes` | user | no | no |
@@ -312,6 +355,7 @@ Routes a key may call that have **no tool** (`http_only`, each with a reason in
 | `POST /api/admin/users/{user_id}/keys` | makes an API key |
 | `POST /api/admin/keys/{key_id}/revoke` | manages API keys |
 | `POST /api/keys/self/rotate` | makes a key credential |
+| `POST /api/keys/self/revoke` | would end the MCP connection's own key |
 | `POST /api/portal/owner-login-link` | a way in as the owner is never an agent's tool |
 | `POST /api/files/{file_id}/chunks/{index}` | file bytes do not fit JSON messages |
 | `GET /api/api.json`, `GET /api/api.md` | the API reference itself |
@@ -334,6 +378,12 @@ POST /api/admin/users/{user_id}/keys   { "name", "role"?, "expires_in_days": 1..
 
 POST /api/keys/self/rotate      {}   -> { "credential": "<new>" }
 
+POST /api/keys/self/mint        { "name"?, "role"?, "expires_in_minutes"?: 1..1440 }  -> 201
+  reply: the key row with "agent_key": true, plus "credential", "base_url",
+         "api_doc_url", "revoke_url", "usage"
+
+POST /api/keys/self/revoke      {}   -> { "ok": true }
+
 POST /mcp   {"jsonrpc":"2.0","id":1,"method":"tools/call",
              "params":{"name":"files_list","arguments":{"limit":10}}}
   -> 200 {"jsonrpc":"2.0","id":1,"result":{
@@ -348,8 +398,9 @@ POST /mcp   {"jsonrpc":"2.0","id":1,"method":"tools/call",
  key A (admin, may_mint_keys)
    |-- POST /api/admin/users/N/keys --> key B (minted_by_key = A, expiry <= A's)
    |-- POST /api/account/login-link --> link L (once, <= 15 min, minted_by_key = A)
+   |-- POST /api/keys/self/mint     --> agent key G (<= 24 h, <= A's expiry, at most 5 live)
    |                                        '--> session S (lineage = A)
- revoke or delete A  ==>  delete L, end S, revoke B (and B's children...)
+ revoke or delete A  ==>  delete L, end S, revoke B and G (and B's children...)
 ```
 
 ## Implementation notes
@@ -364,6 +415,7 @@ POST /mcp   {"jsonrpc":"2.0","id":1,"method":"tools/call",
 | Parity test | `server/routes/mcp_parity_test.go` | `tests/test_mcp_parity.py` |
 | Turning sign-in on for dead / minted / service key | checks minted, then service, then dead | checks dead, then minted, then service |
 | Key list rows | names the owner (`display_name`) | adds `created_by_name` |
+| Agent keys (KEY-31..34), MCP instructions (MCP-18) | `MintAgentKey`, `agentKeyAllowedTx`; `mintAgentKey`, `revokeSelf`; `mcpInstructions` (`server/routes/mcp_tools.go`) | `mint_agent_key`, `agent_key_allowed_tx`; `mint_self_agent_key`, `revoke_self`; `instructions` (`app/routes/mcp_tools.py`) |
 
 ## Why
 
@@ -376,3 +428,4 @@ All in `go-webserver/references/architecture.md`:
 - Minting: "A key made for someone else".
 - Service accounts, the portal, what a key may know about itself: "The portal's own account, and what a key may know about itself".
 - MCP, the parity rule, `config/mcp.json`: "MCP: the API keys, for agents", "config/mcp.json, the MCP reference".
+- Agent keys, and why they are the one key a key makes for itself: "Agent keys: when one tool call at a time is not enough".

@@ -16,7 +16,7 @@ half of the spec this server deliberately does not use.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from starlette.concurrency import run_in_threadpool
@@ -65,8 +65,11 @@ def _tool_result(value: dict[str, Any], is_error: bool) -> dict[str, Any]:
 
 
 class Server:
-    def __init__(self, registry: Registry) -> None:
+    def __init__(self, registry: Registry, instructions: Callable[[Request], str] | None = None) -> None:
         self.registry = registry
+        # What initialize tells the model before any tool (spec MCP-18), made
+        # from the request so addresses use the host the client reached.
+        self.instructions = instructions
 
     async def endpoint(self, request: Request) -> Response:
         """POST /mcp. app/routes/__init__.py puts RequireAPIKey in front of
@@ -139,7 +142,7 @@ class Server:
         client decides whether it can live with that."""
         asked = params.get("protocolVersion")
         cfg = request.app.state.settings.get()
-        return {
+        result: dict[str, Any] = {
             "protocolVersion": asked if asked in SUPPORTED_VERSIONS else SUPPORTED_VERSIONS[0],
             # listChanged False: the tool list is fixed at startup. It differs
             # between keys (admin tools are hidden from a user-scoped key),
@@ -147,6 +150,11 @@ class Server:
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": cfg.project_name, "version": getattr(request.app.state, "version", "dev")},
         }
+        if self.instructions is not None:
+            text = self.instructions(request)
+            if text:
+                result["instructions"] = text
+        return result
 
     async def _call(self, request: Request, actor: Actor, params: dict[str, Any]) -> dict[str, Any]:
         name, args = params.get("name"), params.get("arguments") or {}

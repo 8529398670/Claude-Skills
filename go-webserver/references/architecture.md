@@ -696,6 +696,25 @@ OAuth -- see "When this template does not fit" in SKILL.md.
 `server.mcp: false`, or `auth.api_keys: false`, makes `/mcp` answer 404
 (`RequireMCP`, the feature's switch), the same as a route that is not there.
 
+### Agent keys: when one tool call at a time is not enough
+
+An MCP client keeps its key out of the agent's sight, so everything the agent
+does goes one tool call at a time, and a route with no tool is out of reach.
+`mint_api_key` (`POST /api/keys/self/mint`) closes that gap: the agent asks for
+a key of its own and calls the HTTP API itself, from a shell, a script or a VM.
+`initialize` says so in its `instructions`, with this server's addresses, so an
+agent learns it before its first call.
+
+This is the one place a key makes a key for itself, which KEY-24 otherwise
+forbids so that a stolen key cannot mint its replacement. An agent key gives a
+thief nothing the calling key does not: it acts as the same account, at the
+same role or lower, for an hour by default and a day at most, never past the
+calling key's own expiry, and it is revoked with that key (lineage). It cannot
+make agent keys of its own, a key holds at most five live ones, and they show
+in the key list marked "agent key", so the person can see and revoke them.
+`POST /api/keys/self/revoke` lets the agent end its key when the job is done;
+it has no tool, since over MCP it would revoke the connection's own key.
+
 ### config/mcp.json, the MCP reference
 
 `config/mcp.json` is what `tools/list` says for every tool and any key, plus the
