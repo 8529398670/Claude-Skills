@@ -128,8 +128,11 @@ Marks: `app/core/brand.py`, `/js/brand.js`, `--app-radius`, `app-brand-mark`
   square `static/icon.png`), `private, no-cache` with an ETag. `build_routes`
   adds them just before `/api/{rest:path}` and the static catch-all. No new
   dependency.
-- `static/favicon.ico` is deleted: the route answers it. An app that replaced
-  it with its own icon should turn that into a square `static/icon.png`.
+- `static/favicon.ico` is deleted: the route answers it. An app with its own
+  icon (a changed `favicon.ico`, a `static/favicon.svg`, `static/icon-512.png`,
+  `misc/icon/icon.svg` and the like) must get a square 512px `static/icon.png`
+  made from it, or the monogram replaces it. webserver-upgrade's `prepare`
+  stages one (see "Keep the app's own icon" in its SKILL.md).
 - Config: `app.accent` and `app.initials` (`[live]`, empty by default) and
   `app.look` (`[live]`, `style1` or `style2`, default `style1`) in
   `AppSection`, `Config`, `config_live`, `validate()`, `defaults.yaml` and

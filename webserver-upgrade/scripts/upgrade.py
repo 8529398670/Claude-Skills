@@ -160,6 +160,103 @@ NOTICES = {
 }
 WRITES = ("add", "update", "delete", "mode", "conflict")
 
+# The brand module (server/brand or app/core/brand.py) answers every icon URL
+# with a generated monogram unless static/icon.png exists. An app that had its
+# own icon must get that file before the update, or the icon is silently lost.
+BRAND_FILES = ("server/brand/handler.go", "app/routes/brand.py")
+OWN_ICON = "static/icon.png"
+OWN_ICON_SIZE = 512
+ICON_GLOBS = (
+    "static/favicon*", "static/icon*", "static/logo*", "static/apple-touch-icon*",
+    "static/img/favicon*", "static/img/icon*", "static/img/logo*",
+    "static/images/favicon*", "static/images/icon*", "static/images/logo*",
+    "misc/icon/*", "misc/icons/*", "misc/logo/*",
+)
+ICON_KINDS = (".svg", ".png", ".ico")
+
+
+# ---------------------------------------------------------------- own icon
+
+
+def png_size(data: bytes) -> tuple[int, int] | None:
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def own_icon_sources(app: Path, base: dict[str, File]) -> list[str]:
+    """The app's own icon files, best first: SVGs, then PNGs by size, then
+    ICOs. A file byte-identical to the template's at the app's commit (the
+    old stock favicon.ico) is not the app's own."""
+    found = set()
+    for pattern in ICON_GLOBS:
+        for full in app.glob(pattern):
+            path = full.relative_to(app).as_posix()
+            if not full.is_file() or full.suffix.lower() not in ICON_KINDS or path == OWN_ICON:
+                continue
+            if path in base and base[path].data == full.read_bytes():
+                continue
+            found.add(path)
+
+    def rank(path: str) -> tuple:
+        suffix = Path(path).suffix.lower()
+        variant = any(word in Path(path).stem.lower() for word in ("small", "mask", "mono", "dark", "light"))
+        if suffix == ".svg":
+            return (0, variant, 0 if "favicon" in path or "/icon" in path else 1, path)
+        if suffix == ".png":
+            width, height = png_size((app / path).read_bytes()) or (0, 0)
+            return (1, variant, -min(width, height), path)
+        return (2, variant, 0, path)
+
+    return sorted(found, key=rank)
+
+
+def render_own_icon(app: Path, source: str) -> tuple[bytes | None, str]:
+    """A square PNG of OWN_ICON_SIZE or more from source, or None and why not."""
+    full = app / source
+    suffix = full.suffix.lower()
+    if suffix == ".svg":
+        tool = shutil.which("rsvg-convert")
+        if not tool:
+            return None, f"rsvg-convert is not installed; run `rsvg-convert -w {OWN_ICON_SIZE} -h {OWN_ICON_SIZE} {source} -o {OWN_ICON}` by hand"
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / "icon.png"
+            done = subprocess.run([tool, "-w", str(OWN_ICON_SIZE), "-h", str(OWN_ICON_SIZE), str(full), "-o", str(out)], capture_output=True)
+            if done.returncode != 0 or not out.exists():
+                return None, f"rsvg-convert failed on {source}: {done.stderr.decode(errors='replace').strip()}"
+            return out.read_bytes(), f"rendered from {source} at {OWN_ICON_SIZE}px"
+    if suffix == ".png":
+        data = full.read_bytes()
+        size = png_size(data)
+        if size and size[0] == size[1] and size[0] >= OWN_ICON_SIZE:
+            return data, f"copied from {source} ({size[0]}px square)"
+        shown = f"{size[0]}x{size[1]}" if size else "unreadable"
+        return None, f"{source} is {shown}, not square and {OWN_ICON_SIZE}px or larger; make {OWN_ICON} from it by hand"
+    return None, f"{source} is an .ico; make a square {OWN_ICON_SIZE}px {OWN_ICON} from it (or from the app's original artwork) by hand"
+
+
+def brings_brand(actions: list[Action]) -> bool:
+    return any(action.path in BRAND_FILES and action.kind == "add" for action in actions)
+
+
+def keep_own_icon(app: Path, base: dict[str, File], actions: list[Action]) -> list[str]:
+    """If this update brings in the brand module and the app has its own icon
+    but no static/icon.png, stage one made from that icon. Returns lines to
+    print; the caller adds the action."""
+    if not brings_brand(actions) or (app / OWN_ICON).exists():
+        return []
+    sources = own_icon_sources(app, base)
+    if not sources:
+        return []
+    lines = [f"Own icon: {', '.join(sources)}. The brand routes would replace it with a generated monogram."]
+    data, how = render_own_icon(app, sources[0])
+    if data is None:
+        lines.append(f"  NOT kept: {how}. Do this before `apply`, or the app loses its icon.")
+        return lines
+    actions.append(Action(OWN_ICON, "add", data, 0o644, f"the app's own icon, {how}; check it looks right"))
+    lines.append(f"  Kept: staged {OWN_ICON}, {how}. Look at it before `apply`.")
+    return lines
+
 
 # ---------------------------------------------------------------- small helpers
 
@@ -1128,12 +1225,15 @@ def command_prepare(arguments: argparse.Namespace) -> None:
         base, new, table = render_pair(identity, origin["commit"], target)
     skipped = sorted(set(earlier) | {item.name for item in left})
     actions, ignored = compute(app, base, new, files_of(items, skipped))
+    icon_lines = keep_own_icon(app, base, actions)
     uncommitted = sorted(uncommitted_paths(app) & {action.path for action in actions if action.kind in WRITES})
     if uncommitted:
         raise Refused(f"{app.name} has uncommitted changes in files this update touches: {', '.join(uncommitted)}")
 
     staging, records = stage(app, state, origin["commit"], target, actions, ignored, skipped, identity, {item.name: item.marks for item in left})
     report(app, origin["commit"], target, actions, ignored)
+    if icon_lines:
+        print("\n" + "\n".join(icon_lines))
     if taken:
         print(f"\nTaken: {', '.join(item.name for item in taken)}")
     if left:
@@ -1179,6 +1279,12 @@ def command_offers(arguments: argparse.Namespace) -> None:
     print("\nAsk about:" if offers.ask else "\nNothing to ask about.")
     for item in offers.ask:
         print(f"  {item.name}: {item.title}")
+    brand_new = any(path in new and path not in base for path in BRAND_FILES)
+    if brand_new and not (app / OWN_ICON).exists():
+        sources = own_icon_sources(app, base)
+        if sources:
+            print(f"\nOwn icon: {', '.join(sources)}. The brand module would replace it with a generated")
+            print(f"monogram; `prepare` stages {OWN_ICON} made from {sources[0]} to keep it. Tell the user.")
     if offers.off:
         print("\nLeft out without asking, because a feature it needs is off:")
         for item, missing in offers.off:

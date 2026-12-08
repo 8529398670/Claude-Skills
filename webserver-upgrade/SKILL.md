@@ -76,6 +76,8 @@ An app scaffolded before stamps existed needs one.
    ask the user about everything under "Ask about", in plain words. Only they can
    answer this, even if the app seems to need something. Don't ask about what it
    lists as left out.
+   If it prints "Own icon", say so when you ask about `brand`: the app keeps
+   its icon either way (see "Keep the app's own icon").
 2. **Prepare:** pull the app first; `prepare` fetches and refuses an app behind its remote. Then `prepare <app> --skip a,b`, naming the upgrades they turned down,
    or `--skip none` if they want them all. It refuses without `--skip` while there
    is anything to ask about. It writes only to a staging directory outside the
@@ -109,6 +111,7 @@ An app scaffolded before stamps existed needs one.
      Positions in the list are version numbers, so an existing step never moves.
    - `git would ignore`: fix the app's `.gitignore`, or the file is never
      committed and the app breaks on a fresh clone.
+   - `Own icon`: see "Keep the app's own icon" below. Do it before `apply`.
 7. **Apply:** `apply <app>`. It refuses while any conflict marker or any mark of a
    left-out upgrade remains. It writes the left-out upgrades to `skipped:` in the
    stamp, so they are not offered again.
@@ -122,7 +125,7 @@ An app scaffolded before stamps existed needs one.
    - Run `config check` against a **copy** of the real `config.yaml`. The decoder
      is strict, so a key the merge lost makes the app refuse to start.
 9. **Report** what changed, what you decided, and anything not verified. Name
-   what was left out, and any fix that changes how something behaves, such as a
+   what was left out, where a kept icon came from, and any fix that changes how something behaves, such as a
    new confirmation or a different list order.
 
 If it goes wrong, `rollback <app>` restores every file byte for byte. It refuses
@@ -130,6 +133,41 @@ if files changed after the apply, because it would lose that work.
 
 After an apply, the next `prepare` or `apply` is refused until the first is
 committed or rolled back.
+
+## Keep the app's own icon
+
+The `brand` upgrade (Go `server/brand/`, Python `app/core/brand.py` and
+`app/routes/brand.py`) answers `/favicon.ico`, `/icon.svg`, `/icon-192.png`,
+`/icon-512.png`, `/apple-touch-icon.png` and `/site.webmanifest` with a
+generated initials monogram, and rewrites every page's `<head>` to link
+`/icon.svg`. The only thing that stops it is a square `static/icon.png`, 512px
+or larger. Without one, an app's hand-made icon disappears with no error.
+
+So when an update brings in the brand module and the app has no
+`static/icon.png`, `prepare` looks for the app's own icon: `favicon*`, `icon*`,
+`logo*` and `apple-touch-icon*` (`.svg`, `.png`, `.ico`) in `static/`,
+`static/img/` and `static/images/`, and anything in `misc/icon/`, `misc/icons/`
+or `misc/logo/`. A file identical to the template's at the app's commit (the old
+stock `favicon.ico`) does not count. `offers` prints the same finding. Then:
+
+- **An SVG** (preferred): `prepare` renders it with
+  `rsvg-convert -w 512 -h 512 <svg> -o static/icon.png` and stages
+  `static/icon.png` as an added file, so `apply` writes it and `rollback`
+  removes it.
+- **A square PNG of 512px or more:** staged as `static/icon.png` unchanged.
+- **Anything else** (a small or non-square PNG, a custom `.ico`, or no
+  `rsvg-convert`): the report says `NOT kept` and why. Make a square 512px
+  `static/icon.png` in the staged files directory by hand, from the app's
+  original artwork if it has one, before `apply`. If there is no usable source,
+  ask the user for one rather than letting the monogram replace the icon.
+
+Open the staged `static/icon.png` and check it looks right before `apply`:
+rsvg-convert stretches a non-square SVG. Then **tell the user** which file the
+icon came from, that it is now `static/icon.png`, and that the old file is left
+in place (nothing links it any more; they can delete it). If the app looks
+in more than one place, the report lists every candidate and uses the first:
+if that is the wrong one, replace the staged file with one made from the right
+source. An app that skips `brand` needs none of this.
 
 ## Add a part the app was scaffolded without
 

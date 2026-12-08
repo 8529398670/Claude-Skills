@@ -330,6 +330,74 @@ Marks: `helper_fn`
 """
 
 
+
+def square_png(size):
+    """A minimal PNG header: png_size reads only the IHDR."""
+    return b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + size.to_bytes(4, "big") * 2 + b"\x08\x06\x00\x00\x00"
+
+
+class OwnIcon(Repo):
+    """Bringing in the brand module never replaces an app's own icon silently."""
+
+    def setUp(self):
+        super().setUp()
+        self.renders["aaaa"]["static/favicon.ico"] = File(b"stock ico")
+        self.renders["bbbb"]["server/brand/handler.go"] = File(b"package brand\n")
+        (self.app / "static").mkdir()
+
+    def commit(self):
+        run_git(self.app, "add", ".")
+        run_git(self.app, "commit", "-qm", "icon")
+
+    @unittest.skipUnless(upgrade.shutil.which("rsvg-convert"), "needs rsvg-convert")
+    def test_svg_is_rendered_to_icon_png(self):
+        (self.app / "static" / "favicon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>')
+        self.commit()
+        output = self.run_command(upgrade.command_prepare)
+        self.assertIn("static/favicon.svg", output)
+        self.assertEqual(upgrade.png_size(self.staged("static/icon.png").read_bytes()), (512, 512))
+        self.resolve_both()
+        self.run_command(upgrade.command_apply)
+        self.assertTrue((self.app / "static" / "icon.png").exists())
+
+    def test_large_square_png_is_copied(self):
+        (self.app / "static" / "icon-512.png").write_bytes(square_png(512))
+        self.commit()
+        self.run_command(upgrade.command_prepare)
+        self.assertEqual(self.staged("static/icon.png").read_bytes(), square_png(512))
+
+    def test_small_png_is_reported_not_staged(self):
+        (self.app / "static" / "favicon.png").write_bytes(square_png(32))
+        self.commit()
+        output = self.run_command(upgrade.command_prepare)
+        self.assertIn("NOT kept", output)
+        self.assertFalse(self.staged("static/icon.png").exists())
+
+    def test_stock_favicon_is_not_an_own_icon(self):
+        (self.app / "static" / "favicon.ico").write_bytes(b"stock ico")
+        self.commit()
+        output = self.run_command(upgrade.command_prepare)
+        self.assertNotIn("Own icon", output)
+        self.assertFalse(self.staged("static/icon.png").exists())
+
+    def test_changed_favicon_is_reported(self):
+        (self.app / "static" / "favicon.ico").write_bytes(b"my own ico")
+        self.commit()
+        output = self.run_command(upgrade.command_prepare)
+        self.assertIn("NOT kept", output)
+
+    def test_existing_icon_png_wins(self):
+        (self.app / "static" / "favicon.png").write_bytes(square_png(32))
+        (self.app / "static" / "icon.png").write_bytes(square_png(600))
+        self.commit()
+        self.assertNotIn("Own icon", self.run_command(upgrade.command_prepare))
+
+    def test_no_brand_no_check(self):
+        del self.renders["bbbb"]["server/brand/handler.go"]
+        (self.app / "static" / "favicon.png").write_bytes(square_png(32))
+        self.commit()
+        self.assertNotIn("Own icon", self.run_command(upgrade.command_prepare))
+
 class Items(unittest.TestCase):
     def test_labels_are_read_and_prose_is_not(self):
         items = upgrade.parse_items(ENTRIES)
