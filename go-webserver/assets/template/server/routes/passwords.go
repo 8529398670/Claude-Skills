@@ -72,6 +72,10 @@ func ( handlers *Handlers ) RequirePasswords( c fiber.Ctx ) ( err error ) {
 // same for everyone: the salt is not a secret, and there is deliberately
 // nothing here that depends on a username.
 //
+// The salt is the sign-in page's scope's (security.Guard.HintScope). A scope
+// that does not resolve gets a stand-in, the same each time, so the page
+// cannot tell a real instance from a made-up one (spec INST-19).
+//
 // @route("GET /api/login/options", summary="What sign-in offers",
 //     tag="Sign-in", access=PUBLIC, feature="passwords", no_switch=True,
 // )
@@ -80,9 +84,16 @@ func ( handlers *Handlers ) getLoginOptions( c fiber.Ctx , in *apidoc.None ) ( r
 		Passwords: handlers.cfg().PasswordsEnabled,
 		TwoFactor: handlers.cfg().TwoFactorEnabled, // feature:two_factor
 	}
-	if handlers.cfg().PasswordsEnabled {
-		if reply.Salt , err = models.InstallSalt( handlers.Store ); err != nil { return }
+	if handlers.cfg().PasswordsEnabled == false { return }
+	scope := handlers.Guard.HintScope( c )
+	// An instance with passwords switched off answers like one that does not
+	// exist: saying "no passwords here" would confirm that it does.
+	store , bind_err := handlers.Guard.BindScope( c , scope )
+	if bind_err != nil || handlers.passwordsOff( c ) {
+		reply.Salt = handlers.Guard.FakeSalt( scope )
+		return
 	}
+	reply.Salt , err = models.InstallSalt( store )
 	return
 }
 
@@ -97,27 +108,36 @@ func ( handlers *Handlers ) passwordLogin( c fiber.Ctx , in *passwordLoginReques
 	name := models.NormalizeUsername( in.Username )
 	if len( name ) > 64 { name = name[ :64 ] }
 	address := c.IP()
+	// The form is for the sign-in page's scope (INST-19); usernames are
+	// unique only within one (INST-17), so the lockout counts by both. A
+	// scope that does not resolve is refused like a wrong password, after
+	// the same bcrypt.
+	scope := handlers.Guard.HintScope( c )
+	// An instance with passwords switched off is refused like a wrong one.
+	store , bind_err := handlers.Guard.BindScope( c , scope )
+	if bind_err != nil || handlers.passwordsOff( c ) { store = nil }
+	name_key := scope + "|" + name
 	// Reserved before the password is checked, so guesses sent in parallel
 	// cannot all get past the lockout (see models.AttemptGuard).
-	if handlers.PasswordNames.Reserve( name ) == false {
+	if handlers.PasswordNames.Reserve( name_key ) == false {
 		err = refuse( fiber.StatusTooManyRequests , "login_locked" )
 		return
 	}
 	if handlers.PasswordAddresses.Reserve( address ) == false {
-		handlers.PasswordNames.Settle( name , models.AttemptVoid )
+		handlers.PasswordNames.Settle( name_key , models.AttemptVoid )
 		err = refuse( fiber.StatusTooManyRequests , "login_locked" )
 		return
 	}
 	name_outcome , address_outcome := models.AttemptVoid , models.AttemptVoid
 	defer func() {
-		handlers.PasswordNames.Settle( name , name_outcome )
+		handlers.PasswordNames.Settle( name_key , name_outcome )
 		handlers.PasswordAddresses.Settle( address , address_outcome )
 	}()
 
 	var signed *models.SignIn
-	user := models.CheckPassword( handlers.Store , name , in.PasswordDigest )
+	user := models.CheckPassword( store , name , in.PasswordDigest )
 	if user != nil {
-		if signed , err = models.StartPasswordSignIn( handlers.Store , user , handlers.signInRules() ); err != nil { return }
+		if signed , err = models.StartPasswordSignIn( store , user , handlers.signInRules() ); err != nil { return }
 	}
 	if signed == nil {
 		name_outcome , address_outcome = models.AttemptFailed , models.AttemptFailed
@@ -128,7 +148,7 @@ func ( handlers *Handlers ) passwordLogin( c fiber.Ctx , in *passwordLoginReques
 	name_outcome = models.AttemptPassed
 	message := "signed in with a password"
 	if signed.Challenge != "" { message = "password accepted, waiting for a code" } // feature:two_factor
-	handlers.auditAs( c , handlers.logUser( user.ID , security.MethodSession ) , logs.KindAuth , logs.LevelInfo , message , nil )
+	handlers.auditAs( c , handlers.logUser( c , user.ID , security.MethodSession ) , logs.KindAuth , logs.LevelInfo , message , nil )
 	challenge , err := handlers.signIn( c , signed )
 	if err != nil { return }
 	reply = newSignInReply( challenge )
@@ -152,6 +172,10 @@ func ( handlers *Handlers ) sessionID( c fiber.Ctx ) ( session_id string ) {
 //     tag="Account", access=SESSION_ONLY, feature="passwords", errors=(409,),
 // )
 func ( handlers *Handlers ) setPassword( c fiber.Ctx , in *setPasswordRequest ) ( reply *setPasswordReply , err error ) {
+	if handlers.passwordsOff( c ) {
+		err = overrideRefusal()
+		return
+	}
 	if refused := keyBornRefusal( c ); refused != nil {
 		err = refused
 		return
@@ -159,17 +183,17 @@ func ( handlers *Handlers ) setPassword( c fiber.Ctx , in *setPasswordRequest ) 
 	user_id := security.UserFrom( c ).ID
 	// >>> feature:two_factor
 	cfg := handlers.cfg()
-	if handlers.Codes.Reserve( user_id ) == false {
+	if handlers.Codes.Reserve( security.AccountKey( c , user_id ) ) == false {
 		err = refuse( fiber.StatusTooManyRequests , "two_factor_locked" )
 		return
 	}
 	// Reserved before the code is checked (see models.AttemptGuard). A right
 	// code here forgives nothing, as before: only a wrong one counts.
 	code_outcome := models.AttemptVoid
-	defer func() { handlers.Codes.Settle( user_id , code_outcome ) }()
+	defer func() { handlers.Codes.Settle( security.AccountKey( c , user_id ) , code_outcome ) }()
 	// <<< feature:two_factor
-	set_err := models.SetPassword( handlers.Store , user_id , in.Username , in.PasswordDigest , handlers.sessionID( c ) , in.Code , cfg.TwoFactorEnabled , cfg.SecretKey ) // feature:two_factor
-	set_err := models.SetPassword( handlers.Store , user_id , in.Username , in.PasswordDigest , handlers.sessionID( c ) ) // feature:!two_factor
+	set_err := models.SetPassword( handlers.store( c ) , user_id , in.Username , in.PasswordDigest , handlers.sessionID( c ) , in.Code , cfg.TwoFactorEnabled ) // feature:two_factor
+	set_err := models.SetPassword( handlers.store( c ) , user_id , in.Username , in.PasswordDigest , handlers.sessionID( c ) ) // feature:!two_factor
 	switch {
 	case errors.Is( set_err , models.ErrBadUsername ):
 		err = refuse( fiber.StatusBadRequest , "bad_username" )
@@ -200,17 +224,26 @@ func ( handlers *Handlers ) setPassword( c fiber.Ctx , in *setPasswordRequest ) 
 	return
 }
 
-// setPasswordAccess is the owner's per-account switch (RequireOwner).
+// setPasswordAccess is the per-account switch of the owner and, inside an
+// instance, of its instance admins (RequireInstanceAdmin, spec INST-29).
 // {allowed: false} stops this account's password working and stops it setting
 // one.
 //
 // @route("POST /api/owner/users/{user_id}/password-access", summary="Allow or block an account's password",
-//     tag="Owner", role=OWNER, feature="passwords",
+//     tag="Owner", role=INSTANCE_ADMIN, feature="passwords", errors=(403,),
 // )
 func ( handlers *Handlers ) setPasswordAccess( c fiber.Ctx , in *passwordAccessRequest ) ( reply *passwordAccessReply , err error ) {
-	block_err := models.SetPasswordBlocked( handlers.Store , in.UserID , in.Allowed == false )
+	block_err := models.SetPasswordBlockedAs( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.Allowed == false )
 	if errors.Is( block_err , db.ErrNotFound ) {
 		err = refuse( fiber.StatusNotFound , "no such user" )
+		return
+	}
+	if errors.Is( block_err , models.ErrOwnerProtected ) {
+		err = refuse( fiber.StatusForbidden , "nobody changes this for the owner" ).coded( apidoc.CodeOwnerProtected )
+		return
+	}
+	if errors.Is( block_err , models.ErrOwnerRequired ) {
+		err = refuse( fiber.StatusForbidden , "only the owner can do this to an instance admin" ).coded( apidoc.CodeOwnerRequired )
 		return
 	}
 	if block_err != nil {

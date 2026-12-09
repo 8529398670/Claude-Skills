@@ -26,13 +26,13 @@ type userRow struct {
 	ID              uint64                `json:"id"`
 	DisplayName     string                `json:"display_name"`
 	Username        string                `json:"username" jsonschema_description:"Empty until a password is set." jsonschema_extras:"x-feature=passwords"` // feature:passwords
-	Role            string                `json:"role" jsonschema:"enum=admin,enum=user,enum=viewer"`
+	Role            string                `json:"role" jsonschema:"enum=instance_admin,enum=admin,enum=user,enum=viewer"`
 	CreatedAt       time.Time             `json:"created_at"`
 	Disabled        bool                  `json:"disabled" jsonschema_description:"Switched off, or its expiry has passed."`
 	ExpiresAt       *time.Time            `json:"expires_at" jsonschema_description:"When the account stops working, or null for never."`
 	Expired         bool                  `json:"expired" jsonschema_description:"Whether expires_at has passed."`
 	Owner           bool                  `json:"owner"`
-	Kind            string                `json:"kind" jsonschema:"enum=person,enum=service" jsonschema_description:"person, or service for an account with API keys only (ProjectPortal's own)."`
+	Kind            string                `json:"kind" jsonschema:"enum=person,enum=service,enum=owner" jsonschema_description:"person; service for an account with API keys only (ProjectPortal's own); owner for the owner's own account in an instance."`
 	HasPassword     bool                  `json:"has_password" jsonschema_extras:"x-feature=passwords"` // feature:passwords
 	PasswordBlocked bool                  `json:"password_blocked" jsonschema_extras:"x-feature=passwords"` // feature:passwords
 	TwoFactor       bool                  `json:"two_factor" jsonschema_extras:"x-feature=two_factor"` // feature:two_factor
@@ -64,19 +64,27 @@ type listUsersReply struct {
 //     mcp="admin_list_users", read_only=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) listUsers( c fiber.Ctx , in *listUsersRequest ) ( reply *listUsersReply , err error ) {
-	rows , err := handlers.userRowsMatching( in.Q )
+	rows , err := handlers.userRowsMatching( c , in.Q )
 	if err != nil { return }
 	reply = &listUsersReply{}
 	reply.Users , reply.Paged = sortedPage( rows , in.Sort , in.Direction , in.Page )
 	return
 }
 
-func ( handlers *Handlers ) userRowsMatching( query string ) ( rows []userRow , err error ) {
-	users , err := models.ListUsers( handlers.Store )
+func ( handlers *Handlers ) userRowsMatching( c fiber.Ctx , query string ) ( rows []userRow , err error ) {
+	rows , err = userRowsIn( handlers.store( c ) , query )
+	return
+}
+
+// userRowsIn is the account rows of one database, those whose name or
+// username contains query. The owner's Instances screen lists an instance's
+// accounts with it too.
+func userRowsIn( store *db.Store , query string ) ( rows []userRow , err error ) {
+	users , err := models.ListUsers( store )
 	if err != nil { return }
-	owner_id , err := models.OwnerID( handlers.Store )
+	owner_id , err := models.OwnerID( store )
 	if err != nil { return }
-	links , err := models.LiveLoginLinks( handlers.Store )
+	links , err := models.LiveLoginLinks( store )
 	if err != nil { return }
 	query = strings.ToLower( strings.TrimSpace( query ) )
 	rows = []userRow{}
@@ -173,7 +181,7 @@ type createUserReply struct {
 // worse than useless.
 //
 // @route("POST /api/admin/users", summary="Create an account",
-//     tag="Admin", role=ADMIN, status=201,
+//     tag="Admin", role=ADMIN, status=201, errors=(409,),
 //     description="Make a new account and its first login link, to hand to the person. role is admin, "
 //         "user or viewer (reads only). account_expires_at, when given, is when the account stops working. "
 //         "Answers with user_id and the link.",
@@ -197,7 +205,8 @@ func ( handlers *Handlers ) createUser( c fiber.Ctx , in *createUserRequest ) ( 
 		err = refused
 		return
 	}
-	user , create_err := models.CreateUserExpiring( handlers.Store , in.DisplayName , in.Role , in.AccountExpiresAt )
+	if err = handlers.accountRoom( c ); err != nil { return }
+	user , create_err := models.CreateUserExpiring( handlers.store( c ) , in.DisplayName , in.Role , in.AccountExpiresAt )
 	if errors.Is( create_err , models.ErrExpiryPast ) {
 		err = refuse( fiber.StatusBadRequest , "account_expires_at must be in the future" )
 		return
@@ -206,10 +215,10 @@ func ( handlers *Handlers ) createUser( c fiber.Ctx , in *createUserRequest ) ( 
 		err = create_err
 		return
 	}
-	credential , info , err := models.IssueLoginLink( handlers.Store , user.ID , options )
+	credential , info , err := models.IssueLoginLink( handlers.store( c ) , user.ID , options )
 	if err != nil { return }
 	handlers.audit( c , logs.KindAdmin , "user created" , fiber.Map{ "user_id": user.ID , "name": user.DisplayName , "role": user.Role , "expires_at": user.ExpiresAt } )
-	handlers.Webhooks.EmitAs( webhookActor( c ) , models.EventUserCreated , map[string]any{ "user_id": user.ID , "display_name": user.DisplayName , "role": user.Role } ) // feature:webhooks
+	handlers.Webhooks.EmitAs( handlers.store( c ) , webhookActor( c ) , models.EventUserCreated , map[string]any{ "user_id": user.ID , "display_name": user.DisplayName , "role": user.Role } ) // feature:webhooks
 	reply = &createUserReply{ UserID: user.ID , loginLinkReply: newLoginLinkReply( credential , info ) }
 	return
 }
@@ -224,7 +233,7 @@ func ( handlers *Handlers ) createUser( c fiber.Ctx , in *createUserRequest ) ( 
 // RevokeAccess first, then reissue.
 //
 // @route("POST /api/admin/users/{user_id}/reissue-login", summary="A new login link for an account",
-//     tag="Admin", role=ADMIN, errors=(404,),
+//     tag="Admin", role=ADMIN, errors=(404,409),
 //     description="For someone who lost their device or their link: a fresh login link for their account.",
 //     mcp_note="Answers with login_url (open it to sign in; it works once unless max_uses says otherwise), "  // feature:mcp
 //         "expires_at and max_uses. Any older link the account could still use stops working; its "  // feature:mcp
@@ -240,7 +249,7 @@ func ( handlers *Handlers ) reissueLogin( c fiber.Ctx , in *loginLinkRequest ) (
 		reply , err = handlers.createMyLoginLink( c , &in.LoginLinkRequest ) // feature:api_keys
 		return // feature:api_keys
 	} // feature:api_keys
-	if _ , get_err := models.GetUser( handlers.Store , in.UserID ); get_err != nil {
+	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
@@ -250,7 +259,7 @@ func ( handlers *Handlers ) reissueLogin( c fiber.Ctx , in *loginLinkRequest ) (
 		return
 	}
 	options.ActorID = security.UserFrom( c ).ID
-	credential , info , token_err := models.IssueLoginLink( handlers.Store , in.UserID , options )
+	credential , info , token_err := models.IssueLoginLink( handlers.store( c ) , in.UserID , options )
 	if refused = actOnRefusal( token_err , "reissue a login link for" ); refused != nil {
 		err = refused
 		return
@@ -282,11 +291,11 @@ type cancelLoginLinkReply struct {
 //     mcp="admin_cancel_login_link", destructive=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) cancelLoginLink( c fiber.Ctx , in *userIDPath ) ( reply *cancelLoginLinkReply , err error ) {
-	if _ , get_err := models.GetUser( handlers.Store , in.UserID ); get_err != nil {
+	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
 	}
-	removed , cancel_err := models.CancelLoginLink( handlers.Store , in.UserID , security.UserFrom( c ).ID )
+	removed , cancel_err := models.CancelLoginLink( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID )
 	if refused := actOnRefusal( cancel_err , "cancel the login link of" ); refused != nil {
 		err = refused
 		return
@@ -312,7 +321,7 @@ type renameUserReply struct {
 //
 // @route("POST /api/admin/users/{user_id}/rename", summary="Rename someone",
 //     tag="Admin", role=ADMIN, errors=(404, 409),
-//     description="Change another account's display name (1-80 characters). Only the owner renames an "
+//     description="Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an "
 //         "admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename "
 //         "is refused with the current name.",
 //     mcp="admin_rename_user",  // feature:mcp
@@ -322,7 +331,7 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 		err = refuse( fiber.StatusBadRequest , "display name must be 1-80 characters" )
 		return
 	}
-	rename_err := models.RenameUserAs( handlers.Store , in.UserID , security.UserFrom( c ).ID , in.DisplayName , in.Expect )
+	rename_err := models.RenameUserAs( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.DisplayName , in.Expect )
 	var stale *models.RenameConflictError
 	switch {
 	case errors.As( rename_err , &stale ):
@@ -331,11 +340,8 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 	case errors.Is( rename_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such user" )
 		return
-	case errors.Is( rename_err , models.ErrOwnerRequired ):
-		err = refuse( fiber.StatusForbidden , "only the owner can rename an admin" ).coded( apidoc.CodeOwnerRequired )
-		return
 	case rename_err != nil:
-		err = rename_err
+		err = actOnRefusal( rename_err , "rename" )
 		return
 	}
 	name := strings.TrimSpace( in.DisplayName )
@@ -346,7 +352,7 @@ func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( 
 
 type setUserRoleRequest struct {
 	userIDPath
-	Role string `json:"role" jsonschema:"enum=admin,enum=user,enum=viewer" error:"role must be admin, user or viewer"`
+	Role string `json:"role" jsonschema:"enum=instance_admin,enum=admin,enum=user,enum=viewer" error:"role must be instance_admin, admin, user or viewer"`
 }
 
 type setUserRoleReply struct {
@@ -362,11 +368,13 @@ type setUserRoleReply struct {
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="Make an account an admin, an ordinary user, or a viewer, who may read but change "
 //         "nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody "
-//         "changes their own role. Becoming an admin ends the account's sessions and live login link.",
+//         "changes their own role. Becoming an admin ends the account's sessions and live login link. "
+//         "Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin "
+//         "may take an admin's rights away.",
 //     mcp="admin_set_user_role",  // feature:mcp
 // )
 func ( handlers *Handlers ) setUserRole( c fiber.Ctx , in *setUserRoleRequest ) ( reply *setUserRoleReply , err error ) {
-	changed , role_err := models.SetUserRole( handlers.Store , in.UserID , security.UserFrom( c ).ID , in.Role )
+	changed , role_err := models.SetUserRole( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.Role )
 	switch {
 	case errors.Is( role_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such user" )
@@ -379,6 +387,9 @@ func ( handlers *Handlers ) setUserRole( c fiber.Ctx , in *setUserRoleRequest ) 
 		return
 	case errors.Is( role_err , models.ErrOwnerRequired ):
 		err = refuse( fiber.StatusForbidden , "only the owner can take away an admin's rights" ).coded( apidoc.CodeOwnerRequired )
+		return
+	case errors.Is( role_err , models.ErrNoInstanceAdminHere ):
+		err = refuse( fiber.StatusBadRequest , "role must be admin, user or viewer" )
 		return
 	case errors.Is( role_err , models.ErrServiceAccount ):
 		err = serviceAccountRefusal()
@@ -422,7 +433,7 @@ type setUserExpiryReply struct {
 //     mcp="admin_set_user_expiry",  // feature:mcp
 // )
 func ( handlers *Handlers ) setUserExpiry( c fiber.Ctx , in *setUserExpiryRequest ) ( reply *setUserExpiryReply , err error ) {
-	user , set_err := models.SetUserExpiry( handlers.Store , in.UserID , security.UserFrom( c ).ID , in.ExpiresAt )
+	user , set_err := models.SetUserExpiry( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.ExpiresAt )
 	switch {
 	case errors.Is( set_err , models.ErrExpiryPast ):
 		err = refuse( fiber.StatusBadRequest , set_err.Error() )
@@ -458,7 +469,7 @@ type okReply struct {
 //     mcp="admin_set_user_disabled",  // feature:mcp
 // )
 func ( handlers *Handlers ) setUserDisabled( c fiber.Ctx , in *setUserDisabledRequest ) ( reply *okReply , err error ) {
-	if refused := handlers.applyUserDisabled( security.UserFrom( c ).ID , in.UserID , in.Disabled , webhookActor( c ) ); refused != nil {
+	if refused := handlers.applyUserDisabled( c , security.UserFrom( c ).ID , in.UserID , in.Disabled , webhookActor( c ) ); refused != nil {
 		err = refused
 		return
 	}
@@ -488,7 +499,7 @@ type revokeAccessReply struct {
 //     mcp="admin_revoke_access", destructive=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) revokeAccess( c fiber.Ctx , in *userIDPath ) ( reply *revokeAccessReply , err error ) {
-	revoked , refused := handlers.revokeCredentials( security.UserFrom( c ).ID , in.UserID )
+	revoked , refused := handlers.revokeCredentials( c , security.UserFrom( c ).ID , in.UserID )
 	if refused != nil {
 		err = refused
 		return
@@ -511,7 +522,7 @@ func ( handlers *Handlers ) revokeAccess( c fiber.Ctx , in *userIDPath ) ( reply
 //     mcp="admin_reset_two_factor", destructive=True, enabled=handlers.twoFactorOn,  // feature:mcp
 // )
 func ( handlers *Handlers ) resetTwoFactor( c fiber.Ctx , in *userIDPath ) ( reply *okReply , err error ) {
-	reset_err := models.ResetTwoFactor( handlers.Store , in.UserID , security.UserFrom( c ).ID )
+	reset_err := models.ResetTwoFactor( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID )
 	switch {
 	case errors.Is( reset_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such user" )
@@ -559,11 +570,11 @@ type deleteUserReply struct {
 //     mcp="admin_delete_user", destructive=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) deleteUser( c fiber.Ctx , in *userIDPath ) ( reply *deleteUserReply , err error ) {
-	removed , delete_err := models.DeleteUser( handlers.Store , in.UserID , security.UserFrom( c ).ID )
+	removed , delete_err := models.DeleteUser( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID )
 	switch {
 	case delete_err == nil:
 		handlers.audit( c , logs.KindAdmin , "user deleted" , fiber.Map{ "user_id": in.UserID } )
-		handlers.Webhooks.EmitAs( webhookActor( c ) , models.EventUserDeleted , map[string]any{ "user_id": in.UserID } ) // feature:webhooks
+		handlers.Webhooks.EmitAs( handlers.store( c ) , webhookActor( c ) , models.EventUserDeleted , map[string]any{ "user_id": in.UserID } ) // feature:webhooks
 		reply = &deleteUserReply{ Ok: true , Removed: removed }
 	case errors.Is( delete_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such user" )
@@ -682,6 +693,12 @@ func actOnRefusal( err error , what string ) ( refused *refusal ) {
 		refused = refuse( fiber.StatusForbidden , "only the owner can " + what + " an admin account" ).coded( apidoc.CodeOwnerRequired )
 	case errors.Is( err , models.ErrServiceAccount ):
 		refused = serviceAccountRefusal()
+	case errors.As( err , new( *models.Refusal ) ):
+		// A rule the model states with its own answer, such as the owner's
+		// seat having no login link of its own (INST-21).
+		var stated *models.Refusal
+		errors.As( err , &stated )
+		refused = refuse( stated.Status , stated.Message ).coded( stated.Code )
 	default:
 		refused = internalFailure( err )
 	}
@@ -690,8 +707,8 @@ func actOnRefusal( err error , what string ) ( refused *refusal ) {
 
 // applyUserDisabled carries every rule for switching an account off or on, for
 // SetUserDisabled and the MCP admin_set_user_disabled tool.
-func ( handlers *Handlers ) applyUserDisabled( self_id uint64 , user_id uint64 , disabled bool , by map[string]any ) ( refused *refusal ) {
-	if _ , get_err := models.GetUser( handlers.Store , user_id ); get_err != nil {
+func ( handlers *Handlers ) applyUserDisabled( c fiber.Ctx , self_id uint64 , user_id uint64 , disabled bool , by map[string]any ) ( refused *refusal ) {
+	if _ , get_err := models.GetUser( handlers.store( c ) , user_id ); get_err != nil {
 		refused = &refusal{ status: fiber.StatusNotFound , message: "no such user" }
 		return
 	}
@@ -707,7 +724,7 @@ func ( handlers *Handlers ) applyUserDisabled( self_id uint64 , user_id uint64 ,
 	// in the same transaction -- see models.SetUserDisabled. The owner cannot
 	// be disabled, and only the owner switches another admin off or on; those
 	// checks are in the model so every route gets them.
-	if disable_err := models.SetUserDisabledAs( handlers.Store , user_id , self_id , disabled ); disable_err != nil {
+	if disable_err := models.SetUserDisabledAs( handlers.store( c ) , user_id , self_id , disabled ); disable_err != nil {
 		if errors.Is( disable_err , models.ErrOwnerProtected ) {
 			refused = &refusal{ status: fiber.StatusForbidden , message: "the owner account cannot be disabled" , code: apidoc.CodeOwnerProtected }
 			return
@@ -715,14 +732,14 @@ func ( handlers *Handlers ) applyUserDisabled( self_id uint64 , user_id uint64 ,
 		refused = actOnRefusal( disable_err , "disable or enable" )
 		return
 	}
-	handlers.Webhooks.EmitAs( by , models.EventUserDisabled , map[string]any{ "user_id": user_id , "disabled": disabled } ) // feature:webhooks
+	handlers.Webhooks.EmitAs( handlers.store( c ) , by , models.EventUserDisabled , map[string]any{ "user_id": user_id , "disabled": disabled } ) // feature:webhooks
 	return
 }
 
 // revokeCredentials carries every rule for cutting an account's credentials off,
 // for RevokeAccess and the MCP admin_revoke_access tool.
-func ( handlers *Handlers ) revokeCredentials( self_id uint64 , user_id uint64 ) ( revoked models.Revoked , refused *refusal ) {
-	if _ , get_err := models.GetUser( handlers.Store , user_id ); get_err != nil {
+func ( handlers *Handlers ) revokeCredentials( c fiber.Ctx , self_id uint64 , user_id uint64 ) ( revoked models.Revoked , refused *refusal ) {
+	if _ , get_err := models.GetUser( handlers.store( c ) , user_id ); get_err != nil {
 		refused = &refusal{ status: fiber.StatusNotFound , message: "no such user" }
 		return
 	}
@@ -736,7 +753,7 @@ func ( handlers *Handlers ) revokeCredentials( self_id uint64 , user_id uint64 )
 	// The owner is refused here, and only the owner revokes another admin.
 	// Only an operator with shell access may cut the owner off -- see
 	// models.RevokeAllCredentials.
-	revoked , revoke_err := models.RevokeAllCredentialsAs( handlers.Store , user_id , self_id )
+	revoked , revoke_err := models.RevokeAllCredentialsAs( handlers.store( c ) , user_id , self_id )
 	if revoke_err != nil {
 		if errors.Is( revoke_err , models.ErrOwnerProtected ) {
 			refused = &refusal{ status: fiber.StatusForbidden , message: "the owner account's access cannot be revoked" , code: apidoc.CodeOwnerProtected }

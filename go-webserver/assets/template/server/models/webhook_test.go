@@ -21,9 +21,9 @@ func TestAWebhookSecretSurvivesARekey( t *testing.T ) {
 	if err != nil { t.Fatal( err ) }
 	var hook Webhook
 	if err = json.Unmarshal( rewritten , &hook ); err != nil { t.Fatal( err ) }
-	secret , err := OpenWebhookSecret( &hook , new_key )
+	secret , err := openWebhookSecretWith( new_key , &hook )
 	if err != nil || secret != "whsec_x" { t.Fatalf( "%q %v" , secret , err ) }
-	if _ , err = OpenWebhookSecret( &hook , old_key ); err == nil { t.Fatal( "the old key still opens it" ) }
+	if _ , err = openWebhookSecretWith( old_key , &hook ); err == nil { t.Fatal( "the old key still opens it" ) }
 }
 
 func TestValidWebhook( t *testing.T ) {

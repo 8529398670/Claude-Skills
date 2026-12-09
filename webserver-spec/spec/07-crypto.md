@@ -123,6 +123,8 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
   | `totp` | `users.totp_secret`, `users.totp_pending` | none |
   | `files` | `files.key`, the file's own key | none |
   | `webhooks` | `webhooks.secret` | none |
+  | `instance:<iid>` | not a seal: the root key of instance `iid`, from which that instance's `db`, `files`, `totp`, `webhooks` and `logs` subkeys are derived in turn (INST-11) | |
+  | `fake-salt` | the stand-in password salt for an unknown scope (INST-17) | none |
 
   A purpose not in this list MUST NOT be invented without adding it here and to
   the rotation list (CRYPTO-26, CRYPTO-27).

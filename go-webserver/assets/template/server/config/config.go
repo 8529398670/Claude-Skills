@@ -60,13 +60,11 @@ const (
 	DatabaseFileName  = "app.db"
 	ControlSocketName = "control.sock"
 	StorageDirName    = "storage"
-	// >>> feature:files
 	// FilesDirName is inside storage, so backups carry finished files.
 	FilesDirName      = "files"
 	// UploadsDirName is beside storage, not in it: a half-sent file is not
 	// worth a backup, and is still changing while one runs.
 	UploadsDirName    = "uploads"
-	// <<< feature:files
 	LogsDirName       = "logs"
 	BackupsDirName    = "backups"
 	LanguageFileName  = "language.yaml"
@@ -114,6 +112,7 @@ type File struct {
 	Auth   AuthSection   `yaml:"auth"`
 	Logs   LogsSection   `yaml:"logs"` // feature:logs
 	Backups BackupsSection `yaml:"backups"` // feature:backups
+	Instances InstancesSection `yaml:"instances"`
 	Metrics MetricsSection `yaml:"metrics"` // feature:metrics
 	Webhooks WebhooksSection `yaml:"webhooks"` // feature:webhooks
 	Files    FilesSection    `yaml:"files"` // feature:files
@@ -184,6 +183,18 @@ type LogsSection struct {
 	Echo              bool `yaml:"echo"`
 }
 // <<< feature:logs
+
+// InstancesSection is config.yaml's instances section: the defaults every
+// instance in this server gets, and how the owner's side is guarded (spec
+// 14-instances.md).
+type InstancesSection struct {
+	OwnerTwoFactorRequired   bool  `yaml:"owner_two_factor_required"`
+	PurgeAfterDays           int   `yaml:"purge_after_days"`
+	MaxOpen                  int   `yaml:"max_open"`
+	DefaultMaxAccounts       int   `yaml:"default_max_accounts"`
+	DefaultStorageBytes      int   `yaml:"default_storage_bytes"`
+	DefaultRequestsPerMinute int   `yaml:"default_requests_per_minute"`
+}
 
 // >>> feature:backups
 type BackupsSection struct {
@@ -442,6 +453,9 @@ type Config struct {
 
 	// Backups is the scheduled backup's settings; see server/backup.
 	Backups BackupsConfig
+	// Instances is config.yaml's instances section, resolved; see
+	// server/instances.
+	Instances InstancesConfig
 	// >>> feature:webhooks
 	// Webhooks is how outbound webhooks are sent; see server/webhooks.
 	Webhooks WebhooksConfig
@@ -516,6 +530,17 @@ type WebhooksConfig struct {
 	AllowPrivateTargets bool
 }
 // <<< feature:webhooks
+
+// InstancesConfig is config.yaml's instances section, resolved. Zero in a
+// Default* limit means no limit.
+type InstancesConfig struct {
+	OwnerTwoFactorRequired   bool
+	PurgeAfter               time.Duration
+	MaxOpen                  int
+	DefaultMaxAccounts       int
+	DefaultStorageBytes      int64
+	DefaultRequestsPerMinute int
+}
 
 // BackupsConfig is config.yaml's backups section, resolved. Dir is where every
 // backup goes unless `manage backup -out` says otherwise (<app_dir>/backups,
@@ -817,6 +842,12 @@ func ( file *File ) Validate() ( err error ) {
 	check( file.Files.AbandonedUploadHours > 0 , "files.abandoned_upload_hours must be positive" )
 	check( file.Files.Enabled == false || server.BodyLimitBytes >= FileChunkBytes , "server.body_limit_bytes must be at least %d while files.enabled is on: that is the size of one piece of an upload" , FileChunkBytes )
 	// <<< feature:files
+	instances := file.Instances
+	check( instances.PurgeAfterDays >= 1 , "instances.purge_after_days must be at least 1, got %d" , instances.PurgeAfterDays )
+	check( instances.MaxOpen >= 1 , "instances.max_open must be at least 1, got %d" , instances.MaxOpen )
+	check( instances.DefaultMaxAccounts >= 0 , "instances.default_max_accounts must be 0 (no limit) or more" )
+	check( instances.DefaultStorageBytes >= 0 , "instances.default_storage_bytes must be 0 (no limit) or more" )
+	check( instances.DefaultRequestsPerMinute >= 0 , "instances.default_requests_per_minute must be 0 (no limit) or more" )
 	// >>> feature:backups
 	backups := file.Backups
 	check( backups.IntervalHours >= 1 , "backups.interval_hours must be at least 1, got %d" , backups.IntervalHours )
@@ -1267,6 +1298,14 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 			UploadsDir:        filepath.Join( paths.AppDir , UploadsDirName ),
 		},
 		// <<< feature:files
+		Instances: InstancesConfig{
+			OwnerTwoFactorRequired:   file.Instances.OwnerTwoFactorRequired,
+			PurgeAfter:               time.Duration( file.Instances.PurgeAfterDays ) * 24 * time.Hour,
+			MaxOpen:                  file.Instances.MaxOpen,
+			DefaultMaxAccounts:       file.Instances.DefaultMaxAccounts,
+			DefaultStorageBytes:      int64( file.Instances.DefaultStorageBytes ),
+			DefaultRequestsPerMinute: file.Instances.DefaultRequestsPerMinute,
+		},
 		Backups: BackupsConfig{
 			Enabled:  file.Backups.Enabled, // feature:backups
 			Dir:      filepath.Join( paths.AppDir , BackupsDirName ),

@@ -473,7 +473,12 @@ shows for a setting is `09-config.md`.
 - **UI-60** An app with a real logo puts a square PNG at `static/icon.png`
   (512 px or larger); every icon path then serves it instead of the monogram (a
   file that is not a PNG is ignored). See Implementation notes for how each
-  template resizes it.
+  template resizes it. Without that file the monogram replaces any other icon
+  the app has (an old `favicon.ico`, a `static/favicon.svg`, `misc/icon/`) with
+  no error, so an update that brings the brand routes into an older app MUST
+  make `static/icon.png` from the app's own icon first: `webserver-upgrade`'s
+  `prepare` stages one (an SVG rendered at 512 px, or a square PNG of 512 px or
+  more copied) and reports `NOT kept` when it cannot.
 - **UI-61** The on-page name is `app.title` in `language.yaml` (written at
   scaffold time); `app.name` drives the icon, manifest, startup log, backups and
   the MCP server name, not the page text.

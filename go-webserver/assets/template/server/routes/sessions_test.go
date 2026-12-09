@@ -349,7 +349,7 @@ func TestALiveStreamCheckIsNotUse( t *testing.T ) {
 	credential , err := fixture.handlers.Guard.DecryptCookie( strings.TrimPrefix( client.cookie , fixture.cfg.SessionCookieName() + "=" ) )
 	if err != nil { t.Fatal( err ) }
 
-	if fixture.handlers.Guard.StillOwner( credential ) == false {
+	if fixture.handlers.Guard.StillReadsLogs( credential ) == false {
 		t.Fatal( "the session should be alive" )
 	}
 	if fixture.sessionEnd( t , session_id ).Equal( before ) == false {
@@ -511,7 +511,7 @@ func TestSessionFromBeforeTheseFieldsStillLoads( t *testing.T ) {
 // >>> feature:jobs
 func TestJobsAreTheOwnersAlone( t *testing.T ) {
 	fixture := newAuthFixture( t )
-	handlers_jobs := jobs.New( fixture.store , nil )
+	handlers_jobs := jobs.New( fixture.handlers.Instances.Control() , nil )
 	release := make( chan struct{} )
 	handlers_jobs.Register( "slow" , time.Hour , func() ( note string , err error ) {
 		<-release

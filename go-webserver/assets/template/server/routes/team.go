@@ -33,7 +33,7 @@ type listTeamReply struct {
 //     mcp="list_team", read_only=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) listTeam( c fiber.Ctx , in *Page ) ( reply *listTeamReply , err error ) {
-	users , err := models.ListUsers( handlers.Store )
+	users , err := models.ListUsers( handlers.store( c ) )
 	if err != nil { return }
 	members := []teamMember{}
 	for _ , user := range users {

@@ -8,7 +8,8 @@
 - Rules are numbered per section (`AUTH-12`) so reviews and tests can cite them.
   Numbers are never reused; a removed rule keeps its number marked *withdrawn*.
 - `<id>.<secret>` means a credential made of two base64url strings joined by
-  one `.`; see `spec/07-crypto.md`.
+  one `.`; see `spec/07-crypto.md`. Since instances, every issued credential
+  is `<scope>.<id>.<secret>` (INST-10); the two-part form is legacy (INST-14).
 - Paths use `{name}` for parameters, as in `config/api.json`.
 - "Feature `x`" means code that exists only when feature `x` is part of the
   project (see `spec/01-overview.md`). A switched-off feature is different from
@@ -37,8 +38,13 @@ Every section file has the same parts, in this order:
 
 | Term | Meaning |
 |---|---|
-| owner | The one admin marked in `meta.owner_user_id`. Not a role. |
-| role | `viewer` < `user` < `admin`. Carried by accounts and API keys alike. |
+| owner | The container's one owner, living in `control.db` (`14-instances.md`). Inside an instance the owner acts as the owner seat. |
+| instance | One closed world of accounts and data with its own `app.db`, named by an `iid`. |
+| `iid` | An instance id: 10 random base64url characters. |
+| scope | What a credential belongs to: an `iid`, or `c` for control. |
+| owner seat | The owner's user record inside one instance (`kind: "owner"`); it has no credentials of its own. |
+| control | `control.db` and the routes that act on it: the owner's own world. |
+| role | `viewer` < `user` < `admin` < `instance_admin`. Carried by accounts and API keys alike. |
 | service account | An account that only holds API keys (ProjectPortal's). It can never sign in a browser. |
 | login link | `/login/<id>.<secret>`: signs in one existing account. |
 | invite link | `/join/<id>.<secret>`: lets a group create `user` accounts. |
@@ -66,3 +72,4 @@ Every section file has the same parts, in this order:
 | `spec/11-ops.md` | scripts/, docker/, the CLI and control socket, portable build, portal contract |
 | `spec/12-structure.md` | Module map: neutral, Go, Python; where a new feature goes |
 | `spec/13-conformance.md` | Shared test vectors and what each test suite proves |
+| `spec/14-instances.md` | Instances: one database per instance, scope from the credential, the owner above them, `instance_admin`, the move from one database |

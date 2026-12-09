@@ -5,6 +5,7 @@ import (
 	fmt "fmt"
 	strconv "strconv"
 	strings "strings"
+	sync "sync"
 	time "time"
 
 	db "{{MODULE_PATH}}/server/db"
@@ -292,12 +293,19 @@ func IssueLoginLink( store *db.Store , user_id uint64 , options LoginLinkOptions
 			tx_err = ErrServiceAccount
 			return
 		}
+		// The owner seat gets a login link only from the operator: the
+		// control screen's hand-off and the CLI (INST-21, INST-22). Not from
+		// itself, and not from anyone in the instance.
+		if target.IsSeat() && options.ActorID != 0 {
+			tx_err = ErrOwnerSeat
+			return
+		}
 		if _ , tx_err = deletePendingLoginTokens( tx , user_id ); tx_err != nil { return }
 		tx_err = tx.Put( db.BucketLoginTokens , []byte( token_id ) , token )
 		return
 	} )
 	if err != nil { return }
-	credential = token_id + "." + secret
+	credential = joinCredential( store , token_id , secret )
 	info = token.Info()
 	return
 }
@@ -320,7 +328,7 @@ func IssueLoginLink( store *db.Store , user_id uint64 , options LoginLinkOptions
 // With two-factor sign-in on, the use is counted when the code is asked for,
 // not when it is entered.
 func RedeemLoginToken( store *db.Store , credential string , rules SignInRules ) ( signed *SignIn , err error ) {
-	token_id , secret , ok := splitCredential( credential )
+	token_id , secret , ok := splitCredential( store , credential )
 	if ok == false {
 		err = ErrLoginTokenInvalid
 		return
@@ -328,6 +336,7 @@ func RedeemLoginToken( store *db.Store , credential string , rules SignInRules )
 
 	found := &LoginToken{}
 	if store.Get( db.BucketLoginTokens , []byte( token_id ) , found ) != nil || found.Usable() == false {
+		dummyCompare( secret )
 		err = ErrLoginTokenInvalid
 		return
 	}
@@ -489,4 +498,25 @@ func PurgeExpiredLoginTokens( store *db.Store ) ( removed int , err error ) {
 				token.UsedAt != nil && now.Sub( *token.UsedAt ) > loginLinkRetention
 		} )
 	return
+}
+
+// dummyHash is compared against when there is no hash to compare with. It
+// never matches anything; only the time it takes matters.
+var (
+	dummyHash     string
+	dummyHashOnce sync.Once
+)
+
+// DummyCompare spends one bcrypt comparison on nothing, so a sign-in refused
+// before any hash was found -- an unknown instance, an unknown link -- costs
+// what one refused by a wrong secret costs (spec INST-15).
+func DummyCompare() {
+	dummyCompare( "-" )
+}
+
+func dummyCompare( value string ) {
+	dummyHashOnce.Do( func() {
+		dummyHash , _ = encryption.BcryptHash( encryption.GenerateURLToken( 24 ) )
+	} )
+	encryption.BcryptCompare( dummyHash , value )
 }

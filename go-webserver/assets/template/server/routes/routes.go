@@ -19,6 +19,7 @@ import (
 	brand "{{MODULE_PATH}}/server/brand"
 	config "{{MODULE_PATH}}/server/config"
 	db "{{MODULE_PATH}}/server/db"
+	instances "{{MODULE_PATH}}/server/instances"
 	livereload "{{MODULE_PATH}}/server/livereload"
 	errorpage "{{MODULE_PATH}}/server/errorpage" // feature:maintenance
 	jobs "{{MODULE_PATH}}/server/jobs" // feature:jobs|metrics
@@ -38,19 +39,23 @@ import (
 // rather than reaching for package-level globals is what makes the handlers
 // testable and keeps the wiring visible in main.go.
 type Handlers struct {
-	Store *db.Store
+	// Instances is control.db and every instance's database. A handler
+	// never reaches for one itself: it reads the one its request is bound
+	// to, handlers.store( c ) (spec INST-7). Only the owner's Instances
+	// screen works on the registry.
+	Instances *instances.Manager
 	// Settings is the running configuration: read it through cfg(), once per
 	// request, since config.yaml can change while the server runs.
 	Settings *config.Holder
 	Guard    *security.Guard
 	Language *language.Language
 	Static   *static.Server
-	Pins     *models.AttemptGuard[ uint64 ] // feature:invite_links
+	Pins     *models.AttemptGuard[ models.ScopedID ] // feature:invite_links
 	// >>> feature:two_factor
 	// Codes counts wrong two-factor codes per account, wherever they are
 	// typed. Six digits with a window of three steps would otherwise fall to
 	// a patient guesser.
-	Codes *models.AttemptGuard[ uint64 ]
+	Codes *models.AttemptGuard[ models.ScopedID ]
 	// <<< feature:two_factor
 	// >>> feature:passwords
 	// Per name typed, not per account, so a lockout does not say which names
@@ -89,8 +94,9 @@ type Handlers struct {
 	Metrics *metrics.Recorder
 	// <<< feature:metrics
 	// >>> feature:logs
-	// LogStream is who has the Logs screen open with Live on, set by main.go.
-	LogStream *stream.Hub
+	// LogStreams is who has the Logs screen open with Live on, one hub per
+	// scope, set by main.go.
+	LogStreams *stream.Hubs
 	// <<< feature:logs
 	// >>> feature:maintenance
 	// ErrorPages is what a browser gets while the app is in maintenance mode,
@@ -117,15 +123,15 @@ type Handlers struct {
 	readiness     readiness
 }
 
-func New( store *db.Store , settings *config.Holder , guard *security.Guard , lang *language.Language , static_server *static.Server , version string ) ( handlers *Handlers ) {
+func New( manager *instances.Manager , settings *config.Holder , guard *security.Guard , lang *language.Language , static_server *static.Server , version string ) ( handlers *Handlers ) {
 	handlers = &Handlers{
-		Store:    store,
+		Instances: manager,
 		Settings: settings,
 		Guard:    guard,
 		Language: lang,
 		Static:   static_server,
-		Pins:     models.NewAttemptGuard[ uint64 ]( models.AttemptMaxFailures ), // feature:invite_links
-		Codes:    models.NewAttemptGuard[ uint64 ]( models.AttemptMaxFailures ), // feature:two_factor
+		Pins:     models.NewAttemptGuard[ models.ScopedID ]( models.AttemptMaxFailures ), // feature:invite_links
+		Codes:    models.NewAttemptGuard[ models.ScopedID ]( models.AttemptMaxFailures ), // feature:two_factor
 		PasswordNames:     models.NewAttemptGuard[ string ]( models.AttemptMaxFailures ), // feature:passwords
 		PasswordAddresses: models.NewAttemptGuard[ string ]( passwordAddressMaxFailures ), // feature:passwords
 		Version:  version,
@@ -187,6 +193,7 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// a page; the link is spent by the POST that page sends when the person
 	// confirms. See auth.go and join.go.
 	app.Get( "/login/*" , handlers.ShowLoginPage )
+	app.Get( "/i/:scope" , handlers.ShowInstanceSignIn )
 	app.Get( "/join/*" , handlers.ShowJoinPage ) // feature:invite_links
 	// The readable API and MCP references, for an app with no app.repo to
 	// link to (api_docs_md.go).
@@ -334,3 +341,10 @@ func jsonObjects[ T any ]( rows []T ) ( objects []map[string]any , err error ) {
 	return
 }
 // <<< feature:logs|settings
+
+// store is the one database this request may read: its own instance's, or
+// control.db on the owner's own screens (security.StoreFrom).
+func ( handlers *Handlers ) store( c fiber.Ctx ) ( store *db.Store ) {
+	store = security.StoreFrom( c )
+	return
+}

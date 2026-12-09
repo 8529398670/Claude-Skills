@@ -5,7 +5,6 @@ import (
 	errors "errors"
 	regexp "regexp"
 	strings "strings"
-	sync "sync"
 
 	db "{{MODULE_PATH}}/server/db"
 	encryption "{{MODULE_PATH}}/server/encryption"
@@ -42,12 +41,6 @@ var (
 	ErrBadDigest       = errors.New( "that is not a password digest" )
 	ErrUsernameTaken   = errors.New( "that username is taken" )
 	ErrPasswordBlocked = errors.New( "passwords are blocked for this account" )
-
-	// Compared against when there is no account to compare with, so an
-	// unknown name takes as long to refuse as a wrong password. The value is
-	// never a match for anything; only the time it takes matters.
-	dummyHash     string
-	dummyHashOnce sync.Once
 )
 
 func NormalizeUsername( value string ) ( result string ) {
@@ -104,7 +97,7 @@ func usernameTakenTx( tx *db.Tx , username string , user_id uint64 ) ( taken boo
 //
 // Every other session of the account ends, in case the reason for changing a
 // password is that someone else has it.
-func SetPassword( store *db.Store , user_id uint64 , username string , digest string , keep_session_id string , code string , two_factor_enabled bool , secret_key string ) ( err error ) { // feature:two_factor
+func SetPassword( store *db.Store , user_id uint64 , username string , digest string , keep_session_id string , code string , two_factor_enabled bool ) ( err error ) { // feature:two_factor
 func SetPassword( store *db.Store , user_id uint64 , username string , digest string , keep_session_id string ) ( err error ) { // feature:!two_factor
 	clearing := digest == ""
 	name := NormalizeUsername( username )
@@ -127,13 +120,17 @@ func SetPassword( store *db.Store , user_id uint64 , username string , digest st
 		key := encryption.Uint64ToBytes( user_id )
 		user := &User{}
 		if tx_err = tx.Get( db.BucketUsers , key , user ); tx_err != nil { return }
+		if user.IsSeat() && clearing == false {
+			tx_err = ErrOwnerSeat
+			return
+		}
 		if user.PasswordBlocked {
 			tx_err = ErrPasswordBlocked
 			return
 		}
 		// >>> feature:two_factor
 		if two_factor_enabled && user.TwoFactorOn() {
-			if _ , tx_err = checkCode( user , code , secret_key ); tx_err != nil { return }
+			if _ , tx_err = checkCode( user , code , store.Root() ); tx_err != nil { return }
 		}
 		// <<< feature:two_factor
 		if clearing == false {
@@ -164,12 +161,23 @@ func SetPassword( store *db.Store , user_id uint64 , username string , digest st
 // unblocking restores the password, and sessions stay signed in: this is
 // about how an account signs in, not about ending access.
 func SetPasswordBlocked( store *db.Store , user_id uint64 , blocked bool ) ( err error ) {
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
-		func( item any ) ( mutate_err error ) {
-			item.( *User ).PasswordBlocked = blocked
-			return
-		} )
+	err = SetPasswordBlockedAs( store , user_id , 0 , blocked )
+	return
+}
+
+// SetPasswordBlockedAs is SetPasswordBlocked for someone acting through the
+// web, held to mayActOnTx: an instance admin sets it for admins and below,
+// and only the owner for an instance admin (spec INST-29).
+func SetPasswordBlockedAs( store *db.Store , user_id uint64 , actor_id uint64 , blocked bool ) ( err error ) {
+	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
+		key := encryption.Uint64ToBytes( user_id )
+		user := &User{}
+		if tx_err = tx.Get( db.BucketUsers , key , user ); tx_err != nil { return }
+		if tx_err = mayActOnTx( tx , actor_id , user ); tx_err != nil { return }
+		user.PasswordBlocked = blocked
+		tx_err = tx.Put( db.BucketUsers , key , user )
+		return
+	} )
 	return
 }
 
@@ -191,16 +199,17 @@ func findByUsername( store *db.Store , username string ) ( found *User ) {
 // wrong costs one bcrypt comparison, so the time taken says nothing about
 // which it was.
 func CheckPassword( store *db.Store , username string , digest string ) ( user *User ) {
+	if store == nil {
+		dummyCompare( digest )
+		return
+	}
 	name := NormalizeUsername( username )
 	good_digest := digestPattern.MatchString( digest )
 	var found *User
 	if name != "" { found = findByUsername( store , name ) }
 	if found == nil || good_digest == false || found.Disabled() || found.PasswordBlocked || found.HasPassword() == false {
-		dummyHashOnce.Do( func() {
-			dummyHash , _ = encryption.BcryptHash( encryption.GenerateURLToken( 24 ) )
-		} )
 		if good_digest == false { digest = strings.Repeat( "-" , 43 ) }
-		encryption.BcryptCompare( dummyHash , digest )
+		dummyCompare( digest )
 		return
 	}
 	if encryption.BcryptCompare( found.PasswordHash , digest ) {

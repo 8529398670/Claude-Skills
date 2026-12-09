@@ -81,7 +81,7 @@ case "$( field owner )" in
 	false) pass "owner: an account of the portal's own" ;;
 esac
 if [ "$( field kind )" = "service" ]; then pass "kind: a service account"; fi
-if [ "${contract:-1}" -lt 3 ]; then warn "contract: v${contract:-1}, the app needs the webserver-upgrade skill for v3"; fi
+if [ "${contract:-1}" -lt 4 ]; then warn "contract: v${contract:-1}, the app needs the webserver-upgrade skill for v4"; fi
 if listed error_codes; then pass "error codes: every refusal names its code"; else warn "error codes: refusals carry no code"; fi
 
 mints=""

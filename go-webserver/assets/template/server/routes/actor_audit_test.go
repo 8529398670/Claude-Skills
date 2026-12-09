@@ -42,8 +42,8 @@ func TestAnAdminActionSaysWhoDidIt( t *testing.T ) {
 	fixture := newMonitored( t , true )
 	var written map[ string ][]map[ string ]any
 	// >>> feature:webhooks
-	fixture.handlers.Webhooks = webhooks.New( fixture.store , fixture.handlers.Settings )
-	_ , hook , err := models.CreateWebhook( fixture.store , fixture.cfg.SecretKey , "x" , "https://a.example" , []string{ models.EventUserCreated , models.EventUserDisabled } , fixture.owner.ID )
+	fixture.handlers.Webhooks = webhooks.New( fixture.handlers.Instances , fixture.handlers.Settings )
+	_ , hook , err := models.CreateWebhook( fixture.store , "x" , "https://a.example" , []string{ models.EventUserCreated , models.EventUserDisabled } , fixture.owner.ID )
 	if err != nil { t.Fatal( err ) }
 	// webhookActor is the "actor" of the hook's deliveries for one event.
 	webhookActor := func( event string ) ( actor map[ string ]any ) {

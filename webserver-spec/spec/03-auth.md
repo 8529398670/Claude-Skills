@@ -124,13 +124,20 @@ in, are `04-api-keys-mcp.md`.
 
 ### The owner
 
+The rules in this part describe one database. With instances
+(`14-instances.md`), each database has its own `meta.owner_user_id`: in
+`control.db` it is the owner, and in an instance it is the owner seat
+(INST-21). The rules below then hold per database. Inside an instance,
+INST-26 adds `instance_admin` to the ladder.
+
 - **AUTH-25** The owner is one id in `meta.owner_user_id`. Invariant: the owner
   is always an existing, enabled admin. On startup (and before any `manage`
   command), a database with no owner gets the lowest-id enabled admin.
 - **AUTH-26** Acting on another account (disable/enable, revoke, reissue or
   cancel its link, end a session, rename, change role, reset 2FA, anything about
   a key that is not your own) follows one rule, checked inside the change's own
-  transaction: nobody acts on the owner; only the owner acts on another admin.
+  transaction: nobody acts on the owner; only the owner acts on another admin
+  (inside an instance, INST-26 lets an instance admin act on admins too).
 - **AUTH-27** Nobody disables, revokes, deletes, resets 2FA for, or changes the
   role of themselves. The owner is always an admin. Any admin MAY promote a user
   to admin.

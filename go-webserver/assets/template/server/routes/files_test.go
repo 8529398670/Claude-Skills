@@ -302,7 +302,7 @@ func TestDeleteAndUndo( t *testing.T ) {
 
 func TestStorageSaysWhatIsUsedAndWhatIsLeft( t *testing.T ) {
 	fixture := newFilesFixture( t )
-	if err := os.MkdirAll( fixture.cfg.Files.Dir , 0o700 ); err != nil { t.Fatal( err ) }
+	if err := os.MkdirAll( fixture.store.FilesDir() , 0o700 ); err != nil { t.Fatal( err ) }
 	owner := fixture.signIn( t , fixture.owner.ID )
 	alice := fixture.signIn( t , fixture.alice.ID )
 	if _ , err := models.CreateFile( fixture.store , fixture.cfg , fixture.alice.ID , "a.txt" , "text/plain" , 1000 ); err != nil { t.Fatal( err ) }
@@ -316,8 +316,8 @@ func TestStorageSaysWhatIsUsedAndWhatIsLeft( t *testing.T ) {
 	if status != http.StatusOK || all[ "used_bytes" ] != float64( 1500 ) {
 		t.Fatalf( "%d %v" , status , all )
 	}
-	if free , _ := all[ "disk_free_bytes" ].( float64 ); free <= 0 { t.Fatalf( "%v" , all ) }
-	if total , _ := all[ "disk_total_bytes" ].( float64 ); total <= 0 { t.Fatalf( "%v" , all ) }
+	// The disk is the owner's, from control (GET /api/owner/storage).
+	if _ , has := all[ "disk_free_bytes" ]; has { t.Fatalf( "%v" , all ) }
 
 	if status , _ = alice.do( t , http.MethodGet , "/api/admin/storage" , nil ); status != http.StatusForbidden {
 		t.Fatalf( "a user: %d" , status )

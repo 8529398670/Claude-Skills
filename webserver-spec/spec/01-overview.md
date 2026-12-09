@@ -26,12 +26,16 @@ Everything an operator configures is in one `config/config.yaml`.
 - **OVR-6** All state MUST live under the app dir (`~/.config/<slug>/` by
   default, `server.app_dir` to move it, `/app/data` in the container). Nothing
   is written relative to the working directory.
-- **OVR-7** Roles are ordered `viewer` < `user` < `admin`. The same three roles
-  apply to accounts and API keys. A viewer MUST be refused (403 `view_only`)
+- **OVR-7** Roles are ordered `viewer` < `user` < `admin` < `instance_admin`
+  (`14-instances.md`). The same roles apply to accounts and API keys. A viewer MUST be refused (403 `view_only`)
   for every request other than reads, signing out and ending its own sessions;
   one guard in front of every route does this, so app routes are covered too.
-- **OVR-8** The first admin ever created is the **owner**. Ownership is a
-  marker on one account, not a role, and moves only from a shell. Rules: `03-auth.md`.
+- **OVR-8** The first admin ever created is the **owner**. The owner lives in
+  `control.db` above every instance and moves only from a shell. Rules:
+  `03-auth.md` and `14-instances.md`.
+- **OVR-8a** One server hosts one or more **instances**, each a closed world of
+  accounts and data that cannot see the others (`14-instances.md`). Instances
+  are always on; with one instance the server looks as it did before.
 - **OVR-9** Nothing is meant for search engines: `/robots.txt` disallows all
   and every response carries `X-Robots-Tag: noindex, nofollow` (the `/docs/api` and `/docs/mcp` pages send `noindex` alone; both are still excluded by robots.txt).
 - **OVR-10** A feature that is part of the project but switched off MUST

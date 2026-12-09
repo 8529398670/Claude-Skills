@@ -49,12 +49,7 @@ func newMCPFixture( t *testing.T ) ( fixture *mcpFixture ) {
 		Webhooks:       config.WebhooksConfig{ Enabled: true }, // feature:webhooks
 		SessionTTL:     time.Hour,
 	}
-	store , err := db.Open( cfg )
-	if err != nil { t.Fatal( err ) }
-	t.Cleanup( func() { store.Close() } )
-
-	owner , _ := models.CreateUser( store , "Owner" , models.RoleAdmin )
-	if _ , err = models.EnsureOwner( store ); err != nil { t.Fatal( err ) }
+	manager , store , owner := testInstance( t , cfg )
 	member , _ := models.CreateUser( store , "Member" , models.RoleUser )
 	admin_key , _ , err := models.IssueAPIKey( store , owner.ID , "admin" , models.RoleAdmin , time.Hour )
 	if err != nil { t.Fatal( err ) }
@@ -64,7 +59,7 @@ func newMCPFixture( t *testing.T ) ( fixture *mcpFixture ) {
 
 	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
 	settings := config.NewStaticHolder( cfg )
-	handlers := New( store , settings , security.New( store , settings ) , nil , static_server , "test" )
+	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
 	handlers.Register( app )
@@ -284,7 +279,7 @@ func TestMCPAccountTools( t *testing.T ) {
 	if failed , text = toolFailed( t , reply ); failed == false || strings.Contains( text , "may not make sign-in links" ) == false {
 		t.Errorf( "a key made its own login link unasked: %s" , text )
 	}
-	if _ , err := models.SetAPIKeySignIn( fixture.store , strings.SplitN( fixture.admin_key , "." , 2 )[ 0 ] , fixture.owner.ID , true ); err != nil { t.Fatal( err ) }
+	if _ , err := models.SetAPIKeySignIn( fixture.store , strings.Split( fixture.admin_key , "." )[ 1 ] , fixture.owner.ID , true ); err != nil { t.Fatal( err ) }
 	_ , reply = fixture.post( t , fixture.admin_key , callTool( "create_my_login_link" , `{}` ) )
 	if failed , text = toolFailed( t , reply ); failed || strings.Contains( text , "login_url" ) == false {
 		t.Errorf( "allowed key's own link: %s" , text )

@@ -15,7 +15,6 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	config "{{MODULE_PATH}}/server/config"
-	db "{{MODULE_PATH}}/server/db"
 	models "{{MODULE_PATH}}/server/models"
 	security "{{MODULE_PATH}}/server/security"
 	static "{{MODULE_PATH}}/server/static"
@@ -72,12 +71,7 @@ func newSettingsFixture( t *testing.T ) ( fixture *settingsFixture ) {
 
 	cfg , err := config.LoadPath( path , true )
 	if err != nil { t.Fatal( err ) }
-	store , err := db.Open( cfg )
-	if err != nil { t.Fatal( err ) }
-	t.Cleanup( func() { store.Close() } )
-
-	owner , _ := models.CreateUser( store , "Owner" , models.RoleAdmin )
-	if _ , err = models.EnsureOwner( store ); err != nil { t.Fatal( err ) }
+	manager , store , owner := testInstance( t , cfg )
 	other , _ := models.CreateUser( store , "Other admin" , models.RoleAdmin )
 	// >>> feature:api_keys
 	key , _ , err := models.IssueAPIKey( store , owner.ID , "admin" , models.RoleAdmin , time.Hour )
@@ -86,7 +80,7 @@ func newSettingsFixture( t *testing.T ) ( fixture *settingsFixture ) {
 
 	settings := config.NewHolder( cfg )
 	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
-	handlers := New( store , settings , security.New( store , settings ) , nil , static_server , "test" )
+	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
 	handlers.Register( app )

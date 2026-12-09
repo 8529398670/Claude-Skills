@@ -80,6 +80,10 @@ from this table; the third column is where the behavior is specified.
 | Frontend hard rules, static serving, themes | `static/frontend_rules_test.go`, `static/static_test.go`, `static/theme_test.go`, `assets/assets_test.go`, `routes/themes_test.go` | `test_frontend_rules.py`, `test_static_files.py`, `test_themes.py`, `test_theme_routes.py` | 10 |
 | Shortcuts, About, brand | `routes/shortcuts_test.go`, `about_test.go`, `brand/brand_test.go` | `test_shortcuts.py`, `test_about.py`, `test_brand.py` | 10 |
 | Control socket | `control/control_test.go` | (none: no socket) | 11 |
+| Instances: isolation walk over every route and tool, crypto binding, unknown-scope answers | `routes/instances_isolation_test.go`, `instances/instances_test.go` | `test_instances_isolation.py`, `test_instances.py` | 14 |
+| Instances: ladder, owner console, seat, limits, overrides | `routes/owner_instances_test.go`, `routes/instance_ladder_test.go`, `routes/instance_admin_test.go` | `test_owner_instances.py` | 14 |
+| Instances: export and restoring one instance | `backup/restore_instance_test.go`, `routes/instances_isolation_test.go` (503 while offline) | `test_instances_restore.py` | 14 |
+| Instances: moving a pre-instance database | `instances/migrate_test.go` | `test_instances_migrate.py` | 14 |
 
 ## Porting checklist
 

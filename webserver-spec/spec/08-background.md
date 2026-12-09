@@ -13,6 +13,9 @@ all of it stops. Rule prefixes: JOB (jobs and shutdown), HOOK (webhooks), LOG
 
 ### Jobs
 
+With instances, every job that touches instance data runs once per active
+instance with that instance's `Store` (INST-7).
+
 - **JOB-1** Background work MUST run as named jobs in one registry. Each job has
   a unique name, an interval, and a function that returns a one-line note or an
   error. Registering a name twice is a programming error and MUST fail at

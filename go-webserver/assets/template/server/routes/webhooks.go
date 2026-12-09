@@ -120,7 +120,7 @@ type webhooksReply struct {
 
 // @route("GET /api/owner/webhooks", summary="Webhooks", tag="Webhooks", role=OWNER, feature="webhooks")
 func ( handlers *Handlers ) listWebhooks( c fiber.Ctx , in *listWebhooksRequest ) ( reply *webhooksReply , err error ) {
-	hooks , err := models.ListWebhooks( handlers.Store )
+	hooks , err := models.ListWebhooks( handlers.store( c ) )
 	if err != nil { return }
 	rows := []webhookRow{}
 	for _ , hook := range hooks {
@@ -157,7 +157,7 @@ func ( handlers *Handlers ) createWebhook( c fiber.Ctx , in *createWebhookReques
 		err = refuse( fiber.StatusBadRequest , check_err.Error() )
 		return
 	}
-	secret , hook , err := models.CreateWebhook( handlers.Store , cfg.SecretKey , in.Name , in.URL , in.Events , security.UserFrom( c ).ID )
+	secret , hook , err := models.CreateWebhook( handlers.store( c ) , in.Name , in.URL , in.Events , security.UserFrom( c ).ID )
 	if err != nil { return }
 	// The name only: the url can hold a token of its own.
 	handlers.audit( c , logs.KindAdmin , "webhook created" , fiber.Map{ "webhook_id": hook.ID , "name": hook.Name } )
@@ -174,7 +174,7 @@ type webhookEnabledRequest struct {
 //     tag="Webhooks", role=OWNER, feature="webhooks",
 // )
 func ( handlers *Handlers ) setWebhookEnabled( c fiber.Ctx , in *webhookEnabledRequest ) ( reply *okReply , err error ) {
-	if models.SetWebhookEnabled( handlers.Store , in.WebhookID , in.Enabled ) != nil {
+	if models.SetWebhookEnabled( handlers.store( c ) , in.WebhookID , in.Enabled ) != nil {
 		err = refuse( fiber.StatusNotFound , "no such webhook" )
 		return
 	}
@@ -202,7 +202,7 @@ func ( handlers *Handlers ) renameWebhook( c fiber.Ctx , in *renameWebhookReques
 		err = refuse( fiber.StatusBadRequest , models.ErrBadWebhookName.Error() )
 		return
 	}
-	rename_err := models.RenameWebhook( handlers.Store , in.WebhookID , in.Name , in.Expect )
+	rename_err := models.RenameWebhook( handlers.store( c ) , in.WebhookID , in.Name , in.Expect )
 	var conflict_err *models.RenameConflictError
 	switch {
 	case errors.As( rename_err , &conflict_err ):
@@ -245,7 +245,7 @@ func ( handlers *Handlers ) setWebhookTarget( c fiber.Ctx , in *webhookTargetReq
 		err = refuse( fiber.StatusBadRequest , check_err.Error() )
 		return
 	}
-	set_err := models.SetWebhookTarget( handlers.Store , in.WebhookID , target , in.Expect )
+	set_err := models.SetWebhookTarget( handlers.store( c ) , in.WebhookID , target , in.Expect )
 	switch {
 	case errors.Is( set_err , models.ErrWebhookChanged ):
 		err = refuse( fiber.StatusConflict , set_err.Error() )
@@ -274,7 +274,7 @@ type webhookSecretReply struct {
 //     tag="Webhooks", role=OWNER, feature="webhooks",
 // )
 func ( handlers *Handlers ) rotateWebhookSecret( c fiber.Ctx , in *webhookIDPath ) ( reply *webhookSecretReply , err error ) {
-	secret , rotate_err := models.RotateWebhookSecret( handlers.Store , handlers.cfg().SecretKey , in.WebhookID )
+	secret , rotate_err := models.RotateWebhookSecret( handlers.store( c ) , in.WebhookID )
 	switch {
 	case errors.Is( rotate_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such webhook" )
@@ -292,7 +292,7 @@ func ( handlers *Handlers ) rotateWebhookSecret( c fiber.Ctx , in *webhookIDPath
 //     tag="Webhooks", role=OWNER, feature="webhooks",
 // )
 func ( handlers *Handlers ) deleteWebhook( c fiber.Ctx , in *webhookIDPath ) ( reply *okReply , err error ) {
-	if models.DeleteWebhook( handlers.Store , in.WebhookID , security.UserFrom( c ).ID ) != nil {
+	if models.DeleteWebhook( handlers.store( c ) , in.WebhookID , security.UserFrom( c ).ID ) != nil {
 		err = refuse( fiber.StatusNotFound , "no such webhook" )
 		return
 	}
@@ -306,7 +306,7 @@ func ( handlers *Handlers ) deleteWebhook( c fiber.Ctx , in *webhookIDPath ) ( r
 // )
 func ( handlers *Handlers ) restoreWebhook( c fiber.Ctx , in *webhookIDPath ) ( reply *webhookRow , err error ) {
 	actor := security.UserFrom( c )
-	hook , restore_err := models.RestoreWebhook( handlers.Store , in.WebhookID , actor.ID , actor.IsAdmin() )
+	hook , restore_err := models.RestoreWebhook( handlers.store( c ) , in.WebhookID , actor.ID , actor.IsAdmin() )
 	if restore_err != nil {
 		err = restoreRefusal( restore_err )
 		return
@@ -319,8 +319,8 @@ func ( handlers *Handlers ) restoreWebhook( c fiber.Ctx , in *webhookIDPath ) ( 
 
 // liveWebhook loads an endpoint the screen can act on: "no such webhook" for
 // one that is gone.
-func ( handlers *Handlers ) liveWebhook( webhook_id string ) ( hook *models.Webhook , err error ) {
-	hook , err = models.GetWebhook( handlers.Store , webhook_id )
+func ( handlers *Handlers ) liveWebhook( c fiber.Ctx , webhook_id string ) ( hook *models.Webhook , err error ) {
+	hook , err = models.GetWebhook( handlers.store( c ) , webhook_id )
 	if err == nil && hook.Deleted() {
 		hook , err = nil , db.ErrNotFound
 	}
@@ -335,9 +335,9 @@ func ( handlers *Handlers ) liveWebhook( webhook_id string ) ( hook *models.Webh
 //     tag="Webhooks", role=OWNER, feature="webhooks", status=202,
 // )
 func ( handlers *Handlers ) testWebhook( c fiber.Ctx , in *webhookIDPath ) ( reply *okReply , err error ) {
-	hook , err := handlers.liveWebhook( in.WebhookID )
+	hook , err := handlers.liveWebhook( c , in.WebhookID )
 	if err != nil { return }
-	if err = handlers.Webhooks.SendTest( hook ); err != nil { return }
+	if err = handlers.Webhooks.SendTest( handlers.store( c ) , hook ); err != nil { return }
 	reply = &okReply{ Ok: true }
 	return
 }
@@ -354,9 +354,9 @@ type webhookDeliveryPath struct {
 //     description="A new delivery with the same body. The failed one stays listed.",
 // )
 func ( handlers *Handlers ) resendWebhookDelivery( c fiber.Ctx , in *webhookDeliveryPath ) ( reply *okReply , err error ) {
-	hook , err := handlers.liveWebhook( in.WebhookID )
+	hook , err := handlers.liveWebhook( c , in.WebhookID )
 	if err != nil { return }
-	send_err := handlers.Webhooks.Resend( hook.ID , in.DeliveryID )
+	send_err := handlers.Webhooks.Resend( handlers.store( c ) , hook.ID , in.DeliveryID )
 	switch {
 	case errors.Is( send_err , db.ErrNotFound ):
 		err = refuse( fiber.StatusNotFound , "no such delivery" )
@@ -385,9 +385,9 @@ type deliveriesReply struct {
 //     tag="Webhooks", role=OWNER, feature="webhooks",
 // )
 func ( handlers *Handlers ) listWebhookDeliveries( c fiber.Ctx , in *listDeliveriesRequest ) ( reply *deliveriesReply , err error ) {
-	hook , err := handlers.liveWebhook( in.WebhookID )
+	hook , err := handlers.liveWebhook( c , in.WebhookID )
 	if err != nil { return }
-	deliveries , err := models.ListWebhookDeliveries( handlers.Store , hook.ID )
+	deliveries , err := models.ListWebhookDeliveries( handlers.store( c ) , hook.ID )
 	if err != nil { return }
 	rows := []deliveryRow{}
 	for _ , delivery := range deliveries {

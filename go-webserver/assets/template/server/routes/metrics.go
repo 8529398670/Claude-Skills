@@ -32,7 +32,7 @@ func ( handlers *Handlers ) getMetrics( c fiber.Ctx , in *apidoc.None ) ( err er
 	extra := metrics.Extra{}
 	// >>> feature:logs
 	if handlers.Logs.Enabled() {
-		extra.LogsDropped = handlers.Logs.Dropped()
+		extra.LogsDropped = handlers.Logs.DroppedAll()
 	}
 	// <<< feature:logs
 	if handlers.Jobs != nil {

@@ -478,6 +478,12 @@ notes).
 | `logs.static_assets` | bool | `false` | live | logs | Also log requests for `/js`, `/css`, `/vendor` files. |
 | `logs.ui_clicks` | bool | `true` | live | logs | Log every click; screen changes, submits and errors are always logged. |
 | `logs.echo` | bool | `true` | live | logs | Print a one-line summary of each request to stdout. |
+| `instances.owner_two_factor_required` | bool | `true` | live | core | The owner needs two-factor sign-in on before creating a second instance or a control key (INST-20). |
+| `instances.purge_after_days` | int | `30` | live | core | Days an archived instance can still be restored before housekeeping deletes it. At least 1. |
+| `instances.max_open` | int | `64` | restart | core | Instance databases held open at once; idle ones close first. At least 1. |
+| `instances.default_max_accounts` | int | `0` | live | core | Accounts allowed per instance when its own limit is 0. 0 means no limit. |
+| `instances.default_storage_bytes` | int | `0` | live | core | File bytes allowed per instance when its own limit is 0. 0 means no limit. |
+| `instances.default_requests_per_minute` | int | `0` | live | core | Requests per minute per instance when its own limit is 0. 0 means no limit. |
 | `backups.enabled` | bool | `false` | live | backups | Scheduled backups to `<app_dir>/backups` by the hourly job. |
 | `backups.interval_hours` | int | `24` | live | backups | Hours between scheduled backups; at least 1. |
 | `backups.keep` | int | `7` | live | backups | Scheduled backups kept; older ones removed, manual ones never. At least 1. |

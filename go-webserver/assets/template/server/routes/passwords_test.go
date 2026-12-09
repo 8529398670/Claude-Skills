@@ -81,8 +81,9 @@ func TestPasswordLockoutTreatsUnknownNamesAlike( t *testing.T ) {
 
 func TestUsernamesAreUnique( t *testing.T ) {
 	fixture := newAuthFixture( t )
+	bob , _ := models.CreateUser( fixture.store , "Bob" , models.RoleUser )
 	fixture.signIn( t , fixture.alice.ID ).setPassword( t , "same" , "correct horse" , "" )
-	_ , reply := fixture.signIn( t , fixture.owner.ID ).setPassword( t , "Same" , "correct horse" , "" )
+	_ , reply := fixture.signIn( t , bob.ID ).setPassword( t , "Same" , "correct horse" , "" )
 	if reply[ "error" ] != "username_taken" { t.Errorf( "%v" , reply ) }
 }
 

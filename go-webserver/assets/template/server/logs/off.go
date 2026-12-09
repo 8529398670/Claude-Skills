@@ -28,3 +28,6 @@ func Anonymous() ( actor *Actor ) {
 type Logger struct{}
 
 func ( logger *Logger ) System( level string , message string , detail map[string]any ) {}
+
+// Drop has no log to close.
+func ( logger *Logger ) Drop( scope string ) {}

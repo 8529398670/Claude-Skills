@@ -11,8 +11,9 @@ How the sealing is computed (bytes, keys, rotation) is `07-crypto.md`.
 
 ### The store
 
-- **DATA-1** All persistent records MUST live in one database file, `app.db`,
-  in the app dir. Uploaded file bytes and the activity log are files beside it,
+- **DATA-1** All persistent records of an instance MUST live in one database
+  file, `instances/<iid>/app.db`; the owner's records live in `control.db`
+  (INST-1). Everything below describes one such file. Uploaded file bytes and the activity log are files beside it,
   not records (`06-files.md`, `08-background.md`).
 - **DATA-2** The store is a set of named **buckets**, each a map from a key to
   one JSON object (the **record**). The twelve buckets in Wire formats MUST all

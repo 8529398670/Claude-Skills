@@ -414,6 +414,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `create-invite` | `--user-id`, `--label`, `--uses 10` (1-1000), `--days 30` (1-365) | feature `invite_links`; notes when `auth.invite_links` is off |
   | `backup` | `[--out path]`, `[--include-key]` | safe while the server runs (`08-background.md`) |
   | `restore` | `--from`, `--yes`, `[--key-file]` | server MUST be stopped |
+  | `restore-instance` | `--from`, `--yes`, `[--instance]`, `[--key-file]` | one instance's export (INST-38); the others keep serving |
   | `rotate-key` | `--yes`, `[--new-key-file]` | server MUST be stopped |
   | `paths` | | where config, secret, project dir, url, app dir, database, storage, logs, backups, static and language are, whether secret.key sits inside the app dir, and the backup advice |
   | `logs` | `[--day YYYY-MM-DD]`, `[--q query]`, `[--limit 50]` (1-1000) | feature `logs`; no `--day` lists the days; with it, entries newest first as JSON lines |

@@ -171,8 +171,15 @@ section; this one is the map.
 
 - Marker lines: STRUCT-8. The `x-feature` key: `config/api.json`.
 - `.skill-origin.yaml`: written by `scaffold.py` at the project root, read by the
-  server for `skill` and `skill_commit` in `/api/me` and `version`, and by
-  `webserver-upgrade`. Keys: the skill name, its commit, the features chosen.
+  server for `skill` and `skill_commit` in `/api/me` and `version`, and read and
+  rewritten by `webserver-upgrade`. Keys: `skill`, `commit` (the skills repo
+  commit, or `unknown`), `project_name`, `slug`, `module_path` (Go only),
+  `port`, `features` (switched on), `pruned` (cut out, STRUCT-11), `tests`;
+  `webserver-upgrade` adds `skipped` (upgrades the user turned down, not offered
+  again). A stamp with no `pruned` key predates pruning: `webserver-upgrade`
+  counts a part as cut when it is switched off and the app has none of its own
+  files, along with anything that needs it, and writes the list on its next
+  `apply`.
 
 ## State and flows
 
