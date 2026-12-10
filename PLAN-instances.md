@@ -91,8 +91,13 @@ seat's Account page leaves out the Password, PIN, two-factor and own-link
 cards (`App.isSeat`).
 
 Still open:
-- ProjectPortal's own side of contract v4 (its `CROSS_PROJECT.md`, control
-  keys, `portal_key`) is a separate plan in that project.
+- ProjectPortal's own side of contract v4 is under way in that project
+  (2026-12-10): the portal takes `instances` itself. Each group is a portal
+  instance with a matching instance in every app, made through control keys.
+  It needs two template changes first, plus a test fix: see
+  `ProjectPortal/PROMPT-portal-contract-v4.md`
+  (`instance_admin_sign_in`, `owner_sign_in` on for control-made accounts,
+  the parity walk's control-key routes).
 
 Then: Rook, only when she says go.
 
