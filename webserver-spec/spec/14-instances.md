@@ -116,6 +116,8 @@ screen.
   a config key: the migration turns it on (INST-40), and afterwards it can
   only be turned off. The owner's Instances screen shows how many legacy
   credentials were used in the last 30 days, and offers to turn them off.
+  Each accepted legacy session, key or link counts once in that window,
+  however often it was used (`meta.legacy_uses`, one day per credential).
 
 ### Password sign-in
 
@@ -146,7 +148,8 @@ screen.
   instance (AUTH-25 to AUTH-30, RequireOwner) means the seat.
   - The seat MAY hold sessions and API keys.
   - It MUST NOT hold a password, a PIN or two-factor. Those routes refuse with
-    409 `owner_seat`.
+    409 `owner_seat`, and so does a login link it asks for itself. The
+    Account page does not offer the seat any of them.
   - Login links for the seat come only from control (INST-22), or from the
     portal's `owner_sign_in` (`04-api-keys-mcp.md`), which the owner turns on
     per instance.
@@ -161,8 +164,10 @@ screen.
     control owner.
   - Both are logged in both scopes.
 - **INST-23** With `instances.owner_two_factor_required` (default true), the
-  owner cannot create a second instance, or make a control API key, until
-  two-factor sign-in is on for the control owner.
+  owner cannot create a second instance, or connect ProjectPortal in control
+  (which makes a control key, INST-33), until two-factor sign-in is on for
+  the control owner. A second instance made by a control key is held to the
+  same test: the control owner's two-factor, not the key's account's.
 - **INST-24** `manage transfer-owner --user-id N` acts on `control.db`. The
   seats don't change: they stand for whoever is the owner.
 
@@ -238,11 +243,18 @@ screen.
     - API keys off: every key in the instance is refused like a revoked
       one.
 - **INST-33** Control service accounts:
-  - The portal may hold a control key, made by the owner with Connect on the
-    Instances screen. It may list instances and create them.
+  - The portal may hold a control key: an admin key of a service account in
+    `control.db`, made by the owner with Connect from the control session.
+    It may list instances (`GET /api/owner/instances`) and create them
+    (`POST /api/owner/instances`), and nothing else on the Instances screen:
+    rename, archive, restore, limits, overrides, accounts, instance admins,
+    storage, export and enter stay the owner's session's, and answer the key
+    404. The owner's own keys in control are not control keys in this sense.
   - Inside an instance the portal works through that instance's own service
-    account and key, exactly as before instances. When the portal creates an
-    instance, the reply carries a key for a new service account there.
+    account and key, exactly as before instances. When a control key creates
+    an instance, the reply carries `portal_key`: an admin key, allowed to make
+    keys, for a service account of the same name made inside the new
+    instance, expiring with the calling key.
   - A control key never acts inside an instance.
 - **INST-34** Archiving and restoring:
   - Archiving makes every credential in the instance fail at once (INST-15)
@@ -360,12 +372,12 @@ else in an instance learns what the owner calls it. `role` and
 `account_role` may now be `instance_admin`, and `kind` may be `owner`.
 `capabilities` adds `"instances"`. `contract` is 4.
 
-Owner routes, for a control session or a control key unless marked:
+Owner routes, for the owner's control session unless marked:
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/owner/instances` | | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?}`. `accounts` leaves the seat out, and is null for an instance that is not active. |
-| `POST /api/owner/instances` | `{name, admin_name?}` | `201 {"iid", "admin_user_id", "login_path", ...}`: the first instance admin and their one-use link (INST-35). 403 `two_factor_needed` per INST-23. |
+| `GET /api/owner/instances` (or a control key) | | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?, "legacy_used_30d"?}`. `legacy_instance` and `legacy_used_30d` only while legacy credentials work. `accounts` leaves the seat out, and is null for an instance that is not active. |
+| `POST /api/owner/instances` (or a control key) | `{name, admin_name?}` | `201 {"iid", "admin_user_id", "login_path", ..., "portal_key"?}`: the first instance admin and their one-use link (INST-35); `portal_key` only for a control key (INST-33). 403 `two_factor_needed` per INST-23. |
 | `POST /api/owner/instances/{iid}/rename` | `{name}` | `{"ok": true}` |
 | `POST /api/owner/instances/{iid}/archive` | | `{"ok": true}` |
 | `POST /api/owner/instances/{iid}/restore` | | `{"ok": true}`, 409 if it is not archived, or 410 `instance_purged` |
@@ -424,6 +436,7 @@ Owner entering an instance:
 | Control allowlist | `security.ControlAllowed(method, path)` | `security.control_allowed(method, path)` |
 | Migration | `server/instances/migrate.go` | `app/core/instances_migrate.py` |
 | Owner routes | `server/routes/owner_instances.go` | `app/routes/owner_instances.py` |
+| Restoring one instance while serving (INST-38) | `manage` asks the running server over the control socket, which runs the restore in-process | No control socket: `manage` works on the files itself. The server reads an instance's registry row from `control.db` on every acquire, so a status `manage` writes is seen at once, and each instance has `instances/<iid>/instance.lock`: requests hold it shared, the restore takes it exclusive for the swap, which is how step 2 waits for requests already inside. A refusal there is exit status 1 with the reason, where Go answers 409. |
 
 ## Why
 

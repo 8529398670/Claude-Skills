@@ -54,10 +54,11 @@ shows for a setting is `09-config.md`.
   | `users` | `/admin/users` | role `admin` | `app.js` | always |
   | `invite-links` | `/admin/invite-links` | role `admin`, unless `invite_links_enabled` is false | `invites.js` | `invite_links` |
   | `all-keys` | `/admin/api-keys` | role `admin`, unless `api_keys_enabled` is false | `keys.js` | `api_keys` |
-  | `logs` | `/admin/logs` | the owner, while `logs_enabled` | `logs.js` | `logs` |
+  | `logs` | `/admin/logs` | the owner or an `instance_admin`, while `logs_enabled` | `logs.js` | `logs` |
   | `webhooks` | `/admin/webhooks` | the owner, unless `webhooks_enabled` is false | `webhooks.js` | `webhooks` |
   | `jobs` | `/admin/jobs` | the owner | `jobs.js` | `jobs` |
   | `settings` | `/admin/settings` | the owner | `settings.js` | `settings` |
+  | `instances` | `/owner/instances` | the owner, in a control session only (`14-instances.md` INST-41) | `instances.js` | always |
 
   The Account screen also holds cards that have their own path and open by
   scrolling to them: `/account/password` (`password-panel`), `/account/pin`
@@ -252,6 +253,7 @@ shows for a setting is `09-config.md`.
   | `jobs` | the Jobs screen |
   | `webhooks` | the Webhooks screen |
   | `settings` | the Settings screen (help text under a field is the comment in `defaults.yaml`, not a language key) |
+  | `instances` | the Instances screen and Back to Instances |
   | `error_page` | server-drawn error pages |
   | `maintenance` | the maintenance banners |
   | `errors` | generic, network and reference error texts |
@@ -564,6 +566,7 @@ removed with it.
 | `jobs.js` | `Jobs` | The Jobs screen, refreshed every 3000 ms while shown. `jobs` |
 | `webhooks.js` | `Webhooks` | The Webhooks screen: endpoints and deliveries. `webhooks` |
 | `settings.js` | `Settings` | The Settings screen (`09-config.md`, CFG-37 onward). `settings` |
+| `instances.js` | `Instances` | The Instances screen, Open, and Back to Instances for the seat (`14-instances.md` INST-41). |
 | `themes_editor.js` | `ThemeEditor` | The Appearance screen. `appearance` |
 | `fresh.js` | `Fresh` | What changed while the tab was open (UI-43, UI-44). |
 | `live.js` | `Live` | Frontend change without pressing refresh (UI-45). |

@@ -178,6 +178,7 @@ Plain scripts, loaded in dependency order, each adding one global:
 | `jobs.js` | The owner's Jobs screen. |
 | `webhooks.js` | The owner's Webhooks screen. |
 | `settings.js` | The owner's Settings screen: config.yaml as a form, with a filter, jump links and Use default. |
+| `instances.js` | The owner's Instances screen (control session only), Open, and the seat's Back to Instances. |
 | `fresh.js` | Asks the server again when someone comes back to the tab; moves an open page onto a newer build. |
 | `live.js` | Where `server.live_reload` is on: swaps a changed stylesheet in place; any other change reloads (dev) or waits for the next screen (stamped). |
 | `app.js` | The account + admin screen. Last, because it starts everything. |
@@ -506,8 +507,10 @@ Events go in batches every 5 seconds, at 50, and when the tab is hidden,
 straight to `fetch` with `keepalive` so the last batch outlives a closing
 tab. A failed send is dropped, not retried.
 
-`logs.js` is the owner's screen (`Logs.init( me )` returns at once unless
-`me.is_owner`). It shows one day at a time as a `<details>` block, today unless
+`logs.js` is the owner's screen, and an instance admin's for their own instance's
+log (`Logs.init( me )` returns at once unless `me.is_owner`, or `me.account_role` is
+`instance_admin` and `me.scope` is not `c`; an instance admin gets no log settings
+and no delete or prune). It shows one day at a time as a `<details>` block, today unless
 another date is picked on the month calendar. The calendar opens from a
 button in the search bar that names the day shown (`#logs-date-button`), so
 the log keeps the whole width; picking a day closes it. It is drawn by
@@ -610,6 +613,62 @@ re-reads the file every 10 seconds, which is how a hand edit or a reload error
 appears without a refresh. Its text is the `settings:` block in
 `language.yaml`; the help under each field is not, since it comes from
 `defaults.yaml`.
+
+### The Instances screen
+
+`instances.js` is the owner's way into and out of [instances](architecture.md#instances-closed-worlds-in-one-server),
+and `app.js` calls `Instances.init( me )` for everyone. It does two things, by who
+and where you are:
+
+- **In the owner's control session** (`me.is_owner` and `me.scope === "c"`) it
+  shows the Instances screen, at `/owner/instances`: every instance with its
+  status, accounts, storage and a line for the server's disk, and a form to create
+  one. Creating shows the first instance admin's login link once, in a box like a
+  new key's. Each row has Open, Instance admins (a picker over the instance's
+  accounts, which is `POST .../admins`), Rename, Limits, Sign-in (the three
+  tighten-only switches, each hidden when its feature is off), Download (with an
+  "include its key" choice and a warning, see
+  [Backups, exports and restore](architecture.md#backups-exports-and-restore)),
+  Archive and, for an archived one, Bring back. When the server still accepts
+  two-part credentials from before instances, a box says how many were used in
+  the last 30 days (`legacy_used_30d`) and offers to turn them off for good.
+- **As the owner's seat, inside an instance** (`me.kind === "owner"` and a scope
+  other than `c`) the screen does not exist: the server answers 404 to every
+  Instances route, so nothing in an instance learns another exists. The sidebar
+  gets one button instead, **Back to Instances** (`#back-to-control`). The seat
+  has no password, PIN, two-factor or login link of its own (the server answers
+  409 `owner_seat`), so Account leaves those cards out (`App.isSeat( me )` in
+  `password.js`, `pin.js`, `two_factor.js` and `#my-link-panel`).
+
+**Open and Back are a hand-off, not a link.** `Api.enterInstance( iid )` and
+`Api.backToControl()` each ask the server for a one-use, 60-second login link (for
+the instance's seat, or for the control owner), and `handOff` signs in with it
+through `Api.login` and then loads `/`. That replaces the session cookie, which ends
+the session it left. Where two-factor is on for the owner, the sign-in can answer
+`{two_factor: true, challenge}`, and the hand-off goes to `TwoFactor.ask`.
+
+**What control hides.** A control session holds no instance's data, so `app.js`
+does not start the screens that need one: Users, Invite links, All API keys, Files
+and MCP. The owner's Logs, Jobs, Webhooks and Settings screens are the same
+scripts, which each check their own condition.
+
+**What an instance admin gets.** An `instance_admin` is an admin inside one
+instance (`App.isAdminRole` accepts both), so they get the admin screens and the
+Logs. Logs shows for the owner, or an `instance_admin` that is not in control, and an
+`instance_admin` sees a one-line "This log takes ..." (`logs.used_line`) where the
+owner has the log settings.
+Jobs, Webhooks, Settings and Instances stay the owner's. On Users the buttons
+follow the ladder (`App.mayManage( user )`: nobody acts on the seat, only the seat
+acts on an `instance_admin`, an `instance_admin` acts on admins and below), and the
+role picker offers `instance_admin` only to the seat (`App.rolesOffered()`). Nobody
+is offered a login link for the seat.
+
+Its text is the `instances:` group in `language.yaml` (the heading, the table, the
+dialogs and the status names `status_active`, `status_archived`, `status_offline`,
+`status_purged`), plus `nav.instances`, `admin.role_instance_admin` and
+`admin.make_instance_admin_confirm`. A key set to `""` hides its element as
+everywhere else; the three Sign-in switches carry feature markers, so a project
+without passwords, invite links or API keys loses just that switch.
 
 ### Themes
 
@@ -895,3 +954,13 @@ to know. Any sign-in call can answer `{two_factor: true, challenge}` instead of
 signing in; hand that to `TwoFactor.ask( challenge )`. A password never goes
 into a request: only `Password.digest()`'s result does, and there is no fallback
 when WebCrypto is missing.
+
+**Signing in to an instance.** `/i/<iid>` is an instance's own address: it serves
+this same sign-in page and the server sets an `instance_hint` cookie holding the
+scope (not secret, `HttpOnly`, `SameSite=Strict`), so the password form knows
+which instance it is for. `/i/c` is the owner's own sign-in. The script sends
+nothing about the scope: `GET /api/login/options` reads the cookie, and for an
+unknown scope, or one whose owner turned passwords off, it answers with a stand-in
+salt, so the form shows and simply fails like a wrong password. A login link needs
+no hint, because its scope is in the credential (`/login/<scope>.<id>.<secret>`,
+`/join/<iid>.<id>.<secret>`), and the page posts it as it did before.

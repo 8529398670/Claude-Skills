@@ -277,7 +277,7 @@ section that owns it (the last table); how credentials are checked is
 ## Every route
 
 Every `METHOD /path` in `config/api.json`, grouped by tag. **Access** is the
-level of HTTP-3; **Role** is `admin` or `owner` where the route adds one;
+level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the route adds one;
 **Feature** is the switch that makes the route 404 when off (`-` = always on).
 "Owning section" is the spec file that says what the route does.
 
@@ -419,23 +419,44 @@ level of HTTP-3; **Role** is `admin` or `owner` where the route adds one;
 |---|---|---|---|---|
 | `GET /api/owner/jobs` | SESSION_ONLY | owner | jobs | `08-background.md` |
 | `POST /api/owner/jobs/{name}/run` | SESSION_ONLY | owner | jobs | `08-background.md` |
-| `GET /api/owner/logs/days` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `GET /api/owner/logs/days/{date}` | SESSION_ONLY | owner | logs | `08-background.md` |
+| `GET /api/owner/logs/days` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
+| `GET /api/owner/logs/days/{date}` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
 | `POST /api/owner/logs/days/{date}/delete` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `GET /api/owner/logs/days/{date}/download` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `GET /api/owner/logs/ip-names` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `POST /api/owner/logs/ip-names` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `POST /api/owner/logs/ip-names/delete` | SESSION_ONLY | owner | logs | `08-background.md` |
+| `GET /api/owner/logs/days/{date}/download` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
+| `GET /api/owner/logs/ip-names` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
+| `POST /api/owner/logs/ip-names` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
+| `POST /api/owner/logs/ip-names/delete` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
 | `POST /api/owner/logs/prune` | SESSION_ONLY | owner | logs | `08-background.md` |
-| `GET /api/owner/logs/stream` | SESSION_ONLY | owner | logs | `08-background.md` |
+| `GET /api/owner/logs/stream` | SESSION_ONLY | instance_admin | logs | `08-background.md` |
 | `GET /api/owner/portal` | SESSION_ONLY | owner | api_keys | `04-api-keys-mcp.md` |
 | `POST /api/owner/portal/connect` | SESSION_ONLY | owner | api_keys | `04-api-keys-mcp.md` |
 | `POST /api/owner/portal/disconnect` | SESSION_ONLY | owner | api_keys | `04-api-keys-mcp.md` |
 | `POST /api/owner/portal/owner-sign-in` | SESSION_ONLY | owner | api_keys | `04-api-keys-mcp.md` |
 | `GET /api/owner/settings` | SESSION_ONLY | owner | - | `09-config.md` |
 | `POST /api/owner/settings` | SESSION_ONLY | owner | settings | `09-config.md` |
-| `POST /api/owner/users/{user_id}/password-access` | SESSION_ONLY | owner | passwords | `03-auth.md` |
+| `POST /api/owner/users/{user_id}/password-access` | SIGNED | instance_admin | passwords | `03-auth.md` |
 | `POST /api/portal/owner-login-link` | KEY_ONLY | admin | api_keys | `04-api-keys-mcp.md` |
+
+#### Instances
+
+Every one answers 404 to anyone but the owner's control session (`14-instances.md` INST-8), with two exceptions: `POST /api/owner/control` is the seat's alone, and listing and creating instances (role `admin` here) also take a control key, a service account's admin key in control (INST-33).
+
+| Route | Access | Role | Feature | Owning section |
+|---|---|---|---|---|
+| `GET /api/owner/instances` | SIGNED | admin | - | `14-instances.md` |
+| `POST /api/owner/instances` | SIGNED | admin | - | `14-instances.md` |
+| `POST /api/owner/instances/legacy-credentials/end` | SIGNED | owner | - | `14-instances.md` |
+| `GET /api/owner/instances/{iid}/accounts` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/admins` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/archive` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/auth-overrides` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/enter` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/export` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/limits` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/rename` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/instances/{iid}/restore` | SIGNED | owner | - | `14-instances.md` |
+| `GET /api/owner/storage` | SIGNED | owner | - | `14-instances.md` |
+| `POST /api/owner/control` | SIGNED | owner | - | `14-instances.md` |
 
 #### Webhooks
 

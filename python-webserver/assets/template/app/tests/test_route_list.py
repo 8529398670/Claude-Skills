@@ -9,7 +9,8 @@ from types import SimpleNamespace
 
 from app.apidocs import ADMIN, PUBLIC
 from app.apidocs.route import Reply, declared_of, route
-from app.core.security import RequireAdmin, RequireOwner
+from app.core.security import RequireAdmin
+from app.core.security import RequireInstanceAdmin  # feature:passwords
 from app.routes import _ambiguous, _order, admin, declared_routes, guards_of, meta
 from app.routes import RequireTwoFactor, two_factor  # feature:two_factor
 from app.routes import RequirePasswords, passwords  # feature:passwords
@@ -54,7 +55,7 @@ class RouteListTest(unittest.TestCase):
             (admin.reset_two_factor, (RequireTwoFactor, RequireAdmin)),  # feature:two_factor
             (two_factor.finish_sign_in, (SameOriginLogin,)),  # feature:two_factor
             (passwords.login_options, ()),  # feature:passwords
-            (passwords.set_password_access, (RequirePasswords, RequireOwner)),  # feature:passwords
+            (passwords.set_password_access, (RequirePasswords, RequireInstanceAdmin)),  # feature:passwords
         ]
         for endpoint, guards in cases:
             with self.subTest(endpoint.__name__):
@@ -67,7 +68,7 @@ class RouteListTest(unittest.TestCase):
         self.assertEqual(len({(route.method, route.path) for route in listed}), len(listed))
         self.assertEqual(listed, sorted(listed, key=_order))
         self.assertEqual(declared_of(admin.create_user).guards, (RequireAdmin,))
-        self.assertEqual(declared_of(admin.create_user).errors, (400, 401, 403))
+        self.assertEqual(declared_of(admin.create_user).errors, (400, 401, 403, 409))
 
 
 if __name__ == "__main__":

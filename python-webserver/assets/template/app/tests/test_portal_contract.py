@@ -15,9 +15,16 @@ from app.tests.route_support import RoutesTestCase
 class Discovery(RoutesTestCase):
     def test_me_names_the_contract_and_capabilities(self) -> None:
         _, me = self.call("GET", "/api/me", cookie=self.user_cookie)
-        self.assertEqual(me["contract"], 3)
+        self.assertEqual(me["contract"], 4)
+        # Contract v4: where the credential belongs, and the instance's name for
+        # the owner alone.
+        self.assertEqual((me["scope"], me["instance"]["id"]), (self.iid, self.iid))
+        _, owners = self.call("GET", "/api/me", cookie=self.owner_cookie)
+        self.assertEqual(owners["instance"]["name"], "Test")
+        self.assertNotIn("name", me["instance"], "a user sees the owner's name for the instance")
         self.assertIn("viewer_role", me["capabilities"])
         self.assertIn("account_expiry", me["capabilities"])
+        self.assertIn("instances", me["capabilities"])
         # >>> feature:api_keys
         self.set_config(api_keys_enabled=True)
         _, me = self.call("GET", "/api/me", cookie=self.user_cookie)
@@ -68,7 +75,7 @@ class MeSaysWhatThisCallerMayDo(RoutesTestCase):
 
     def test_a_session_says_owner_and_kind_and_has_no_key(self) -> None:
         _, me = self.call("GET", "/api/me", cookie=self.owner_cookie)
-        self.assertEqual((me["owner"], me["kind"]), (True, "person"))
+        self.assertEqual((me["owner"], me["kind"]), (True, users.KIND_OWNER))
         self.assertNotIn("key", me)
         _, me = self.call("GET", "/api/me", cookie=self.user_cookie)
         self.assertEqual((me["owner"], me["kind"]), (False, "person"))
@@ -78,7 +85,7 @@ class MeSaysWhatThisCallerMayDo(RoutesTestCase):
         self.set_config(api_keys_enabled=True)
         credential, key = api_keys.issue_api_key(self.store, self.owner.id, "portal", users.ROLE_ADMIN, 12 * 24 * 3600)
         _, me = self.call("GET", "/api/me", key=credential)
-        self.assertEqual((me["owner"], me["kind"]), (True, "person"))
+        self.assertEqual((me["owner"], me["kind"]), (True, users.KIND_OWNER))
         self.assertEqual(me["key"], {"id": key.id, "name": "portal", "role": "admin", "may_mint_keys": False, "may_sign_in": False, "expires_at": to_iso(key.expires_at)})
         self.assertIn("key_grants", me["capabilities"])
 
@@ -233,7 +240,7 @@ class AccountExpiry(RoutesTestCase):
         self.assertIsNotNone(user.disabled_at)
         self.assertFalse([r for _, r in self.store.all(BUCKET_SESSIONS) if r["user_id"] == self.user.id])
         # >>> feature:api_keys
-        self.assertTrue(api_keys.get_api_key(self.store, key.split(".")[0]).revoked)
+        self.assertTrue(api_keys.get_api_key(self.store, key.split(".")[1]).revoked)
         # <<< feature:api_keys
         # Twice is a no-op, and the owner is never touched.
         self.assertEqual(credentials.expire_due_accounts(self.store), 0)

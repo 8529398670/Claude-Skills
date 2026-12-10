@@ -15,7 +15,8 @@ from app.tests.route_support import RoutesTestCase
 
 class ActorAuditTest(RoutesTestCase):
     def entries(self, message: str) -> list[dict]:
-        logger = self.app.state.logs
+        # The instance's own log (spec INST-29).
+        logger = self.app.state.logs.for_scope(self.iid)
         # The writer thread is not running in a test app: write what is queued.
         while not logger._queue.empty():
             logger._write(logger._queue.get_nowait())
@@ -35,7 +36,7 @@ class ActorAuditTest(RoutesTestCase):
         credential, key, account = portal.connect_portal(self.store, self.owner.id, portal.DEFAULT_PORTAL_NAME, 24 * 3600)
         # >>> feature:webhooks
         self.set_config(webhooks=replace(self.holder.get().webhooks, enabled=True))
-        _, hook = webhooks.create_webhook(self.store, self.cfg.secret_key, "x", "https://a.example", [webhooks.EVENT_USER_CREATED], self.owner.id)
+        _, hook = webhooks.create_webhook(self.store, "x", "https://a.example", [webhooks.EVENT_USER_CREATED], self.owner.id)
         # <<< feature:webhooks
         status, reply = self.call("POST", "/api/admin/users", key=credential, body={"display_name": "Cy", "role": "user"})
         self.assertEqual(status, 201, reply)

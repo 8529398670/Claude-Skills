@@ -1,13 +1,13 @@
 ---
 name: python-webserver
-description: Scaffold a new security-hardened Python web server on Starlette + uvicorn with link-based login (no open signup -- admins hand out login links -- one-time by default, or reusable a set number of times or until they expire -- or one multi-use invite link a whole group chat can join through), optional password login the owner switches on, optional two-factor sign-in, encrypted file uploads, every database record encrypted at rest in a single SQLite file, API keys that reuse the admin/user roles, always-fresh gzip'd static assets, all UI text in a language.yaml file, a hardened Alpine Dockerfile + docker/run.sh with no docker-compose, scripts/run.sh and scripts/login.sh that report the real URL, paths and state, one config/config.yaml that configures the server and the Docker container (nothing reads environment variables), and one state directory convention (~/.config/APP/) holding the database and app storage. Every feature is switched on by default, so ProjectPortal's Manage project can do everything there; one is left out only when the user asks. Use this whenever the user wants to start a website, web app, internal tool, dashboard, or API from scratch in Python -- trigger on "build me a webserver/website/web app", "new Starlette app", "Python backend with logins", "I need a simple internal tool with logins", "set up a Python backend with an admin panel", "scaffold a new app with Docker", or "I don't want a signup page, just let me create accounts myself". Also use it when asked to add a login system, an admin panel, invite links, API keys or programmatic/machine access, encrypted storage, or Docker packaging to a Python web project that has none -- trigger on "a link I can drop in our group chat so everyone can join", "let a script call my Python API", "API tokens with admin and read-only levels", "how do I authenticate a cron job against my app", "service account for CI", "add an MCP server/endpoint", "let Claude (Code) use my app", "add password login", or "add 2FA / two-factor / TOTP". Do NOT use it for a one-off script, a data pipeline, a CLI tool, or a project that already has its own auth/serving stack the user wants extended in its own style. This is the Python counterpart to the `go-webserver` skill -- pick that one whenever Go, golang, or Fiber is mentioned, or when the user needs one self-contained executable with no runtime at all.
+description: Scaffold a new security-hardened Python web server on Starlette + uvicorn with link-based login (no open signup -- admins hand out login links -- one-time by default, or reusable a set number of times or until they expire -- or one multi-use invite link a whole group chat can join through), optional password login the owner switches on, optional two-factor sign-in, encrypted file uploads, every database record encrypted at rest in SQLite (one file per instance), API keys that reuse the admin/user roles, always-fresh gzip'd static assets, all UI text in a language.yaml file, a hardened Alpine Dockerfile + docker/run.sh with no docker-compose, scripts/run.sh and scripts/login.sh that report the real URL, paths and state, one config/config.yaml that configures the server and the Docker container (nothing reads environment variables), and one state directory convention (~/.config/APP/) holding the control database and one directory per isolated instance (tenant: its own database, files and log). Every feature is switched on by default, so ProjectPortal's Manage project can do everything there; one is left out only when the user asks. Use this whenever the user wants to start a website, web app, internal tool, dashboard, or API from scratch in Python -- trigger on "build me a webserver/website/web app", "new Starlette app", "Python backend with logins", "I need a simple internal tool with logins", "set up a Python backend with an admin panel", "scaffold a new app with Docker", or "I don't want a signup page, just let me create accounts myself". Also use it when asked to add a login system, an admin panel, invite links, API keys or programmatic/machine access, encrypted storage, or Docker packaging to a Python web project that has none -- trigger on "a link I can drop in our group chat so everyone can join", "let a script call my Python API", "API tokens with admin and read-only levels", "how do I authenticate a cron job against my app", "service account for CI", "add an MCP server/endpoint", "let Claude (Code) use my app", "add password login", or "add 2FA / two-factor / TOTP". Do NOT use it for a one-off script, a data pipeline, a CLI tool, or a project that already has its own auth/serving stack the user wants extended in its own style. This is the Python counterpart to the `go-webserver` skill -- pick that one whenever Go, golang, or Fiber is mentioned, or when the user needs one self-contained executable with no runtime at all.
 ---
 
 # Python webserver scaffolder
 
 This scaffolds one specific, opinionated kind of project: a Starlette app
-whose only real jobs are proving who is logged in, storing data in one SQLite
-file, and serving the HTML/JS/CSS that is the actual application.
+whose only real jobs are proving who is logged in, storing data in SQLite
+files (one per instance), and serving the HTML/JS/CSS that is the actual application.
 
 The opinions below are already decided. Do not re-litigate them with the
 user unless they raise one -- ask only about what is specific to *their*
@@ -71,28 +71,58 @@ project.
   tools for anyone wiring an agent up. Stateless JSON-RPC over POST, written by
   hand -- no SDK, no SSE, no sessions. `server.mcp: false` removes it.
 - **Webhooks tell other systems what happened.** The owner adds endpoints on a
-  Webhooks screen. Events go through a durable outbox, signed with HMAC-SHA256 and
+  Webhooks screen (in each instance, as its seat). Events go through a durable outbox, signed with HMAC-SHA256 and
   retried with backoff, and an endpoint can only be a public `https` address, checked
   again on the address actually dialled. `webhooks.enabled` switches it.
 - **Failures look right.** A browser gets a styled error page, and scripts keep their
   JSON. Every list in the API is paged, and nothing here is meant for search engines:
   `robots.txt` and an `X-Robots-Tag` header on every response say so.
-- **A viewer role, and accounts that expire.** `viewer` ranks below `user`:
+- **A viewer role, and accounts that expire.** `viewer` ranks below `user`
+  (and `instance_admin` ranks above `admin`, inside an instance):
   its sessions and keys may read and nothing else (one middleware answers 403
   `view_only`), and the page hides what it could not do. An admin can give an
   account an expiry; past it the account counts as disabled at once, and
   housekeeping disables it and revokes its access. `/api/me` reports
-  `contract` and `capabilities` (see "Portal contract" below, v3).
+  `contract` and `capabilities` (see "Portal contract" below, v4).
 - **The first admin is the owner.** Any admin can permanently delete an
   ordinary user; only the owner can delete, disable, sign out, or hand a
   login link or key for another admin, and nobody can do any of that to the
   owner from the web. Ownership is a marker,
   not a third role, and moves only from a shell (`manage transfer-owner`).
-  Deleting an account takes its sessions, links, and keys with it; an admin
-  key may do it, and its MCP tool is marked destructive.
+  The owner's own account lives in control (`control.db`) and has a seat in
+  every instance (below). Deleting an account takes its sessions, links, and
+  keys with it; an admin key may do it, and its MCP tool is marked destructive.
+- **Instances: isolated tenants in one server.** One server hosts several
+  instances of the app. Each is a closed world with its own database,
+  accounts, keys, files and activity log, sealed under its own key, and
+  nothing inside one can tell another exists. Instances are always on: a
+  server with one instance behaves as it did before, and the only addition is
+  the owner's **Instances** screen (create, rename, limits, sign-in overrides,
+  instance admins, archive and restore, download, Open).
+  - **The credential picks the instance.** Every credential is
+    `<scope>.<id>.<secret>`, with the scope an `iid` or `c` for control (the
+    owner's own account). Never the URL, a header or the body.
+  - **Roles.** The owner holds a seat in each instance: an admin with no
+    password, PIN, two-factor or login link of its own, reached with Open.
+    `instance_admin` is appointed by the owner only and acts on `admin` and
+    below inside one instance. Settings, backups, webhooks, the portal
+    connection and other instances stay the owner's.
+  - **Code reads the request's own database.** `get_store(request)`, never a
+    global handle. Jobs run once per scope, and in-memory state is keyed by
+    scope.
+  - **State.** `control.db` plus `instances/<iid>/{app.db,storage,logs}`
+    under the app dir. Backups are format 2 (control and every instance); one
+    instance exports on its own and goes back with `manage restore-instance`.
+    A pre-instance app moves into one instance on its first start.
+  - **Config:** `instances.*` in `config.yaml` (two-factor for the owner,
+    purge delay, open-database cap, default limits).
+
+  See "Instances" in `references/architecture.md` for the design, and "Portal
+  contract" below for what the portal sees (control keys, `scope`,
+  `portal_key`).
 - **Every record is encrypted at rest.** SQLite is the file, but models store
   JSON records through one layer (`app/core/db.py`) that XChaCha-encrypts
-  each one with the secret key. No model has to remember to; none can forget.
+  each one with the key of the instance it belongs to (derived from the secret key). No model has to remember to; none can forget.
 - **The server stays thin.** Business logic and rendering belong in
   `static/js/`. The Python side is auth, storage, and file serving. Resist
   adding server-side templating.
@@ -162,15 +192,17 @@ project.
   (who, from where, what, status, time), every sign-in and admin action, and
   what people do on the page (screens, clicks, form submits by field name,
   undo/redo, JS errors, failed calls, device details at sign-in) go to an
-  activity log under `<app dir>/logs/`, one file per UTC day, encrypted with
-  the database's key. The owner gets a **Logs** screen: one collapsible block
+  activity log, one file per UTC day, encrypted with the database's key: the
+  control log in `<app dir>/logs/` and each instance's in its own
+  `instances/<iid>/logs/`. The owner gets a **Logs** screen (an instance admin
+  reads only their own instance's): one collapsible block
   per day, a search box with `kind:` `user:` `status:5xx` filters, live
   tail, download, delete. Other admins, API keys and the signed out get 404.
   Retention is `logs:` in config.yaml (days kept, total size with oldest-day
   recycling, part size, gzip after N days), applied hourly. Login links, key
   secrets, PINs, passwords, codes and anything typed are never written.
 - **Background work is a job.** `purge`, `prune-logs` and `backup` are registered
-  in one place, due times live in the database so a restart neither repeats nor
+  in one place, run once per scope (control, then each active instance), due times live in the database so a restart neither repeats nor
   skips them, and the owner's **Jobs** screen shows how each last went and can
   start one. An exception is that job's failure, never the server's.
 - **People can see and end their own sessions.** The Account screen lists each
@@ -197,7 +229,8 @@ project.
   small dropping queue per client, a heartbeat and an auth re-check every 15
   seconds. The Logs screen's live tail runs on it, and a stop ends open streams
   first so they never delay it.
-- **One directory holds all state.** The database and app storage live in
+- **One directory holds all state.** `control.db` and, per instance,
+  `instances/<iid>/` (`app.db`, `storage/`, `logs/`) live in
   `~/.config/<slug>/` (move it with `server.app_dir`; the container always
   uses `/app/data`). Never write state relative to the working directory.
 
@@ -281,6 +314,7 @@ activity log (`logs`), the devices list (`sessions`), the Jobs screen (`jobs`),
 `maintenance`, the Settings screen (`settings`), `appearance`, `shortcuts` and the
 API spec (`openapi`) and the About screen (`about`) come with every project too.
 Cut one with `--without` only when the user asks for a smaller app.
+Instances are not a feature: they are always on, and cannot be cut.
 
 Say "Features: all" in one line (or what was left out, at the user's request) and
 go straight on to scaffolding. The user can correct you at any point, and doing so
@@ -389,9 +423,14 @@ ports they ran on. Do not reset either to a shared value.
       db.py                   # SQLite record store, encrypt-on-write, and the
                               #   schema version and the list of migrations
       backup.py               # `manage backup` / `restore`, and the schedule
+      instances.py            # registry, pool of open databases, the per-instance
+                              #   root keys; instances_migrate.py: a pre-instance
+                              #   app moves into one instance
+      instance_export.py      # one instance out; restore_instance.py: and back
       rotate.py               # `manage rotate-key`: re-encrypt onto a new key
       server_lock.py          # how restore and rotate know a server is running
-      security.py             # sessions + API keys -> one Actor, guards
+      security.py             # sessions + API keys -> one Actor and the request's
+                              #   own Store, the control allowlist, guards
                               #   (incl. RequireAPIKey for /mcp, RequireOwner
                               #   for the logs), CSRF
       middleware.py           # CSP + security headers, rate limit (static files
@@ -424,6 +463,8 @@ ports they ran on. Do not reset either to a shared value.
                               #   + one module per group, each handler with its
                               #   @route(...); mcp_tools.py (the tools' calls),
                               #   logs.py (the owner's log API, page events, audit()),
+                              #   owner_instances.py and instance_limits.py (the
+                              #   owner's Instances routes, limits, overrides),
                               #   sessions.py, jobs.py, webhooks.py and metrics.py
     tests/                    # only with --tests; stdlib unittest: python -m unittest discover app/tests
   static/
@@ -438,6 +479,7 @@ ports they ran on. Do not reset either to a shared value.
     js/track.js               # sends what people do on the page to the log
     js/logs.js                # the owner's Logs screen
     js/jobs.js                # the owner's Jobs screen
+    js/instances.js           # the owner's Instances screen, Open, and the seat's way back
     js/sessions.js            # the Account screen's list of sessions
     js/fresh.js               # asks again on coming back to a tab; moves the page onto a new build
     js/live.js                # server.live_reload: a stylesheet swaps in, any other change reloads
@@ -499,6 +541,17 @@ but stay consistent with the patterns already there:
   Never hardcode a user-facing string in HTML or JS. A missing or empty
   key hides its element -- that is the documented way to switch a label or
   a section off.
+- **Handlers reach the database through the request, never a global.** Use
+  `get_store(request)` (`app/routes/helpers.py`): it is the database of the
+  instance the credential names, and a request bound to none answers 500
+  rather than fall back to another. Functions that touch records take the
+  `Store` as an argument, and nothing app-side keeps one at module level. A
+  public route that reads a credential from its body binds first from that
+  credential. Caches, live hubs and rooms that hold instance data are keyed by
+  scope. The control scope reaches only the routes listed in
+  `security.control_allowed`; a route the app adds answers a control
+  credential 404 until it is listed there, which is correct for anything that
+  needs instance data. See "Instances" in `references/architecture.md`.
 - **New endpoints** get a new module in `app/routes/`, added to `MODULES` in
   `app/routes/__init__.py`, with each route declared by its `@route(...)`.
   Protection comes from the declaration (see "A new route"): no `role=` and no
@@ -587,8 +640,9 @@ but stay consistent with the patterns already there:
 - **User uploads** already have a home: build on `app/models/files.py` rather than writing
   a route that takes a body. Add a field to the record for what the file belongs to,
   and check it in `app/routes/files.py`.
-- **New files on disk** go under `cfg.storage_dir` (`<app dir>/storage/`),
-  never a path relative to the working directory -- that changes depending on
+- **New files on disk** go under the store's `storage_dir`
+  (`<app dir>/instances/<iid>/storage/`), never a path relative to the
+  working directory -- that changes depending on
   how the process was started, and would land outside what users back up.
 - **New settings** get a key in `config/defaults.yaml` (with its default
   and a comment), a field on the matching section dataclass in
@@ -612,13 +666,17 @@ but stay consistent with the patterns already there:
   `/vendor/<file>`. A `<script src>` pointing at a CDN is blocked by the
   Content-Security-Policy -- that is the policy working. Vendor the file
   rather than loosening the CSP.
-- **New admin CLI commands** go in `app/manage.py`, calling the same model
+- **New admin CLI commands** go in `app/manage.py` (a command that acts on
+  accounts takes `--instance <iid|c>` like the others), calling the same model
   functions the routes use, so a rule (disabling kills sessions and pending
   links, the key ceiling) holds whichever door a change comes through. An
   operation that touches several buckets at once goes in one
   `store.transaction()`, the way `app/models/credentials.py` does.
 - **New work on a schedule** is a job: `registry.register("name", 3600, fn)`
-  next to the others in `housekeeping.register`. `fn` is an ordinary synchronous
+  next to the others in `housekeeping.register`. A job that touches app data is
+  wrapped in `housekeeping.per_scope(manager, fn)`, so it runs once for control
+  and once for each active instance with that instance's store, and one
+  failing does not stop the rest. `fn` is an ordinary synchronous
   function, runs in a worker thread, and returns `(note, error)`: a few words
   for the Jobs screen and why it failed, empty if it did not. Raising counts as
   failing. Never start your own `asyncio` loop or thread for this: a job gets
@@ -678,8 +736,9 @@ but stay consistent with the patterns already there:
   bare status: the cause is what the log line shows when someone quotes the
   reference.
 - **New work for another process** -- a cron job, an importer, a sidecar --
-  can run `python -m app manage ...`-style code against the same database:
-  SQLite's WAL mode allows it alongside the live server. Go through the model
+  can run `python -m app manage ...`-style code against the same databases
+  (`control.db` and each instance's `app.db`): SQLite's WAL mode allows it
+  alongside the live server. Go through the model
   functions, never raw SQL, so the rules and the encryption still apply.
 
 ## Step 4: Run it and verify the login flow
@@ -828,6 +887,30 @@ them and nothing secret is in them:
 - "Prune now" with `logs.retention_days: 1` removes an older day file
   (copy today's to an older date to have one) and never today.
 
+Then instances, because their point is what one cannot see of another. Turn on
+two-factor for the owner first (`instances.owner_two_factor_required` refuses a
+second instance until it is on, 403 `two_factor_needed`). On the Instances
+screen create a second instance (its first admin's link is shown once), then:
+
+- `scripts/run.sh manage list-instances` shows both, and `/api/me` for each
+  says its own `scope`, with `instance.name` only for the owner's seat,
+- Open signs the owner in as the seat of that instance (a hand-off: the
+  control session ends), the seat has no password, PIN or two-factor
+  (409 `owner_seat`), and **Back to Instances** returns,
+- an account made in one instance is not in the other's Users list, the same
+  username can exist in both, and a key or link from one answers 401 in the
+  other (it names its scope),
+- an `instance_admin` (appointed from the screen) acts on `admin` and below,
+  gets 404 from `/api/owner/settings` and the Instances routes, and reads only
+  its own instance's Logs,
+- a limit set to 1 account answers 409 `instance_full` on the next account,
+- Archive makes that instance's credentials fail like any bad one, and
+  Restore brings it back unchanged,
+- Download gives a `.tar.gz`, and `scripts/run.sh manage restore-instance
+  --from <file> --yes` puts it back while the other instance keeps serving, and
+- a control key (Connect in control) lists and creates instances and gets 404
+  from everything else, and create answers `portal_key`.
+
 Then what runs without anyone asking. The route tests in `app/tests` (with
 `--tests`) cover the refusals; these need a real server:
 
@@ -944,15 +1027,16 @@ The image and container names are `docker.image` and `docker.container`,
 which default to the slug of the project name (Docker rejects uppercase
 repository names); `scaffold.py` prints it.
 
-To check backups, run `manage backup` with the server up, stop it, and run
-`manage restore --from <file> --yes`. Tell the user a backup leaves `secret.key`
+To check backups, run `manage backup` with the server up (format 2: `control.db`
+and every instance), stop it, and run `manage restore --from <file> --yes`. Tell the user a backup leaves `secret.key`
 out unless they pass `--include-key`, and that it cannot be read without that key.
 
 Day to day, account management belongs in the admin panel. The CLI is for
 when nobody can get in, and works against the live container:
 
 ```bash
-docker exec -it <project-slug> python -m app manage list-users
+docker exec -it <project-slug> python -m app manage list-instances
+docker exec -it <project-slug> python -m app manage list-users --instance <iid>
 docker exec -it <project-slug> python -m app manage reissue-login --user-id 1
 docker exec -it <project-slug> python -m app manage create-key --user-id 1 --name "CI" --role admin --days 90
 docker exec -it <project-slug> python -m app manage delete-user --user-id 3 --yes
@@ -960,6 +1044,8 @@ docker exec -it <project-slug> python -m app manage transfer-owner --user-id 2
 docker exec -it <project-slug> python -m app manage create-invite --user-id 1 --label "Book club" --uses 20 --days 14
 docker exec -it <project-slug> python -m app manage backup    # safe while it runs
 docker/restore.sh data/backups/backup-<time>.tar.gz           # stops it, restores, starts it
+docker exec -it <project-slug> python -m app manage restore-instance --from instance-<iid>.tar.gz --yes  # one instance; others keep serving
+docker exec -it <project-slug> python -m app manage migrate-instances --dry-run  # plan the move of a pre-instance app
 docker/rotate-key.sh --yes                                    # new secret key, same data
 docker exec -it <project-slug> python -m app version
 ```
@@ -988,9 +1074,10 @@ let that service account make one-time login links for the owner
 themselves. It is off unless the owner switches it on, and only the owner can.
 The cost: whoever takes over the portal gets the same way in.
 
-**Version.** `GET /api/me` answers `"contract": 3`. That is
+**Version.** `GET /api/me` answers `"contract": 4`. That is
 `portalContract` / `PORTAL_CONTRACT`, and `webserver-upgrade status` reads it.
-A v2 portal ignores the new fields.
+A v3 portal ignores the new fields, and its key keeps working after the app
+moves to instances (see "Instances").
 
 **Capabilities.** `/api/me` lists `capabilities`, each only while that part is
 on. The portal turns each part on only when it is listed:
@@ -1009,10 +1096,17 @@ on. The portal turns each part on only when it is listed:
 | `admin_sessions` | `GET /api/admin/users/{id}/sessions`, while the `sessions` feature is in |
 | `owner_sign_in` | `POST /api/portal/owner-login-link`: the owner may let the service account make one-time login links for the owner |
 | `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
+| `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists and creates instances (v4) |
 
 **What `/api/me` says about the caller.**
 - `owner` (bool) is the same as `is_owner`.
-- `kind` is `"person"` or `"service"`.
+- `kind` is `"person"` or `"service"`, or `"owner"` for the owner's seat in
+  an instance.
+- `scope` is `"c"` for control (the owner's own account, and a control key),
+  or the instance's `iid`. Inside an instance, `instance` is `{"id"}`, with
+  `"name"` added only for the owner's seat.
+- `role` and `account_role` may be `instance_admin`, which ranks above
+  `admin` inside one instance.
 - `skill` and `skill_commit` say which template and commit the app came from.
   They are read from `.skill-origin.yaml` when the app is built, and left out
   without that file.
@@ -1040,6 +1134,8 @@ on. The portal turns each part on only when it is listed:
 | `POST /api/owner/portal/disconnect` | the owner's session | `{user_id}` gives `{"ok": true, "revoked": n}` |
 | `POST /api/owner/portal/owner-sign-in` | the owner's session | `{user_id, on}` gives `{"ok": true}`; `404` unless `user_id` is a service account |
 | `POST /api/portal/owner-login-link` | a service account's admin key only | the usual login link reply (`login_path`, `expires_at`, ...) plus `user_id`, the owner's id; `403` `forbidden` until the owner switched it on |
+| `GET /api/owner/instances` | a control key, or the owner's control session | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?}` |
+| `POST /api/owner/instances` | a control key, or the owner's control session | `{name, admin_name?}` gives `201` and `{"iid", "admin_user_id", "login_path", ..., "portal_key"?}`; see "Instances" |
 
 **The ladder: account routes are any admin's.** Nobody acts on the owner's
 account. Only the owner acts on another admin's, and a service account counts
@@ -1098,6 +1194,40 @@ changes nothing else about a service account: it still cannot be signed into.
   `POST /api/account/login-link`'s rules. Nobody sets their own account
   expiry.
 
+**Instances** (`instances`). One app holds separate instances, each with its
+own accounts, keys, sessions, files and log; nobody in one can see another.
+Every credential names its scope: `<scope>.<id>.<secret>`. Ids repeat across
+instances, so the portal keys what it stores by app and scope. The owner's
+own account lives in control (scope `c`). Inside each instance the owner is
+that instance's seat (`kind: "owner"`): an admin with no password, PIN,
+two-factor or login link of its own (`409` `owner_seat`), reached from the
+Instances screen.
+- **Two kinds of portal key.** Connect from the owner's control session makes
+  a **control key**: a service account in control whose admin key may call
+  `GET` and `POST /api/owner/instances`, and nothing that needs an instance
+  (`404` `not_found`). Connect from inside an instance (the owner's seat, after
+  Open) makes that instance's key, and every route above works there as
+  before instances. A control key never acts inside an instance; no header
+  picks one.
+- **Creating an instance.** With a control key, `POST /api/owner/instances`
+  also answers `portal_key`: the new key's row and `credential`, shown only
+  now, for a service account of the calling account's name made inside the
+  new instance. It may make keys and expires with the calling key. Use it for
+  everything inside that instance. `login_path` is the first instance admin's
+  one-use link, to hand to that person.
+- **Two-factor first.** While `instances.owner_two_factor_required` is on (the
+  default), Connect in control and a second instance both answer `403`
+  `two_factor_needed` until the owner has two-factor sign-in on; a key's
+  create is held to the owner's two-factor, not its own account's.
+- **The rest is the owner's.** Rename, archive, restore, limits, sign-in
+  overrides, instance admins, storage, export and Open stay with the owner's
+  browser session, and answer a control key `404`.
+- **Moved apps.** An app from before instances moves into one instance on
+  first start. Its old two-part keys, links and cookies keep working in that
+  instance while legacy credentials are on, so a v3 portal's key keeps
+  working until the owner turns them off on the Instances screen; then the
+  portal needs that instance's new key.
+
 **Rotation.** The old secret stops working at once. The key's id, name, role,
 grants, lineage and `expires_at` stay as they are, so what it made keeps
 working. Rotation never extends the expiry.
@@ -1123,6 +1253,12 @@ plus `"field"` on a 400 about one field. Show `error`, and branch on `code`.
 | `rate_limited` | a 429 |
 | `forbidden` | any other 403: a bad csrf token, a cross-origin call |
 | `maintenance` | a 503: the app is in maintenance mode |
+| `instance_full` | 409: the instance is at its account limit |
+| `instance_quota` | 413: the instance is at its storage limit |
+| `instance_offline` | 503: the instance is being restored; try again after `Retry-After` |
+| `instance_purged` | 410: the instance was deleted for good |
+| `owner_seat` | 409: a password, PIN, two-factor or login link for the owner's seat |
+| `two_factor_needed` | 403: the owner needs two-factor sign-in first |
 
 **Who did it.** Every admin action's log entry carries `actor_user_id` and
 `actor_name` in its detail. When the action came through a key, it also carries
@@ -1145,12 +1281,15 @@ Read these when the task goes past "scaffold and build features":
   without the template, to port it, or to check a behavior change; update it in
   the same change as the template.
 
-- `references/architecture.md` -- the auth model, passwords and what hashing
+- `references/architecture.md` -- instances (layout on disk, scopes and
+  credentials, the control scope and control keys, the owner seat and
+  `instance_admin`, limits, per-scope jobs and logs, backups, export and
+  `restore-instance`, moving a pre-instance app), the auth model, passwords and what hashing
   them in the browser does and does not buy, two-factor sign-in, invite links (who they
   can create and sign in as, the PIN, and what a leaked one costs), how API
   keys mirror the admin/user roles and why a key can neither outrank its owner nor mint
   another key, the owner account and who may delete whom, why credentials are
-  shaped `<id>.<secret>`, the `/mcp` endpoint and what it deliberately leaves
+  shaped `<scope>.<id>.<secret>`, the `/mcp` endpoint and what it deliberately leaves
   out, background jobs, sessions, request IDs and metrics, live updates, the
   order of a clean stop, which crypto is used where and why, encrypted
   records in SQLite and what they cost, why there is no control socket, the
@@ -1163,8 +1302,8 @@ Read these when the task goes past "scaffold and build features":
   found, how it is validated, `secret.key` and the migration out of older
   config files, changing settings while the server runs (the Settings screen,
   the watcher, apply-mode tags, the in-place editor and its limits), the app
-  directory convention, storage for application files, the container's
-  pinned layout, and what to back up. Read before adding a
+  directory convention, storage for application files, the `instances.*`
+  keys, the container's pinned layout, and what to back up. Read before adding a
   setting or writing a file anywhere.
 - `references/docker-and-deployment.md` -- what each Dockerfile and
   `docker/run.sh` choice is protecting against, how the scripts read
@@ -1177,4 +1316,5 @@ Read these when the task goes past "scaffold and build features":
   before it is done. Read before adding any screen, card, dialog or page.
 - `references/frontend.md` -- the language.yaml contract in detail, the
   no-build-step rule and how to vendor a library, the JS file conventions,
-  Bootstrap, the sidebar/screen shell, and the light-mode CSS structure.
+  Bootstrap, the sidebar/screen shell, the owner's Instances screen, and the
+  light-mode CSS structure.

@@ -16,11 +16,12 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from app.core import db, encryption, webhooks
+from app.core import db, encryption, instances, webhooks
 from app.core.config import WebhooksConfig
 from app.models import sealed, to_iso, utc_now
 from app.models import webhooks as models
 from app.tests.route_support import RoutesTestCase
+from app.tests.support import new_holder
 
 KEY = "ab" * 32
 CASES = json.loads((Path(__file__).parent / "webhook_cases.json").read_text(encoding="utf-8"))
@@ -108,11 +109,20 @@ class SendCase(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.store = db.open_store(Path(directory.name) / "test.db", KEY, True)
-        self.cfg = mock.Mock(secret_key=KEY, webhooks=WebhooksConfig(timeout_seconds=2, allow_private_targets=self.allow_private))
-        self.dispatcher = webhooks.Dispatcher(self.store, FakeHolder(self.cfg))
+        holder, _ = new_holder(self, app_dir=str(Path(directory.name) / "data"))
+        real = holder.boot()
+        real.app_dir.mkdir(parents=True, exist_ok=True)
+        # An instance's store, and the manager around it (spec INST-9: the
+        # dispatcher visits control.db and every active instance).
+        self.manager = instances.Manager.open(real)
+        self.addCleanup(self.manager.close)
+        self.iid = self.manager.create("North").iid
+        self.store, release = self.manager.acquire(self.iid)
+        self.addCleanup(release)
+        self.cfg = mock.Mock(secret_key=real.secret_key, webhooks=WebhooksConfig(timeout_seconds=2, allow_private_targets=self.allow_private))
+        self.dispatcher = webhooks.Dispatcher(self.manager, FakeHolder(self.cfg))
         self.receiver = Receiver(self)
-        self.secret, self.hook = models.create_webhook(self.store, KEY, "Receiver", self.receiver.url, [models.ALL_EVENTS], 1)
+        self.secret, self.hook = models.create_webhook(self.store, "Receiver", self.receiver.url, [models.ALL_EVENTS], 1)
 
     def rows(self) -> list[models.Delivery]:
         return models.list_deliveries(self.store, self.hook.id)
@@ -124,7 +134,7 @@ class DeliveryTests(SendCase):
         self.receiver.server.server_close()
 
     def test_a_sent_event_is_signed_and_marked_delivered(self) -> None:
-        self.dispatcher.emit(models.EVENT_USER_CREATED, {"user_id": 7})
+        self.dispatcher.emit(self.store, models.EVENT_USER_CREATED, {"user_id": 7})
         self.assertEqual(self.dispatcher.run(), ("sent 1, failed 0", ""))
 
         headers, body = self.receiver.requests[0]
@@ -145,7 +155,7 @@ class DeliveryTests(SendCase):
 
     def test_a_failure_waits_its_backoff_and_is_eventually_given_up_on(self) -> None:
         self.receiver.status = 500
-        self.dispatcher.emit(models.EVENT_USER_DELETED, {"user_id": 7})
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, {"user_id": 7})
         self.dispatcher.run()
         row = self.rows()[0]
         self.assertEqual((row.status, row.attempts, row.last_error), (models.PENDING, 1, "status 500"))
@@ -161,7 +171,7 @@ class DeliveryTests(SendCase):
 
     def test_a_recovered_receiver_gets_the_same_body_and_id(self) -> None:
         self.receiver.status = 503
-        self.dispatcher.emit(models.EVENT_USER_DELETED, {"user_id": 7})
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, {"user_id": 7})
         self.dispatcher.run()
         row = self.rows()[0]
         self.store.update_value(db.BUCKET_WEBHOOK_DELIVERIES, row.id, lambda record: record.update(next_attempt_at=to_iso(utc_now() - timedelta(seconds=1))))
@@ -174,28 +184,28 @@ class DeliveryTests(SendCase):
 
     def test_a_redirect_is_a_failure_and_is_not_followed(self) -> None:
         self.receiver.status = 302
-        self.dispatcher.emit(models.EVENT_USER_DELETED, None)
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, None)
         self.dispatcher.run()
         self.assertEqual(len(self.receiver.requests), 1)
         self.assertEqual(self.rows()[0].last_error, "status 302")
 
     def test_a_failure_never_quotes_the_url(self) -> None:
         self.dead_receiver()
-        self.dispatcher.emit(models.EVENT_USER_DELETED, None)
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, None)
         self.dispatcher.run()
         row = self.rows()[0]
         self.assertTrue(row.last_error)
         self.assertNotIn("topsecret", row.last_error)
 
     def test_only_wanted_events_are_queued(self) -> None:
-        models.create_webhook(self.store, KEY, "Picky", "https://example.com/in", [models.EVENT_USER_DELETED], 1)
+        models.create_webhook(self.store, "Picky", "https://example.com/in", [models.EVENT_USER_DELETED], 1)
         self.assertEqual(models.enqueue_event(self.store, models.EVENT_USER_CREATED, None), 1)
         self.assertEqual(models.enqueue_event(self.store, models.EVENT_USER_DELETED, None), 2)
         models.set_enabled(self.store, self.hook.id, False)
         self.assertEqual(models.enqueue_event(self.store, models.EVENT_USER_DELETED, None), 1)
 
     def test_an_endpoint_switched_off_after_queueing_stops_its_deliveries(self) -> None:
-        self.dispatcher.emit(models.EVENT_USER_DELETED, None)
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, None)
         models.set_enabled(self.store, self.hook.id, False)
         self.dispatcher.run()
         self.assertEqual(self.rows()[0].status, models.FAILED)
@@ -231,10 +241,10 @@ class DeliveryTests(SendCase):
 
 class SwitchTests(SendCase):
     def test_off_nothing_is_queued_or_sent(self) -> None:
-        self.dispatcher.emit(models.EVENT_USER_CREATED, {"user_id": 7})
+        self.dispatcher.emit(self.store, models.EVENT_USER_CREATED, {"user_id": 7})
         on = self.cfg.webhooks
         self.cfg.webhooks = replace(on, enabled=False)
-        self.dispatcher.emit(models.EVENT_USER_DELETED, {"user_id": 7})
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, {"user_id": 7})
         self.assertEqual(len(self.rows()), 1)
         self.assertEqual(self.dispatcher.run(), ("switched off", ""))
         self.assertEqual(self.receiver.requests, [])
@@ -260,22 +270,75 @@ class GuardTests(SendCase):
 
     def test_a_saved_private_address_is_refused_at_send_time(self) -> None:
         """It passed when allow_private_targets was on, then that went off."""
-        self.dispatcher.emit(models.EVENT_USER_DELETED, None)
+        self.dispatcher.emit(self.store, models.EVENT_USER_DELETED, None)
         self.dispatcher.run()
         self.assertEqual(self.rows()[0].status, models.FAILED)
         self.assertEqual(self.receiver.requests, [])
 
 
+class PerDatabaseTests(unittest.TestCase):
+    """Run delivers for control.db and for every instance, and an event only
+    ever goes to the endpoints of the database it was emitted into (spec
+    INST-9)."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        holder, _ = new_holder(self, app_dir=str(Path(directory.name) / "data"))
+        self.real = holder.boot()
+        self.real.app_dir.mkdir(parents=True, exist_ok=True)
+        self.manager = instances.Manager.open(self.real)
+        self.addCleanup(self.manager.close)
+        self.cfg = mock.Mock(secret_key=self.real.secret_key, webhooks=WebhooksConfig(timeout_seconds=2, allow_private_targets=True))
+        self.dispatcher = webhooks.Dispatcher(self.manager, FakeHolder(self.cfg))
+
+    def test_run_delivers_per_database_and_never_across_them(self) -> None:
+        stores = {"control": self.manager.control}
+        for name in ("a", "b"):
+            store, release = self.manager.acquire(self.manager.create(name).iid)
+            self.addCleanup(release)
+            stores[name] = store
+        receivers = {}
+        for name, store in stores.items():
+            receivers[name] = Receiver(self)
+            models.create_webhook(store, name, receivers[name].url, [models.ALL_EVENTS], 1)
+
+        def counts() -> dict[str, int]:
+            return {name: len(receiver.requests) for name, receiver in receivers.items()}
+
+        self.dispatcher.emit(stores["a"], models.EVENT_USER_CREATED, {"user_id": 1})
+        self.assertEqual(self.dispatcher.run(), ("sent 1, failed 0", ""))
+        self.assertEqual(counts(), {"a": 1, "b": 0, "control": 0})
+
+        self.dispatcher.emit(stores["b"], models.EVENT_USER_CREATED, {"user_id": 2})
+        self.dispatcher.emit(stores["control"], models.EVENT_USER_CREATED, {"user_id": 3})
+        self.dispatcher.emit(stores["a"], models.EVENT_USER_DELETED, {"user_id": 4})
+        self.assertEqual(self.dispatcher.run(), ("sent 3, failed 0", ""))
+        self.assertEqual(counts(), {"a": 2, "b": 1, "control": 1})
+        self.assertEqual(self.dispatcher.run()[0], "nothing to send", "sent twice")
+
+    def test_an_archived_instance_delivers_nothing(self) -> None:
+        iid = self.manager.create("north").iid
+        store, release = self.manager.acquire(iid)
+        self.addCleanup(release)
+        receiver = Receiver(self)
+        models.create_webhook(store, "Receiver", receiver.url, [models.ALL_EVENTS], 1)
+        self.dispatcher.emit(store, models.EVENT_USER_CREATED, None)
+        self.manager.archive(iid)
+        self.assertEqual(self.dispatcher.run(), ("nothing to send", ""))
+        self.assertEqual(receiver.requests, [], "requests from an archived instance")
+
+
 class ModelTests(unittest.TestCase):
     def test_a_secret_survives_a_rekey(self) -> None:
         new_key = "cd" * 32
-        hook = models.Webhook(id="a", name="x", url="https://a.example", secret=encryption.xchacha_encrypt_string(KEY, "whsec_x"), created_by=1, created_at=utc_now())
+        hook = models.Webhook(id="a", name="x", url="https://a.example", secret=encryption.xchacha_encrypt_string(encryption.subkey(KEY, encryption.PURPOSE_WEBHOOKS), "whsec_x"), created_by=1, created_at=utc_now())
         record = hook.to_record()
         sealed.rekey_record(KEY, new_key)(db.BUCKET_WEBHOOKS, record)
         rekeyed = models.Webhook.from_record(record)
-        self.assertEqual(models.open_secret(rekeyed, new_key), "whsec_x")
+        self.assertEqual(models.open_secret_with(new_key, rekeyed), "whsec_x")
         with self.assertRaises(Exception):
-            models.open_secret(rekeyed, KEY)
+            models.open_secret_with(KEY, rekeyed)
 
     def test_valid_webhook(self) -> None:
         self.assertTrue(models.valid_webhook("x", "https://a.example", [models.EVENT_USER_CREATED]))
@@ -345,7 +408,7 @@ class RouteTests(RoutesTestCase):
 
         # The sender opens the new one, so a delivery is signed with what was shown.
         hook = models.get_webhook(self.store, created["id"])
-        self.assertEqual(models.open_secret(hook, self.cfg.secret_key), reply["secret"])
+        self.assertEqual(models.open_secret(self.store, hook), reply["secret"])
 
         models.delete_webhook(self.store, created["id"], self.owner.id)
         self.assertEqual(self.post(path)[0], 404)

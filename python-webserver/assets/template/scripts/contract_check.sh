@@ -81,7 +81,7 @@ case "$( field owner )" in
 	false) pass "owner: an account of the portal's own" ;;
 esac
 if [ "$( field kind )" = "service" ]; then pass "kind: a service account"; fi
-if [ "${contract:-1}" -lt 3 ]; then warn "contract: v${contract:-1}, the app needs the webserver-upgrade skill for v3"; fi
+if [ "${contract:-1}" -lt 4 ]; then warn "contract: v${contract:-1}, the app needs the webserver-upgrade skill for v4"; fi
 if listed error_codes; then pass "error codes: every refusal names its code"; else warn "error codes: refusals carry no code"; fi
 
 mints=""
@@ -116,7 +116,7 @@ first_target() {
 		target_read=1
 		get '/api/admin/users?limit=200'
 		# One account per line: a row ends at its first }, after the fields read here.
-		target="$( printf '%s' "$body" | tr -d '\n' | tr '}' '\n' | grep '"owner":false' | grep -v '"role":"admin"' | head -n 1 | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' || true )"
+		target="$( printf '%s' "$body" | tr -d '\n' | tr '}' '\n' | grep '"owner":false' | grep -v -e '"role":"admin"' -e '"role":"instance_admin"' | head -n 1 | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' || true )"
 	fi
 }
 

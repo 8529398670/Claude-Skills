@@ -126,15 +126,15 @@ class WaysInTest(RoutesTestCase):
             self.assertEqual(status, 200, reply)
             self.assertEqual((reply, self.session_of(later).issued_by), ({"ok": True}, self.owner.id))
             # <<< feature:two_factor
-        logger = self.app.state.logs
+        logger = self.instance_log()
         entries, _ = logger.read_day(logger.today(), logs.Query("kind:auth"))
         mine = [entry for entry in entries if entry.get("actor", {}).get("user_id") == self.user.id]
-        issued = [entry for entry in mine if entry.get("msg") == "signed in with a link issued by Owner"]
+        issued = [entry for entry in mine if entry.get("msg") == f"signed in with a link issued by {self.owner.display_name}"]
         plain = [entry for entry in mine if entry.get("msg") == "signed in with a login link"]
         self.assertEqual([entry.get("detail") for entry in issued], [{"issued_by": self.owner.id}])
         self.assertEqual([entry.get("detail") for entry in plain], [None, None])
         # >>> feature:two_factor
-        coded = [entry for entry in mine if entry.get("msg") == "signed in with a two-factor code, through a link issued by Owner"]
+        coded = [entry for entry in mine if entry.get("msg") == f"signed in with a two-factor code, through a link issued by {self.owner.display_name}"]
         self.assertEqual([entry.get("detail") for entry in coded], [{"issued_by": self.owner.id}])
         # <<< feature:two_factor
 

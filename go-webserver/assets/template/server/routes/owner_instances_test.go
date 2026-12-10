@@ -239,3 +239,63 @@ func TestAnInstanceHasARequestBudget( t *testing.T ) {
 	if statuses[ 2 ] != fiber.StatusOK || statuses[ 3 ] != fiber.StatusTooManyRequests { t.Fatalf( "%v" , statuses ) }
 	if status , _ := claire.do( t , http.MethodGet , "/api/owner/instances" , nil ); status != fiber.StatusOK { t.Fatalf( "control was held to the instance's budget: %d" , status ) }
 }
+
+// >>> feature:api_keys
+// ProjectPortal's control key lists and creates instances, and gets a key of
+// its own inside each one it creates; everything else on the Instances
+// screen stays the owner's session's (spec INST-33).
+func TestAControlKeyListsAndCreatesInstancesOnly( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	claire , owner := controlOwner( t , fixture )
+	fixture.cfg.Instances.OwnerTwoFactorRequired = false
+	status , connected := send( t , claire , "/api/owner/portal/connect" , fiber.Map{ "days": 30 } )
+	if status != fiber.StatusCreated { t.Fatalf( "connect in control: %d %v" , status , connected ) }
+	key := connected[ "credential" ].( string )
+	if strings.HasPrefix( key , instances.ControlScope + "." ) == false { t.Fatalf( "not a control key: %s" , key ) }
+
+	if status , reply := fixture.withKey( t , key , http.MethodGet , "/api/owner/instances" , nil ); status != fiber.StatusOK || len( reply[ "instances" ].( []any ) ) != 1 { t.Fatalf( "list: %d %v" , status , reply ) }
+	status , created := fixture.withKey( t , key , http.MethodPost , "/api/owner/instances" , fiber.Map{ "name": "North" } )
+	if status != fiber.StatusCreated { t.Fatalf( "create: %d %v" , status , created ) }
+	iid := created[ "iid" ].( string )
+	portal , ok := created[ "portal_key" ].( map[ string ]any )
+	if ok == false { t.Fatalf( "no portal_key: %v" , created ) }
+	inner := portal[ "credential" ].( string )
+	if strings.HasPrefix( inner , iid + "." ) == false { t.Fatalf( "the portal key is not the new instance's: %s" , inner ) }
+	status , me := fixture.withKey( t , inner , http.MethodGet , "/api/me" , nil )
+	if status != fiber.StatusOK || me[ "scope" ] != iid || me[ "kind" ] != "service" || me[ "role" ] != models.RoleAdmin { t.Fatalf( "the portal key in the instance: %d %v" , status , me ) }
+	if status , _ = fixture.withKey( t , inner , http.MethodGet , "/api/admin/users" , nil ); status != fiber.StatusOK { t.Fatalf( "the portal key runs accounts in its instance: %d" , status ) }
+	if status , _ = fixture.withKey( t , inner , http.MethodGet , "/api/owner/instances" , nil ); status != fiber.StatusNotFound { t.Fatalf( "an instance key listed instances: %d" , status ) }
+
+	// The rest stays the owner's session's alone.
+	for _ , path := range []string{ "/rename" , "/archive" , "/limits" , "/auth-overrides" , "/admins" , "/enter" , "/export" } {
+		if status , _ = fixture.withKey( t , key , http.MethodPost , "/api/owner/instances/" + iid + path , fiber.Map{ "name": "X" } ); status != fiber.StatusNotFound { t.Errorf( "the control key on %s: %d" , path , status ) }
+	}
+	for _ , path := range []string{ "/api/owner/storage" , "/api/owner/instances/" + iid + "/accounts" , "/api/admin/users" } {
+		if status , _ = fixture.withKey( t , key , http.MethodGet , path , nil ); status != fiber.StatusNotFound { t.Errorf( "the control key on %s: %d" , path , status ) }
+	}
+
+	// The owner's own key in control is not a service account's: it lists
+	// nothing either.
+	own , _ , err := models.IssueAPIKey( fixture.handlers.Instances.Control() , owner.ID , "mine" , models.RoleAdmin , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	if status , _ = fixture.withKey( t , own , http.MethodGet , "/api/owner/instances" , nil ); status != fiber.StatusNotFound { t.Fatalf( "the owner's own key listed instances: %d" , status ) }
+}
+
+// >>> feature:two_factor
+// Connecting the portal in control, and a second instance made by its key,
+// both wait for the owner's two-factor (spec INST-23).
+func TestAControlKeyWaitsForTheOwnersTwoFactor( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	claire , _ := controlOwner( t , fixture )
+	fixture.cfg.Instances.OwnerTwoFactorRequired = true
+	if status , reply := send( t , claire , "/api/owner/portal/connect" , fiber.Map{ "days": 30 } ); status != fiber.StatusForbidden || reply[ "code" ] != "two_factor_needed" { t.Fatalf( "connect without two-factor: %d %v" , status , reply ) }
+	fixture.cfg.Instances.OwnerTwoFactorRequired = false
+	_ , connected := send( t , claire , "/api/owner/portal/connect" , fiber.Map{ "days": 30 } )
+	fixture.cfg.Instances.OwnerTwoFactorRequired = true
+	if status , reply := fixture.withKey( t , connected[ "credential" ].( string ) , http.MethodPost , "/api/owner/instances" , fiber.Map{ "name": "North" } ); status != fiber.StatusForbidden || reply[ "code" ] != "two_factor_needed" { t.Fatalf( "a key's second instance without the owner's two-factor: %d %v" , status , reply ) }
+	// Inside an instance, Connect is as before instances: no two-factor asked.
+	if status , reply := send( t , fixture.signIn( t , fixture.owner.ID ) , "/api/owner/portal/connect" , fiber.Map{ "days": 30 } ); status != fiber.StatusCreated { t.Fatalf( "connect as the seat: %d %v" , status , reply ) }
+}
+
+// <<< feature:two_factor
+// <<< feature:api_keys

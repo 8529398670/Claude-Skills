@@ -908,19 +908,21 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.returnToControl , handlers.Guard.RequireOwner )
 	apidoc.Mount( app , "GET" , "/api/owner/instances" , apidoc.Op{
 		Summary: "Every instance",
+		Description: "Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
 		Tag: "Instances",
-		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
-		Errors: []int{ 404 },
-	} , handlers.listInstances , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+		Errors: []int{ 401 , 403 , 404 },
+	} , handlers.listInstances , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
 	apidoc.Mount( app , "POST" , "/api/owner/instances" , apidoc.Op{
 		Summary: "Create an instance",
+		Description: "Makes an instance and its first instance admin, and answers that admin's one-use login link. For the owner's session in control, or a service account's admin key in control (ProjectPortal's); a key also gets portal_key, an admin key for a service account of the same name inside the new instance, lasting as long as the calling key.",
 		Tag: "Instances",
-		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 		Status: 201,
-		Errors: []int{ 400 , 403 , 404 },
-	} , handlers.createInstance , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.createInstance , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
 	apidoc.Mount( app , "POST" , "/api/owner/instances/legacy-credentials/end" , apidoc.Op{
 		Summary: "Stop credentials from before instances working",
 		Tag: "Instances",

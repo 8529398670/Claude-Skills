@@ -1,13 +1,13 @@
 ---
 name: go-webserver
-description: Scaffold a new security-hardened Go + Fiber v3 web server with bolt (bbolt) storage, link-based login (no open signup -- admins hand out login links -- one-time by default, or reusable a set number of times or until they expire -- or one multi-use invite link a whole group chat can join through), optional password login the owner switches on, optional two-factor sign-in, encrypted file uploads, always-fresh gzip'd static assets, all UI text in a language.yaml file, a hardened Alpine Dockerfile + docker/run.sh with no docker-compose, a scripts/build.sh that cross-compiles single-file portable binaries with the whole frontend embedded, scripts/run.sh and scripts/login.sh that report the real URL, paths and state, one config/config.yaml that configures the server, Docker, and the build (nothing reads environment variables), and one state directory convention (~/.config/APP/) holding the database and app storage. Every feature is switched on by default, so ProjectPortal's Manage project can do everything there; one is left out only when the user asks. Use this whenever the user wants to start a website, web app, internal tool, dashboard, or API from scratch in Go -- trigger on "build me a Go webserver", "new Fiber app", "golang backend with logins", "scaffold a Go web project with Docker", "I need a small internal tool in Go", or any Go web project that needs auth and static file serving rather than a bare HTTP handler. Also trigger when someone wants a Go web app shipped as one self-contained executable with no Docker and no runtime dependencies -- "single binary web app", "embed the frontend with go:embed", "cross-compile for linux and windows", "one file I can just hand someone", "where should the app keep its database and config". Also use it when asked to add a login system, an admin panel, invite links, API keys or programmatic/machine access, bolt storage, or Docker packaging to a Go web project that has none -- trigger on "a link I can drop in our group chat so everyone can join", "let a script call my Go API", "API tokens with admin and read-only levels", "how do I authenticate a cron job against my Fiber app", "service account for CI", "add an MCP server/endpoint", "let Claude (Code) use my app", "add password login", or "add 2FA / two-factor / TOTP". This is the Go counterpart to the `python-webserver` skill -- pick this one whenever Go, golang, or Fiber is mentioned, and that one for Python/Starlette.
+description: Scaffold a new security-hardened Go + Fiber v3 web server with bolt (bbolt) storage, link-based login (no open signup -- admins hand out login links -- one-time by default, or reusable a set number of times or until they expire -- or one multi-use invite link a whole group chat can join through), optional password login the owner switches on, optional two-factor sign-in, encrypted file uploads, always-fresh gzip'd static assets, all UI text in a language.yaml file, a hardened Alpine Dockerfile + docker/run.sh with no docker-compose, a scripts/build.sh that cross-compiles single-file portable binaries with the whole frontend embedded, scripts/run.sh and scripts/login.sh that report the real URL, paths and state, one config/config.yaml that configures the server, Docker, and the build (nothing reads environment variables), and one state directory convention (~/.config/APP/) holding the control database and one directory per isolated instance (tenant: its own database, files and log). Every feature is switched on by default, so ProjectPortal's Manage project can do everything there; one is left out only when the user asks. Use this whenever the user wants to start a website, web app, internal tool, dashboard, or API from scratch in Go -- trigger on "build me a Go webserver", "new Fiber app", "golang backend with logins", "scaffold a Go web project with Docker", "I need a small internal tool in Go", or any Go web project that needs auth and static file serving rather than a bare HTTP handler. Also trigger when someone wants a Go web app shipped as one self-contained executable with no Docker and no runtime dependencies -- "single binary web app", "embed the frontend with go:embed", "cross-compile for linux and windows", "one file I can just hand someone", "where should the app keep its database and config". Also use it when asked to add a login system, an admin panel, invite links, API keys or programmatic/machine access, bolt storage, or Docker packaging to a Go web project that has none -- trigger on "a link I can drop in our group chat so everyone can join", "let a script call my Go API", "API tokens with admin and read-only levels", "how do I authenticate a cron job against my Fiber app", "service account for CI", "add an MCP server/endpoint", "let Claude (Code) use my app", "add password login", or "add 2FA / two-factor / TOTP". This is the Go counterpart to the `python-webserver` skill -- pick this one whenever Go, golang, or Fiber is mentioned, and that one for Python/Starlette.
 ---
 
 # Go webserver scaffolder
 
 This scaffolds one specific, opinionated kind of project: a Fiber v3 app
-whose only real jobs are proving who is logged in, storing data in a bolt
-file, and serving the HTML/JS/CSS that is the actual application.
+whose only real jobs are proving who is logged in, storing data in bolt
+files (one per instance), and serving the HTML/JS/CSS that is the actual application.
 
 The opinions below are already decided. Do not re-litigate them with the
 user unless they raise one -- ask only about what is specific to *their*
@@ -69,27 +69,57 @@ project.
   tools for anyone wiring an agent up. Stateless JSON-RPC over POST, written by
   hand -- no SDK, no SSE, no sessions. `server.mcp: false` removes it.
 - **Webhooks tell other systems what happened.** The owner adds endpoints on a
-  Webhooks screen. Events go through a durable outbox, signed with HMAC-SHA256 and
+  Webhooks screen (in each instance, as its seat). Events go through a durable outbox, signed with HMAC-SHA256 and
   retried with backoff, and an endpoint can only be a public `https` address, checked
   again on the address actually dialled. `webhooks.enabled` switches it.
 - **Failures look right.** A browser gets a styled error page, and scripts keep their
   JSON. Every list in the API is paged, and nothing here is meant for search engines:
   `robots.txt` and an `X-Robots-Tag` header on every response say so.
-- **Viewers read and change nothing.** Roles are viewer < user < admin. One
+- **Viewers read and change nothing.** Roles are viewer < user < admin (and
+  `instance_admin` above them, inside an instance). One
   guard in front of every route answers 403 `view_only` to anything a viewer's
   session or key sends besides reads, signing out and ending its own sessions,
   so an app's own routes are covered too; the page shows a View only badge and
   hides every `[data-write]` control. Accounts can also be given an expiry,
   after which they count as disabled. Both are part of ProjectPortal's
-  portal contract (see "Portal contract" below, v3), which `GET /api/me`
+  portal contract (see "Portal contract" below, v4), which `GET /api/me`
   reports as `contract` and `capabilities`.
 - **The first admin is the owner.** Any admin can permanently delete an
   ordinary user; only the owner can delete, disable, sign out, or hand a
   login link or key for another admin, and nobody can do any of that to the
   owner from the web. Ownership is a marker,
   not a third role, and moves only from a shell (`manage transfer-owner`).
-  Deleting an account takes its sessions, links, and keys with it; an admin
-  key may do it, and its MCP tool is marked destructive.
+  The owner's own account lives in control (`control.db`) and has a seat in
+  every instance (below). Deleting an account takes its sessions, links, and
+  keys with it; an admin key may do it, and its MCP tool is marked destructive.
+- **Instances: isolated tenants in one server.** One server hosts several
+  instances of the app. Each is a closed world with its own database,
+  accounts, keys, files and activity log, sealed under its own key, and
+  nothing inside one can tell another exists. Instances are always on: a
+  server with one instance behaves as it did before, and the only addition is
+  the owner's **Instances** screen (create, rename, limits, sign-in overrides,
+  instance admins, archive and restore, download, Open).
+  - **The credential picks the instance.** Every credential is
+    `<scope>.<id>.<secret>`, with the scope an `iid` or `c` for control (the
+    owner's own account). Never the URL, a header or the body.
+  - **Roles.** The owner holds a seat in each instance: an admin with no
+    password, PIN, two-factor or login link of its own, reached with Open.
+    `instance_admin` is appointed by the owner only and acts on `admin` and
+    below inside one instance. Settings, backups, webhooks, the portal
+    connection and other instances stay the owner's.
+  - **Code reads the request's own database.** `security.StoreFrom( c )`,
+    never a global handle. Jobs run once per scope, and in-memory state is
+    keyed by scope.
+  - **State.** `control.db` plus `instances/<iid>/{app.db,storage,logs}`
+    under the app dir. Backups are format 2 (control and every instance); one
+    instance exports on its own and goes back with `manage restore-instance`.
+    A pre-instance app moves into one instance on its first start.
+  - **Config:** `instances.*` in `config.yaml` (two-factor for the owner,
+    purge delay, open-database cap, default limits).
+
+  See "Instances" in `references/architecture.md` for the design, and "Portal
+  contract" below for what the portal sees (control keys, `scope`,
+  `portal_key`).
 - **The server stays thin.** Business logic and rendering belong in
   `static/js/`. The Go side is auth, storage, and file serving. Resist
   adding server-side templating.
@@ -161,14 +191,17 @@ project.
   (who, from where, what, status, time), every sign-in and admin action, and
   what people do on the page (screens, clicks, form submits by field name,
   undo/redo, JS errors, failed calls, device details at sign-in) go to an
-  activity log under `<app dir>/logs/`, one file per UTC day, encrypted with
-  the database's key. The owner gets a **Logs** screen: one collapsible block
+  activity log, one file per UTC day, encrypted with the database's key: the
+  control log in `<app dir>/logs/` and each instance's in its own
+  `instances/<iid>/logs/`. The owner gets a **Logs** screen (an instance admin
+  reads only their own instance's): one collapsible block
   per day, a search box with `kind:` `user:` `status:5xx` filters, live
   tail, download, delete. Other admins and every API key get 404. Retention
   is `logs:` in config.yaml (days kept, total size with oldest-day
   recycling, part size, gzip after N days), applied hourly. Login links, key
   secrets, PINs, passwords, codes and anything typed are never written.
-- **Background jobs** run from one registry: named, never overlapping, due
+- **Background jobs** run from one registry: named, never overlapping, run
+  once per scope (control, then each active instance), due
   times that survive a restart, and an owner **Jobs** screen showing how each
   last went, with a Run now button. Purge, log retention and scheduled backups
   are jobs; an app adds its own in one line.
@@ -194,7 +227,8 @@ project.
 - **Live updates.** `server/stream` is a server-sent events helper that handles
   the write deadline, re-checks access on open streams and ends them on
   shutdown. The Logs screen's Live button runs on it, with no polling.
-- **One directory holds all state.** The database and app storage live in
+- **One directory holds all state.** `control.db` and, per instance,
+  `instances/<iid>/` (`app.db`, `storage/`, `logs/`) live in
   `~/.config/<slug>/` (move it with `server.app_dir`; the container always
   uses `/app/data`). Never write state relative to the working directory -- a
   binary that gets moved would lose track of it.
@@ -282,6 +316,7 @@ activity log (`logs`), the devices list (`sessions`), the Jobs screen (`jobs`),
 `maintenance`, the Settings screen (`settings`), `appearance`, `shortcuts` and the
 API spec (`openapi`) and the About screen (`about`) come with every project too.
 Cut one with `--without` only when the user asks for a smaller app.
+Instances are not a feature: they are always on, and cannot be cut.
 
 Say "Features: all" in one line (or what was left out, at the user's request) and
 go straight on to scaffolding. The user can correct you at any point, and doing so
@@ -386,8 +421,12 @@ ports they ran on. Do not reset either to a shared value.
                               #   check|set|shell`
                               # layout_container.go: the image's fixed paths
     db/db.go                  # bolt open + buckets + encrypt-on-write helpers
+    instances/                # instances.go: registry, pool of open databases, the
+                              #   per-instance root keys; logs.go; migrate.go: a
+                              #   pre-instance app moves into one instance
     db/migrate.go             # the schema version and the list of migrations
     backup/backup.go          # `manage backup` / `restore`, and the schedule
+                              # export.go, restore_instance.go: one instance out and back
     rotate/rotate.go          # `manage rotate-key`: re-encrypt onto a new key
     logs/                     # the activity log: entry.go (the line + redaction),
                               #   writer.go (async, rotating), store.go (read,
@@ -398,8 +437,9 @@ ports they ran on. Do not reset either to a shared value.
     models/                   # user.go, session.go, login_token.go, api_key.go,
                               #   invite_link.go, pin.go, password.go,
                               #   two_factor.go, sign_in.go, attempts.go (+ tests)
-    security/security.go      # sessions + API keys resolved to one Actor,
-                              #   RequireLogin/RequireAdmin/RequireSession/
+    security/security.go      # sessions + API keys resolved to one Actor and the
+                              #   request's own Store (StoreFrom), the control
+                              #   allowlist, RequireLogin/RequireAdmin/RequireSession/
                               #   RequireAPIKey/RequireOwner, CSRF
     mcp/                      # mcp.go: the /mcp JSON-RPC protocol
                               # registry.go: Tool, argument binding, Refuse
@@ -426,7 +466,9 @@ ports they ran on. Do not reset either to a shared value.
                               #   route table, from go generate); routes.go (the
                               #   pages, the catch-alls, featureGuards); mcp_tools.go
                               #   (the tools' calls, + mcp_test.go) and logs.go
-                              #   (the owner's log API, page events, audit())
+                              #   (the owner's log API, page events, audit());
+                              #   owner_instances.go and instance_limits.go (the
+                              #   owner's Instances routes, limits, overrides)
     bootstrap/bootstrap.go    # first-run admin + printing links as full URLs
     assets/assets.go          # picks disk assets when present, embedded otherwise
     healthcheck/              # `health` subcommand, the container HEALTHCHECK
@@ -443,6 +485,7 @@ ports they ran on. Do not reset either to a shared value.
     js/track.js               # sends what people do on the page to the log
     js/logs.js                # the owner's Logs screen
     js/jobs.js                # the owner's Jobs screen
+    js/instances.js           # the owner's Instances screen, Open, and the seat's way back
     js/sessions.js            # "where you're signed in" on the Account screen
     js/fresh.js               # asks again on coming back to a tab; moves the page onto a new build
     js/live.js                # server.live_reload: a stylesheet swaps in, any other change reloads
@@ -504,6 +547,17 @@ but stay consistent with the patterns already there:
   Never hardcode a user-facing string in HTML or JS. A missing or empty
   key hides its element -- that is the documented way to switch a label or
   a section off.
+- **Handlers reach the database through the request, never a global.** Use
+  `security.StoreFrom( c )` (in handlers, `handlers.store( c )`): it is the
+  database of the instance the credential names, and a request bound to none
+  answers 500 rather than fall back to another. Functions that touch records
+  take the `Store` as an argument, and nothing app-side keeps one in a
+  package variable. A public route that reads a credential from its body binds
+  first with `Guard.Bind`. Caches, live hubs and rooms that hold instance data
+  are keyed by scope. The control scope reaches only the routes listed in
+  `security.ControlAllowed`; a route the app adds answers a control credential
+  404 until it is listed there, which is correct for anything that needs
+  instance data. See "Instances" in `references/architecture.md`.
 - **New endpoints** get a new file in `server/routes/`, registered in
   `routes.go`. Put them behind `handlers.Guard.RequireLogin` (or
   `RequireAdmin`) by adding them to the right group -- protection comes
@@ -588,8 +642,9 @@ but stay consistent with the patterns already there:
 - **User uploads** already have a home: build on `server/models/file.go` rather than writing
   a route that takes a body. Add a field to the record for what the file belongs to,
   and check it in `server/routes/files.go`.
-- **New files on disk** go under `cfg.StorageDir` (`<app dir>/storage/`),
-  never a path relative to the working directory -- that changes depending on
+- **New files on disk** go under the store's `StorageDir()`
+  (`<app dir>/instances/<iid>/storage/`), never a path relative to the
+  working directory -- that changes depending on
   how the process was started, and would land outside what users back up.
 - **New settings** get a key in `config/defaults.yaml` (with its
   default and a comment), a field on the matching section struct in
@@ -657,8 +712,10 @@ but stay consistent with the patterns already there:
   step. A new asset directory *outside* `static/` would need its own
   `go:embed` line -- putting it under `static/` is simpler.
 - **Anything on a schedule** is a job: `registry.Register( name , interval , fn )`
-  in `main.go`, beside `jobs.Housekeeping`. Never a goroutine with its own
-  ticker. The registry stops overlaps, catches panics, survives restarts and
+  in `main.go`, beside `jobs.Housekeeping`. A job that touches app data is
+  wrapped in `jobs.PerScope( manager , ... )` so it runs once for control and
+  once for each active instance with that instance's store; one failing does
+  not stop the rest. Never a goroutine with its own ticker. The registry stops overlaps, catches panics, survives restarts and
   puts it on the owner's Jobs screen. See "Background jobs" in
   `references/architecture.md`.
 - **Pushing to a page** uses `server/stream`: a `Hub`, `stream.Serve` in the
@@ -670,7 +727,8 @@ but stay consistent with the patterns already there:
 - **New metrics** go in `server/metrics`. Never label one by path or by anything
   else a caller controls.
 - **New admin CLI commands** go in `server/manage/manage.go`, which the
-  `manage` subcommand dispatches to. Add the operation to the `backend` interface there and implement it twice --
+  `manage` subcommand dispatches to. A command that acts on accounts takes
+  `--instance <iid|c>` like the others. Add the operation to the `backend` interface there and implement it twice --
   once on `controlBackend` (a call to `server/control`) and once on
   `directBackend` (a call into `server/models`). The compiler enforces that
   both exist, which is what stops the two routes from behaving differently.
@@ -807,6 +865,30 @@ Then passwords and 2FA, because the point of them is what they refuse. Turn on
 - `auth.passwords: false` makes `/api/login/password` answer 404, and turning
   it back on restores the password.
 
+Then instances, because their point is what one cannot see of another. Turn on
+two-factor for the owner first (`instances.owner_two_factor_required` refuses a
+second instance until it is on, 403 `two_factor_needed`). On the Instances
+screen create a second instance (its first admin's link is shown once), then:
+
+- `manage list-instances` shows both, and `/api/me` for each says its own
+  `scope`, with `instance.name` only for the owner's seat,
+- Open signs the owner in as the seat of that instance (a hand-off: the
+  control session ends), the seat has no password, PIN or two-factor
+  (409 `owner_seat`), and **Back to Instances** returns,
+- an account made in one instance is not in the other's Users list, the same
+  username can exist in both, and a key or link from one answers 401 in the
+  other (it names its scope),
+- an `instance_admin` (appointed from the screen) acts on `admin` and below,
+  gets 404 from `/api/owner/settings` and the Instances routes, and reads only
+  its own instance's Logs,
+- a limit set to 1 account answers 409 `instance_full` on the next account,
+- Archive makes that instance's credentials fail like any bad one, and
+  Restore brings it back unchanged,
+- Download gives a `.tar.gz`, and `manage restore-instance -from <file> -yes`
+  puts it back while the other instance keeps serving, and
+- a control key (Connect in control) lists and creates instances and gets 404
+  from everything else, and create answers `portal_key`.
+
 Then the features an admin and the owner lean on:
 
 - with `server.maintenance: full`, a browser that is not the owner gets the
@@ -890,8 +972,8 @@ which cannot see the running container's socket (use `docker exec`).
 `manage restore` and `manage rotate-key` are the
 exceptions: they need the server stopped.
 
-To check backups, run `manage backup` with the server up, stop it, and run
-`manage restore -from <file> -yes`. Tell the user a backup leaves `secret.key`
+To check backups, run `manage backup` with the server up (format 2: `control.db`
+and every instance), stop it, and run `manage restore -from <file> -yes`. Tell the user a backup leaves `secret.key`
 out unless they pass `-include-key`, and that it cannot be read without that key.
 
 If the user wants the single-file build, verify that too rather than assuming
@@ -953,7 +1035,8 @@ Produces a self-contained executable per platform (darwin, linux, windows;
 amd64 and arm64) with the entire frontend compiled in. No Docker, no Go
 toolchain, no `static/` directory, no `language.yaml`, no libc. Copy the file
 somewhere and run it; it creates `~/.config/<slug>/` with a `config.yaml`, a
-`secret.key` (fresh key) and `app.db`, and prints the first-run login link.
+`secret.key` (fresh key), `control.db` and one instance under `instances/<iid>/`,
+and prints the first-run login link.
 
 Reach for this for an internal box with no container runtime, a Raspberry Pi,
 a colleague who just wants to try it, or a USB stick. It does **not** replace
@@ -964,7 +1047,8 @@ The same binary is the admin CLI, which is what keeps it genuinely
 self-sufficient:
 
 ```bash
-./myapp manage list-users
+./myapp manage list-instances
+./myapp manage list-users --instance <iid>
 ./myapp manage reissue-login -user-id 1
 ./myapp manage create-key -user-id 1 -name "CI" -role admin -days 90
 ./myapp manage list-keys
@@ -974,6 +1058,8 @@ self-sufficient:
 ./myapp manage create-invite -user-id 1 -label "Book club" -uses 20 -days 14
 ./myapp manage backup                                   # safe while it runs
 ./myapp manage restore -from backup-<time>.tar.gz -yes  # with it stopped
+./myapp manage restore-instance -from instance-<iid>.tar.gz -yes  # one instance; others keep serving
+./myapp manage migrate-instances --dry-run              # plan the move of a pre-instance app
 ./myapp manage rotate-key -yes                          # with it stopped
 ./myapp version
 ```
@@ -1007,9 +1093,10 @@ let that service account make one-time login links for the owner
 themselves. It is off unless the owner switches it on, and only the owner can.
 The cost: whoever takes over the portal gets the same way in.
 
-**Version.** `GET /api/me` answers `"contract": 3`. That is
+**Version.** `GET /api/me` answers `"contract": 4`. That is
 `portalContract` / `PORTAL_CONTRACT`, and `webserver-upgrade status` reads it.
-A v2 portal ignores the new fields.
+A v3 portal ignores the new fields, and its key keeps working after the app
+moves to instances (see "Instances").
 
 **Capabilities.** `/api/me` lists `capabilities`, each only while that part is
 on. The portal turns each part on only when it is listed:
@@ -1028,10 +1115,17 @@ on. The portal turns each part on only when it is listed:
 | `admin_sessions` | `GET /api/admin/users/{id}/sessions`, while the `sessions` feature is in |
 | `owner_sign_in` | `POST /api/portal/owner-login-link`: the owner may let the service account make one-time login links for the owner |
 | `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
+| `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists and creates instances (v4) |
 
 **What `/api/me` says about the caller.**
 - `owner` (bool) is the same as `is_owner`.
-- `kind` is `"person"` or `"service"`.
+- `kind` is `"person"` or `"service"`, or `"owner"` for the owner's seat in
+  an instance.
+- `scope` is `"c"` for control (the owner's own account, and a control key),
+  or the instance's `iid`. Inside an instance, `instance` is `{"id"}`, with
+  `"name"` added only for the owner's seat.
+- `role` and `account_role` may be `instance_admin`, which ranks above
+  `admin` inside one instance.
 - `skill` and `skill_commit` say which template and commit the app came from.
   They are read from `.skill-origin.yaml` when the app is built, and left out
   without that file.
@@ -1059,6 +1153,8 @@ on. The portal turns each part on only when it is listed:
 | `POST /api/owner/portal/disconnect` | the owner's session | `{user_id}` gives `{"ok": true, "revoked": n}` |
 | `POST /api/owner/portal/owner-sign-in` | the owner's session | `{user_id, on}` gives `{"ok": true}`; `404` unless `user_id` is a service account |
 | `POST /api/portal/owner-login-link` | a service account's admin key only | the usual login link reply (`login_path`, `expires_at`, ...) plus `user_id`, the owner's id; `403` `forbidden` until the owner switched it on |
+| `GET /api/owner/instances` | a control key, or the owner's control session | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?}` |
+| `POST /api/owner/instances` | a control key, or the owner's control session | `{name, admin_name?}` gives `201` and `{"iid", "admin_user_id", "login_path", ..., "portal_key"?}`; see "Instances" |
 
 **The ladder: account routes are any admin's.** Nobody acts on the owner's
 account. Only the owner acts on another admin's, and a service account counts
@@ -1117,6 +1213,40 @@ changes nothing else about a service account: it still cannot be signed into.
   `POST /api/account/login-link`'s rules. Nobody sets their own account
   expiry.
 
+**Instances** (`instances`). One app holds separate instances, each with its
+own accounts, keys, sessions, files and log; nobody in one can see another.
+Every credential names its scope: `<scope>.<id>.<secret>`. Ids repeat across
+instances, so the portal keys what it stores by app and scope. The owner's
+own account lives in control (scope `c`). Inside each instance the owner is
+that instance's seat (`kind: "owner"`): an admin with no password, PIN,
+two-factor or login link of its own (`409` `owner_seat`), reached from the
+Instances screen.
+- **Two kinds of portal key.** Connect from the owner's control session makes
+  a **control key**: a service account in control whose admin key may call
+  `GET` and `POST /api/owner/instances`, and nothing that needs an instance
+  (`404` `not_found`). Connect from inside an instance (the owner's seat, after
+  Open) makes that instance's key, and every route above works there as
+  before instances. A control key never acts inside an instance; no header
+  picks one.
+- **Creating an instance.** With a control key, `POST /api/owner/instances`
+  also answers `portal_key`: the new key's row and `credential`, shown only
+  now, for a service account of the calling account's name made inside the
+  new instance. It may make keys and expires with the calling key. Use it for
+  everything inside that instance. `login_path` is the first instance admin's
+  one-use link, to hand to that person.
+- **Two-factor first.** While `instances.owner_two_factor_required` is on (the
+  default), Connect in control and a second instance both answer `403`
+  `two_factor_needed` until the owner has two-factor sign-in on; a key's
+  create is held to the owner's two-factor, not its own account's.
+- **The rest is the owner's.** Rename, archive, restore, limits, sign-in
+  overrides, instance admins, storage, export and Open stay with the owner's
+  browser session, and answer a control key `404`.
+- **Moved apps.** An app from before instances moves into one instance on
+  first start. Its old two-part keys, links and cookies keep working in that
+  instance while legacy credentials are on, so a v3 portal's key keeps
+  working until the owner turns them off on the Instances screen; then the
+  portal needs that instance's new key.
+
 **Rotation.** The old secret stops working at once. The key's id, name, role,
 grants, lineage and `expires_at` stay as they are, so what it made keeps
 working. Rotation never extends the expiry.
@@ -1142,6 +1272,12 @@ plus `"field"` on a 400 about one field. Show `error`, and branch on `code`.
 | `rate_limited` | a 429 |
 | `forbidden` | any other 403: a bad csrf token, a cross-origin call |
 | `maintenance` | a 503: the app is in maintenance mode |
+| `instance_full` | 409: the instance is at its account limit |
+| `instance_quota` | 413: the instance is at its storage limit |
+| `instance_offline` | 503: the instance is being restored; try again after `Retry-After` |
+| `instance_purged` | 410: the instance was deleted for good |
+| `owner_seat` | 409: a password, PIN, two-factor or login link for the owner's seat |
+| `two_factor_needed` | 403: the owner needs two-factor sign-in first |
 
 **Who did it.** Every admin action's log entry carries `actor_user_id` and
 `actor_name` in its detail. When the action came through a key, it also carries
@@ -1164,12 +1300,15 @@ Read these when the task goes past "scaffold and build features":
   without the template, to port it, or to check a behavior change; update it in
   the same change as the template.
 
-- `references/architecture.md` -- the auth model, passwords and what hashing
+- `references/architecture.md` -- instances (layout on disk, scopes and
+  credentials, the control scope and control keys, the owner seat and
+  `instance_admin`, limits, per-scope jobs and logs, backups, export and
+  `restore-instance`, moving a pre-instance app), the auth model, passwords and what hashing
   them in the browser does and does not buy, two-factor sign-in, invite links (who they
   can create and sign in as, the PIN, and what a leaked one costs), how API
   keys mirror the admin/user roles and why a key can neither outrank its owner nor mint
   another key, the owner account and who may delete whom, why credentials are
-  shaped `<id>.<secret>`, the `/mcp` endpoint and what it deliberately leaves
+  shaped `<scope>.<id>.<secret>`, the `/mcp` endpoint and what it deliberately leaves
   out, which crypto is used where and why, the static
   caching policy, the `language.yaml` contract, and the known limits (one
   process per bolt file, per-process rate limiting, at-rest key loss). Read
@@ -1185,12 +1324,14 @@ Read these when the task goes past "scaffold and build features":
   found, how it is validated, `secret.key` and the migration out of older
   config files, changing settings while the server runs (the Settings screen,
   the watcher, apply-mode tags, the in-place editor and its limits), the app
-  directory convention, storage for application files, and what to back up.
-  Read before adding a setting or writing a file anywhere.
+  directory convention, storage for application files, the `instances.*`
+  keys, and what to back up. Read before adding a setting or writing a file
+  anywhere.
 - `references/ui.md` -- how the app looks: the generated icon and accent
   (`app.accent`, `app.initials`, a logo in `static/icon.png`), the shape,
   depth, space and motion tokens, the style1 and style2 looks, and what a screen needs
   before it is done. Read before adding any screen, card, dialog or page.
 - `references/frontend.md` -- the language.yaml contract in detail, the
   no-build-step rule and how to vendor a library, the JS file conventions,
-  Bootstrap, the sidebar/screen shell, and the light-mode CSS structure.
+  Bootstrap, the sidebar/screen shell, the owner's Instances screen, and the
+  light-mode CSS structure.

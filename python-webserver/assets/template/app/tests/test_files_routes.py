@@ -87,8 +87,8 @@ class FilesRoutes(RoutesTestCase):
 
         status, everyone = self.call("GET", "/api/admin/storage", cookie=self.owner_cookie)
         self.assertEqual((status, everyone["used_bytes"]), (200, 1500))
-        self.assertGreater(everyone["disk_free_bytes"], 0)
-        self.assertGreater(everyone["disk_total_bytes"], 0)
+        # The disk is the owner's, from control (GET /api/owner/storage).
+        self.assertNotIn("disk_free_bytes", everyone)
         self.assertEqual(self.call("GET", "/api/admin/storage", cookie=self.user_cookie)[0], 403)
 
     def test_an_upload_round_trips_with_safe_headers(self) -> None:

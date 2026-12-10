@@ -33,7 +33,6 @@ class FilesCase(unittest.TestCase):
         # Only what these functions read: a whole Config needs a config.yaml.
         self.cfg = SimpleNamespace(secret_key="ab" * 32, files=FilesConfig(
             max_file_bytes=64 << 20, quota_bytes_per_user=64 << 20, abandoned_upload_hours=1,
-            dir=root / "storage" / "files", uploads_dir=root / "uploads",
         ))
 
     def limit(self, **changes: int) -> None:
@@ -46,7 +45,7 @@ class FilesCase(unittest.TestCase):
         return files.finish_file(self.store, self.cfg, files.get_file(self.store, file.id))
 
     def read(self, file: files.File) -> bytes:
-        return b"".join(files.FileReader(self.cfg, file))
+        return b"".join(files.FileReader(self.store, file))
 
     def test_a_file_comes_back_exactly(self) -> None:
         for size in (0, 1, CHUNK_BYTES - 1, CHUNK_BYTES, CHUNK_BYTES + 1, 3 * CHUNK_BYTES):
@@ -58,26 +57,26 @@ class FilesCase(unittest.TestCase):
     def test_nothing_on_disk_is_in_the_clear(self) -> None:
         marker = b"the plain text of this file"
         file = self.stored(1, marker * 1000)
-        self.assertNotIn(marker, files.finished_path(self.cfg, file.id).read_bytes())
+        self.assertNotIn(marker, files.finished_path(self.store, file.id).read_bytes())
 
     def test_a_piece_only_opens_in_its_own_place(self) -> None:
         content = pattern(3 * CHUNK_BYTES)
         piece = CHUNK_BYTES + CHUNK_OVERHEAD
 
         swapped = self.stored(1, content)
-        path = files.finished_path(self.cfg, swapped.id)
+        path = files.finished_path(self.store, swapped.id)
         raw = path.read_bytes()
         path.write_bytes(raw[piece:2 * piece] + raw[:piece] + raw[2 * piece:])
         with self.assertRaises(encryption.CipherTextError):
             self.read(swapped)
 
         other, foreign = self.stored(1, content), self.stored(1, content)
-        files.finished_path(self.cfg, other.id).write_bytes(files.finished_path(self.cfg, foreign.id).read_bytes())
+        files.finished_path(self.store, other.id).write_bytes(files.finished_path(self.store, foreign.id).read_bytes())
         with self.assertRaises(encryption.CipherTextError):
             self.read(other)
 
         changed = self.stored(1, content)
-        path = files.finished_path(self.cfg, changed.id)
+        path = files.finished_path(self.store, changed.id)
         raw = bytearray(path.read_bytes())
         raw[100] ^= 1
         path.write_bytes(bytes(raw))
@@ -87,10 +86,10 @@ class FilesCase(unittest.TestCase):
         # A whole piece cut off is the wrong size, and the count in what each
         # piece is sealed to would refuse it anyway.
         cut = self.stored(1, content)
-        path = files.finished_path(self.cfg, cut.id)
+        path = files.finished_path(self.store, cut.id)
         path.write_bytes(path.read_bytes()[:2 * piece])
         with self.assertRaises(files.FileMissingError):
-            files.FileReader(self.cfg, cut)
+            files.FileReader(self.store, cut)
         with self.assertRaises(encryption.CipherTextError):
             self.read(replace(cut, chunks=2, size=2 * CHUNK_BYTES))
 
@@ -115,8 +114,8 @@ class FilesCase(unittest.TestCase):
         file = files.create_file(self.store, self.cfg, 1, "a", "", 10)
         files.write_chunk(self.store, self.cfg, file, 0, pattern(10))
         file = files.get_file(self.store, file.id)
-        self.cfg.files.dir.mkdir(parents=True)
-        files.upload_path(self.cfg, file.id).rename(files.finished_path(self.cfg, file.id))
+        self.store.files_dir.mkdir(parents=True, exist_ok=True)
+        files.upload_path(self.store, file.id).rename(files.finished_path(self.store, file.id))
         self.assertEqual(files.finish_file(self.store, self.cfg, file).state, files.READY)
 
     def test_limits_are_checked(self) -> None:
@@ -187,8 +186,8 @@ class FilesCase(unittest.TestCase):
 
         orphaned = self.stored(9999, pattern(10))
 
-        old_stray = self.cfg.files.dir / "stray"
-        new_stray = self.cfg.files.uploads_dir / "arriving"
+        old_stray = self.store.files_dir / "stray"
+        new_stray = self.store.uploads_dir / "arriving"
         old_stray.write_bytes(b"x")
         new_stray.write_bytes(b"x")
         aged = utc_now().timestamp() - 2 * files.STRAY_AGE_SECONDS
@@ -197,8 +196,8 @@ class FilesCase(unittest.TestCase):
         self.assertEqual(files.sweep_files(self.store, self.cfg), (3, 1))
         for gone in (deleted, abandoned, orphaned):
             self.assertIsNone(files.get_file(self.store, gone.id))
-            self.assertFalse(files.upload_path(self.cfg, gone.id).exists())
-            self.assertFalse(files.finished_path(self.cfg, gone.id).exists())
+            self.assertFalse(files.upload_path(self.store, gone.id).exists())
+            self.assertFalse(files.finished_path(self.store, gone.id).exists())
         for alive in (kept, recent, active):
             self.assertIsNotNone(files.get_file(self.store, alive.id))
         self.assertEqual(self.read(kept), pattern(10))

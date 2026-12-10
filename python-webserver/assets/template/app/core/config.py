@@ -195,6 +195,19 @@ class BackupsSection:
 # <<< feature:backups
 
 
+@dataclass
+class InstancesSection:
+    """config.yaml's instances section: the defaults every instance in this
+    server gets, and how the owner's side is guarded (spec 14-instances.md)."""
+
+    owner_two_factor_required: bool
+    purge_after_days: int
+    max_open: int
+    default_max_accounts: int
+    default_storage_bytes: int
+    default_requests_per_minute: int
+
+
 # >>> feature:metrics
 @dataclass
 class MetricsSection:
@@ -242,6 +255,7 @@ class File:
     auth: AuthSection
     logs: LogsSection  # feature:logs
     backups: BackupsSection  # feature:backups
+    instances: InstancesSection
     metrics: MetricsSection  # feature:metrics
     webhooks: WebhooksSection  # feature:webhooks
     files: FilesSection  # feature:files
@@ -258,6 +272,7 @@ SECTIONS: dict[str, type] = {
     "auth": AuthSection,
     "logs": LogsSection,  # feature:logs
     "backups": BackupsSection,  # feature:backups
+    "instances": InstancesSection,
     "metrics": MetricsSection,  # feature:metrics
     "webhooks": WebhooksSection,  # feature:webhooks
     "files": FilesSection,  # feature:files
@@ -315,6 +330,19 @@ class WebhooksConfig:
 
 
 # <<< feature:webhooks
+@dataclass(frozen=True)
+class InstancesConfig:
+    """config.yaml's instances section, resolved. Zero in a default_* limit
+    means no limit. See app/core/instances.py."""
+
+    owner_two_factor_required: bool = True
+    purge_after_seconds: int = 30 * 24 * 60 * 60
+    max_open: int = 64
+    default_max_accounts: int = 0
+    default_storage_bytes: int = 0
+    default_requests_per_minute: int = 0
+
+
 @dataclass(frozen=True)
 class BackupsConfig:
     """config.yaml's backups section, resolved. dir is where every backup
@@ -479,6 +507,8 @@ class Config:
 
     # The scheduled backup's settings; see app/core/backup.py.
     backups: BackupsConfig = field(default_factory=BackupsConfig)
+    # config.yaml's instances section, resolved; see app/core/instances.py.
+    instances: InstancesConfig = field(default_factory=InstancesConfig)
     webhooks: WebhooksConfig = field(default_factory=WebhooksConfig)  # feature:webhooks
     files: FilesConfig = field(default_factory=FilesConfig)  # feature:files
 
@@ -925,6 +955,12 @@ def validate(file: File) -> list[str]:
     )
     # <<< feature:files
 
+    instances = file.instances
+    check(instances.purge_after_days >= 1, f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}")
+    check(instances.max_open >= 1, f"instances.max_open must be at least 1, got {instances.max_open}")
+    check(instances.default_max_accounts >= 0, "instances.default_max_accounts must be 0 (no limit) or more")
+    check(instances.default_storage_bytes >= 0, "instances.default_storage_bytes must be 0 (no limit) or more")
+    check(instances.default_requests_per_minute >= 0, "instances.default_requests_per_minute must be 0 (no limit) or more")
     # >>> feature:backups
     backups = file.backups
     check(backups.interval_hours >= 1, f"backups.interval_hours must be at least 1, got {backups.interval_hours}")
@@ -1214,8 +1250,22 @@ def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Con
             interval_hours=file.backups.interval_hours,  # feature:backups
             keep=file.backups.keep,  # feature:backups
         ),
+        instances=instances_config(file.instances),
         secret_file=config_secret.secret_path_for(path),
         file=file,
+    )
+
+
+def instances_config(section: InstancesSection) -> InstancesConfig:
+    """The instances section resolved. max_open is [restart]: the pool is
+    sized once, so the live configuration keeps the one it started with."""
+    return InstancesConfig(
+        owner_two_factor_required=section.owner_two_factor_required,
+        purge_after_seconds=section.purge_after_days * 24 * 60 * 60,
+        max_open=section.max_open,
+        default_max_accounts=section.default_max_accounts,
+        default_storage_bytes=section.default_storage_bytes,
+        default_requests_per_minute=section.default_requests_per_minute,
     )
 
 

@@ -13,10 +13,10 @@ from app.apidocs import Request as RequestType
 from app.apidocs.route import reply_response
 from app.core.config import Config
 from app.core.config import repo_file  # feature:openapi|mcp
-from app.core.encryption import BadKeyError, CipherTextError
 from app.core.logs import KIND_AUTH
-from app.core.security import actor_from, clear_session_cookie, decrypt_cookie
-from app.models import login_tokens, sessions, users
+from app.core import security
+from app.core.security import actor_from, clear_session_cookie, instance_of, manager_from, scope_from
+from app.models import login_tokens, users
 from app.models import to_iso  # feature:api_keys
 from app.models import api_keys  # feature:api_keys
 from app.models import passwords  # feature:passwords
@@ -51,20 +51,29 @@ class MeKey(Reply, kw_only=True):
 
 
 # <<< feature:api_keys
+class MeInstance(Reply, kw_only=True):
+    """The instance a credential belongs to."""
+
+    id: str
+    name: Annotated[str, Meta(description="The owner's name for it: for the owner only.")] | UnsetType = UNSET
+
+
 class Me(Reply, kw_only=True):
     """Who is asking, and what the page needs to know before it draws."""
 
     api_name: ClassVar[str] = "Me"
     authenticated: bool
     contract: Annotated[int, Meta(description="Which version of the portal contract this app speaks: the Portal contract section of the webserver skills' SKILL.md.")]
-    capabilities: Annotated[list[str], Meta(description="The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme.")]
+    capabilities: Annotated[list[str], Meta(description="The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme, instances.")]
     id: int
     display_name: str
-    role: Annotated[Literal["admin", "user", "viewer"], Meta(description="The effective role: never higher than an API key's own. A viewer may read, and change nothing.")]
-    account_role: Literal["admin", "user", "viewer"]
+    role: Annotated[Literal["instance_admin", "admin", "user", "viewer"], Meta(description="The effective role: never higher than an API key's own. A viewer may read, and change nothing.")]
+    account_role: Literal["instance_admin", "admin", "user", "viewer"]
+    scope: Annotated[str, Meta(description="c for the owner's control session, else the id of the instance this credential belongs to.")]
+    instance: Annotated[MeInstance | None, Meta(description="The instance this credential belongs to. Absent in control.")] | UnsetType = UNSET
     is_owner: bool
     owner: Annotated[bool, Meta(description="Whether this is the owner's account: the same as is_owner, under portal contract v3's name.")]
-    kind: Annotated[Literal["person", "service"], Meta(description="person, or service for an account that only has API keys and is never signed into (ProjectPortal's own).")]
+    kind: Annotated[Literal["person", "service", "owner"], Meta(description="person, or service for an account that only has API keys and is never signed into (ProjectPortal's own).")]
     login_link: Annotated[LoginLink | None, Meta(description="Your own live login link, or null.")]
     maintenance: Annotated[Literal["none", "read_only", "full"], Meta(extra_json_schema={"x-feature": "maintenance"})]  # feature:maintenance
     version: Annotated[str, Meta(description="The running build. dev when none was stamped.")]
@@ -139,6 +148,7 @@ def me(request: Request) -> Me:
         display_name=actor.user.display_name,
         role=actor.role,  # type: ignore[arg-type]
         account_role=actor.user.role,  # type: ignore[arg-type]
+        scope=scope_from(request) or "",
         is_owner=actor.user.id == owner_id,
         owner=actor.user.id == owner_id,
         kind=actor.user.kind,  # type: ignore[arg-type]
@@ -182,6 +192,13 @@ def me(request: Request) -> Me:
     # check_csrf.
     if actor.session is not None:
         reply.csrf_token = actor.session.csrf_token
+    # The instance's name is the owner's label for it: only the owner sees it
+    # (spec INST-31).
+    instance = instance_of(request)
+    if instance is not None:
+        reply.instance = MeInstance(id=instance.iid)
+        if actor.user.id == owner_id:
+            reply.instance.name = instance.name
     skill, skill_commit = getattr(request.app.state, "skill", ""), getattr(request.app.state, "skill_commit", "")
     if skill:
         reply.skill = skill
@@ -206,7 +223,7 @@ def me(request: Request) -> Me:
 # section of the python-webserver skill's SKILL.md, which ProjectPortal's
 # CROSS_PROJECT.md points at). The portal turns a part of its Manage screen on
 # only when capabilities lists it. The webserver-upgrade skill's status reads it.
-PORTAL_CONTRACT = 3
+PORTAL_CONTRACT = 4
 
 
 def capabilities(cfg: Config) -> list[str]:
@@ -238,6 +255,7 @@ def capabilities(cfg: Config) -> list[str]:
         found.append("owner_sign_in")
     # <<< feature:api_keys
     found.append("user_theme")  # feature:appearance
+    found.append("instances")
     return found
 
 
@@ -401,8 +419,6 @@ async def destroy_cookie_session(request: Request) -> None:
     raw = request.cookies.get(cfg.session_cookie_name, "")
     if not raw:
         return
-    try:
-        credential = decrypt_cookie(cfg, raw)
-    except (CipherTextError, BadKeyError):
-        return
-    await run(sessions.destroy_session, get_store(request), credential)
+    # The session lives in the scope its cookie names, which is not the
+    # request's own when a sign-in moves this browser to another instance.
+    await run(security.destroy_cookie_session, manager_from(request), cfg, raw)

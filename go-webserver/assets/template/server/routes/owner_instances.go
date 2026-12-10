@@ -47,10 +47,16 @@ type instancesReply struct {
 	// instances still work in the instance they were moved into.
 	LegacyCredentials bool   `json:"legacy_credentials" jsonschema_description:"Links, keys and browsers from before instances still work in the instance they were moved into."`
 	LegacyInstance    string `json:"legacy_instance,omitempty" jsonschema_description:"The instance they work in."`
+	LegacyUsed        *int   `json:"legacy_used_30d,omitempty" jsonschema_description:"How many of them were used in the last 30 days: sessions, keys and links, each counted once. Only while they still work."`
 }
 
+// listInstances answers every instance. Besides the owner's session, a
+// control key may call it (spec INST-33).
+//
 // @route("GET /api/owner/instances", summary="Every instance",
-//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl],
+//     tag="Instances", role=ADMIN, use=[handlers.Guard.RequireControl, handlers.Guard.RequireOwnerOrControlKey], errors=(404,),
+//     description="Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+//     mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 // )
 func ( handlers *Handlers ) listInstances( c fiber.Ctx , in *apidoc.None ) ( reply *instancesReply , err error ) {
 	reply = &instancesReply{ Instances: []instanceRow{} }
@@ -72,6 +78,10 @@ func ( handlers *Handlers ) listInstances( c fiber.Ctx , in *apidoc.None ) ( rep
 	}
 	reply.LegacyInstance , reply.LegacyCredentials = handlers.Instances.Legacy()
 	if reply.LegacyCredentials == false { reply.LegacyInstance = "" }
+	if reply.LegacyCredentials {
+		used := handlers.Instances.LegacyUsed()
+		reply.LegacyUsed = &used
+	}
 	return
 }
 
@@ -85,14 +95,22 @@ type createdInstanceReply struct {
 	// The first instance admin's login link, to hand to them.
 	AdminUserID uint64 `json:"admin_user_id"`
 	loginLinkReply
+	PortalKey *newAPIKeyReply `json:"portal_key,omitempty" jsonschema_description:"Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it."` // feature:api_keys
 }
 
 // createInstance makes an instance: its database, its seat, and its first
 // instance admin with a login link to hand over (INST-35). A second instance
-// needs two-factor on for the owner first (INST-23).
+// needs two-factor on for the owner first (INST-23). A control key may call
+// it too, and then also gets a key for a service account of its own inside
+// the new instance (INST-33).
 //
 // @route("POST /api/owner/instances", summary="Create an instance",
-//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], status=201, errors=(403,),
+//     tag="Instances", role=ADMIN, use=[handlers.Guard.RequireControl, handlers.Guard.RequireOwnerOrControlKey], status=201, errors=(403, 404),
+//     description="Makes an instance and its first instance admin, and answers that admin's one-use login link. "
+//         "For the owner's session in control, or a service account's admin key in control (ProjectPortal's); "
+//         "a key also gets portal_key, an admin key for a service account of the same name inside the new instance, "
+//         "lasting as long as the calling key.",
+//     mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 // )
 func ( handlers *Handlers ) createInstance( c fiber.Ctx , in *createInstanceRequest ) ( reply *createdInstanceReply , err error ) {
 	if refused := keyBornRefusal( c ); refused != nil {
@@ -106,7 +124,7 @@ func ( handlers *Handlers ) createInstance( c fiber.Ctx , in *createInstanceRequ
 		return
 	}
 	// >>> feature:two_factor
-	if handlers.cfg().Instances.OwnerTwoFactorRequired && len( handlers.Instances.List() ) > 0 && security.UserFrom( c ).TwoFactorOn() == false {
+	if handlers.cfg().Instances.OwnerTwoFactorRequired && len( handlers.Instances.List() ) > 0 && handlers.controlOwnerTwoFactorOn( c ) == false {
 		err = refuse( fiber.StatusForbidden , "turn two-factor sign-in on for your account before making a second instance" ).coded( apidoc.CodeTwoFactorNeeded )
 		return
 	}
@@ -128,10 +146,48 @@ func ( handlers *Handlers ) createInstance( c fiber.Ctx , in *createInstanceRequ
 	if _ , err = models.SetUserRole( store , admin.ID , 0 , models.RoleInstanceAdmin ); err != nil { return }
 	credential , info , err := models.IssueLoginLink( store , admin.ID , models.OnceLink( handlers.cfg().LoginTokenTTL ) )
 	if err != nil { return }
-	handlers.audit( c , logs.KindAdmin , "instance created" , fiber.Map{ "instance": instance.IID , "name": instance.Name } )
+	detail := fiber.Map{ "instance": instance.IID , "name": instance.Name }
 	reply = &createdInstanceReply{ IID: instance.IID , AdminUserID: admin.ID , loginLinkReply: newLoginLinkReply( credential , info ) }
+	// >>> feature:api_keys
+	if security.IsControlKey( c ) {
+		if reply.PortalKey , err = portalKeyIn( c , store ); err != nil { return }
+		detail[ "portal_key_id" ] = reply.PortalKey.ID
+	}
+	// <<< feature:api_keys
+	handlers.audit( c , logs.KindAdmin , "instance created" , detail )
 	return
 }
+
+// >>> feature:api_keys
+// portalKeyIn gives the calling control key's service account a twin inside
+// a new instance: a service account of the same name, with one admin key that
+// may make keys and expires with the calling key (a year when that one never
+// does). The portal works in the instance through it, as before instances
+// (spec INST-33).
+func portalKeyIn( c fiber.Ctx , store *db.Store ) ( reply *newAPIKeyReply , err error ) {
+	caller := security.ActorFrom( c )
+	ttl := 365 * 24 * time.Hour
+	if caller.APIKey.ExpiresAt != nil { ttl = time.Until( *caller.APIKey.ExpiresAt ) }
+	credential , key , user , err := models.ConnectPortal( store , 0 , caller.User.DisplayName , ttl )
+	if err != nil { return }
+	reply = &newAPIKeyReply{ apiKeyRow: newAPIKeyRow( key , user.DisplayName ) , Credential: credential }
+	return
+}
+
+// <<< feature:api_keys
+// >>> feature:two_factor
+// controlOwnerTwoFactorOn says whether the control owner has two-factor
+// sign-in on (INST-23): the caller is either that owner or a control key.
+func ( handlers *Handlers ) controlOwnerTwoFactorOn( c fiber.Ctx ) ( on bool ) {
+	store := handlers.store( c )
+	owner_id , err := models.OwnerID( store )
+	if err != nil || owner_id == 0 { return }
+	owner , err := models.GetUser( store , owner_id )
+	on = err == nil && owner != nil && owner.TwoFactorOn()
+	return
+}
+
+// <<< feature:two_factor
 
 type instancePath struct {
 	IID string `json:"iid" path:"iid" jsonschema:"pattern=^[A-Za-z0-9_-]{12}$" jsonschema_description:"The instance's id."`

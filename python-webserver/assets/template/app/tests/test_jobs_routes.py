@@ -18,8 +18,8 @@ class JobsRoutesTest(RoutesTestCase):
         """A job that has just run: the app starting does not start it, so
         only the test does."""
         self.app.state.jobs.register(name, 3600, fn)
-        mark_started(self.store, name, utc_now())
-        mark_finished(self.store, name, utc_now(), "", "")
+        mark_started(self.control, name, utc_now())
+        mark_finished(self.control, name, utc_now(), "", "")
 
     def test_owner_only(self) -> None:
         self.assertEqual(self.call("GET", "/api/owner/jobs")[0], 404)
@@ -27,7 +27,7 @@ class JobsRoutesTest(RoutesTestCase):
         self.assertEqual(self.call("GET", "/api/owner/jobs", key=self.admin_key)[0], 404)  # feature:api_keys
         status, body = self.call("GET", "/api/owner/jobs", cookie=self.owner_cookie)
         self.assertEqual(status, 200)
-        names = ["purge"]
+        names = ["purge", "instances"]
         names.append("backup")  # feature:backups
         names.append("files")  # feature:files
         names.append("prune-logs")  # feature:logs
@@ -78,10 +78,11 @@ class JobsRoutesTest(RoutesTestCase):
         token = self.csrf(self.owner_cookie)
         with TestClient(self.app) as client:
             self.call("POST", "/api/owner/jobs/quick/run", cookie=self.owner_cookie, body={"csrf_token": token}, client=client)
-        logger = self.app.state.logs
+        # The seat's run is written to its own instance's log.
+        logger = self.instance_log()
         entries, _ = logger.read_day(logger.today(), logs.Query("kind:admin"))
         record = next(entry for entry in entries if entry.get("msg") == "job_run")
-        self.assertEqual(record["detail"], {"name": "quick", "actor_user_id": self.owner.id, "actor_name": "Owner"})
+        self.assertEqual(record["detail"], {"name": "quick", "actor_user_id": self.owner.id, "actor_name": self.owner.display_name})
 
     # <<< feature:logs
     def test_housekeeping_runs_shortly_after_boot(self) -> None:

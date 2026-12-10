@@ -3,6 +3,169 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 057ea0c
+
+**Upgrade `instances`: isolated tenants, each with its own database, files and log.**
+Marks: `StoreFrom`, `MoveLegacy`, `ControlAllowed`
+Files: `server/instances/instances.go`, `server/instances/instances_test.go`, `server/instances/logs.go`, `server/instances/migrate.go`, `server/backup/export.go`, `server/backup/restore_instance.go`, `server/backup/restore_instance_test.go`, `server/logs/scopes.go`, `server/routes/instance_admin_test.go`, `server/routes/instance_ladder_test.go`, `server/routes/instance_limits.go`, `server/routes/instances_isolation_test.go`, `server/routes/owner_instances.go`, `server/routes/owner_instances_test.go`
+
+Spec INST-1..41 (`webserver-spec/spec/14-instances.md`). One server now hosts
+several instances of the app. Each is a closed world, and above them sits the
+container's one owner. A server with one instance looks and behaves as it did.
+The portal contract goes from 3 to 4. Take it whole: it cannot be left out,
+because every later template change reads the database through the request.
+This is the largest change to an app's data and code the skill has made.
+**Back up first** (`manage backup`, and copy the whole app directory), because
+the move of the data below is one-way. Run `scripts/api_docs.sh` (it rewrites `routes_generated.go`, `api.json`, `mcp.json`, `api.md` and `mcp.md`)
+after (new routes, new error codes, new fields on `/api/me`), and the app's
+tests.
+
+**What changes on disk and on the wire:**
+
+- **Layout.** `<app dir>/app.db` and `<app dir>/storage/` move into
+  `<app dir>/instances/<iid>/` (`app.db`, `storage/`, `logs/`). `<iid>` is 12
+  base64url characters. A new `<app dir>/control.db` holds the owner, the
+  registry of instances and the control service accounts; `config.yaml`,
+  `secret.key`, `backups/` and `language.yaml` stay where they were. The
+  `logs/` already in the app dir becomes the control log.
+- **Keys.** Each instance seals its records, file keys, two-factor secrets and
+  webhook secrets under its own root key, derived from `secret.key`. A record
+  copied between instances fails to open. `secret.key` does not change.
+- **Credentials.** Every new login link, session, API key and invite link has
+  three parts, `<scope>.<id>.<secret>` (`/login/<scope>.<id>.<secret>`,
+  `/join/<iid>.<id>.<secret>`, and the same in the session cookie). The scope is
+  an `iid`, or `c` for control. There is no `Instance:` header: the credential
+  alone chooses the scope, and a control credential never acts inside an
+  instance. An unknown scope, an archived instance and a wrong secret all answer
+  exactly like any other failed sign-in.
+- **`/api/me`** gains `scope`, `instance` (`{id, name?}`) and the capability
+  `instances`; `role` may be `instance_admin` and `kind` may be `owner`;
+  `contract` is 4 (`server/routes/account.go` `portalContract`).
+- **Sign-in.** `/i/<scope>` serves the sign-in page and sets the
+  `instance_hint` cookie; `/i/c` is the owner's own. Usernames are unique per
+  scope.
+- **Roles.** `instance_admin` (rank 4) is new: appointed only by the owner,
+  and it acts on `admin` and below inside one instance. Each instance has an
+  owner seat, a user of `kind: "owner"` that stands for the owner in it.
+- **Owner routes.** `/api/owner/instances*`, `/api/owner/storage` and
+  `/api/owner/control` are new, with the owner's Instances screen
+  (`/owner/instances`). They answer 404 to anyone but the owner's own
+  control session (or, for `/api/owner/control`, the seat's session), except
+  that listing and creating instances also take a control key: a service
+  account's admin key in control, which is how ProjectPortal holds one
+  (INST-33).
+- **New codes:** `instance_full` (409), `instance_quota` (413),
+  `instance_offline` (503), `instance_purged` (410), `owner_seat` (409),
+  `two_factor_needed` (403).
+- **Config** (`server/config/config.go`, `defaults.yaml` and `config.example.yaml`): `instances.owner_two_factor_required` (true),
+  `instances.purge_after_days` (30), `instances.max_open` (64),
+  `instances.default_max_accounts`, `instances.default_storage_bytes`,
+  `instances.default_requests_per_minute` (each 0, no limit). Take them whole.
+  The app's own `config.yaml` is not touched.
+- **Manage:** `list-instances`, `migrate-instances [--dry-run]`,
+  `restore-instance --from <file> --yes [--instance <iid>] [--key-file <old
+  secret.key>]`, and `--instance <iid|c>` on the commands that act on
+  accounts. `bootstrap-admin` and `transfer-owner` act on the owner in control.
+  `manage restore-instance` asks the running server over the control socket, so one instance is put back while the others keep serving.
+- **Backups** hold `control.db` and every instance directory, with the list of
+  `iid`s in the manifest. An instance export (`.tar.gz`, from the Instances
+  screen) holds one instance's `app.db` and `storage/`.
+
+**How the move happens.** The first start of the upgraded app, before it
+serves, finds an `app.db` with no `control.db` beside it and moves the data
+(INST-40). It is automatic and one-way:
+
+1. `app.db` is copied to `app.db.before-instances-<UTC stamp>`, and kept. This
+   is the way back: stop the new build, put the old code back, and restore
+   that copy (and `storage/`) from the backup taken above.
+2. A new `iid` is made, and `app.db` and `storage/` move into
+   `instances/<iid>/`, called "Default".
+3. Every record and sealed field is re-sealed under the instance's keys. File
+   bytes are not rewritten, only their per-file keys.
+4. `control.db` is made. The owner's display name, username, password,
+   two-factor secret and recovery codes move into it.
+5. The owner's old account in the instance becomes its owner seat: same id,
+   sessions and keys, so the owner's data, browser and scripts keep working.
+   The seat has no password, PIN or two-factor.
+6. Every other account keeps its role. Nobody becomes `instance_admin`.
+7. `meta.legacy_instance` is set to the new `iid` and `meta.legacy_credentials`
+   to true.
+
+A step that fails stops the server with the reason and leaves the copy in
+place; a move cut short resumes at the next start. To see the plan first, with
+the server stopped, run `scripts/run.sh manage migrate-instances --dry-run`: it prints what it would do and changes
+nothing. `manage migrate-instances` does the real move on demand.
+
+**Legacy credentials.** Two-part credentials, which every link, key, session
+and invite link made before the move still is, keep working in the moved
+instance only, for as long as `legacy_credentials` is on. That includes
+ProjectPortal's existing connection, which keeps working inside the moved
+instance. The owner sees how many were used in the last 30 days on the
+Instances screen, and ends them there. It cannot be turned back on. New
+credentials are three-part.
+
+**App checklist.** Template code is done; the app's own code is not. Work
+through each item, and search the app's code for every one:
+
+- **Every handler gets its store from the request:** `security.StoreFrom( c )`, never
+  `handlers.Store`, a package-level `*db.Store`, or any other handle held outside the request. `StoreFrom` panics on a request bound to no database, which the recover middleware answers with a 500. It never falls back to another database. A public route that takes a credential in its body (sign-in, join) binds the store with `Guard.Bind` before it reads anything. Search for each place the app opens or keeps a
+  store: models, helpers, jobs, startup code and tests. A function that
+  reads or writes records takes the `Store` as an argument.
+- **Jobs take the store they are given.** Template housekeeping runs once for
+  control.db and once for each active instance: `jobs.PerScope( manager , func( store *db.Store ) Func { ... } )` (`server/jobs/housekeeping.go`). An app job that
+  touches app data registers the same way, so it runs once per instance, and
+  one instance failing or panicking does not stop the others. A job that must
+  run once for the whole container (not per instance) takes no instance data.
+- **In-memory state is keyed by scope.** Caches, live-update hubs, websocket
+  or SSE rooms, and guess limiters that hold instance data are keyed by the
+  scope (`iid`), or they leak data between instances. Per-IP rate limits stay
+  container-wide.
+- **App-specific owner-only routes are sorted into three kinds** (INST-28 and
+  INST-29):
+  - Owner-only, in control or as the seat: anything that reaches outside one
+    instance: `config.yaml`, backups and restore, webhooks, the portal
+    connection, disk-wide figures, other instances' logs. Use
+    `Guard.RequireOwner`; an `instance_admin` gets the 404 an unknown route gets.
+  - Owner or `instance_admin`, inside one instance: acting on admins, per-account
+    password access, letting a key mint keys, invite link settings, theme
+    defaults, this instance's own log. Use `Guard.RequireInstanceAdmin`, which also lets the
+    owner's session through.
+  - Ordinary admin: everything else the app's admins already did.
+  Control scope reaches only the routes `security.ControlAllowed( method , path )` lists: an app route is
+  unreachable from control until it is added there, which is the right
+  default for anything that reads app data.
+- **App files go under the instance's storage:** `store.StorageDir()` (and `store.FilesDir()`), not a path built
+  from the app directory. Anything the app reads directly from `cfg.DatabasePath`, `cfg.StorageDir`, `config.StorageDirName`,
+  `app.db` or `storage/` (exports, generated files, scripts, cron jobs,
+  docker volume scripts, backup tooling) is now looking at the wrong place.
+  Those paths belong to control or to no instance.
+- **Anything outside the server that touches the data:** scripts that open
+  `app.db`, restore scripts, the app's own documentation and `scripts/` follow
+  the layout above.
+- **Role checks:** any code that compares a role to `admin`, or tests "is the
+  owner", must also expect `instance_admin` (above `admin`) and the owner
+  seat. A key never carries `instance_admin`: the highest role a key names is
+  `admin`.
+- **The app's own tests** build their fixtures through the template's helpers,
+  which now create an instance; a test that opens a database by path must open
+  the instance's.
+
+**Test:**
+
+1. The app's own tests, and `go test ./...`. Every route test now runs with a bound
+   store.
+2. The isolation walk: `go test ./server/routes/ -run Isolation`. It makes instances A and B, plants a canary in
+   every kind of record in B, walks every route in `api.json` and tool in
+   `mcp.json` with each of A's credentials and every id, and fails if any
+   answer holds a B canary. New app routes are covered by it automatically,
+   so a handler that reaches past the request's store shows up here.
+3. `scripts/contract_check.sh <url>` (key on stdin) reports contract 4.
+4. On a copy of the real data: `scripts/run.sh manage migrate-instances --dry-run`, then start the app once. The old keys,
+   links and browser sessions still work in the moved instance, and the owner
+   signs in to control and enters it from the Instances screen. Check the app's own screens in the moved instance, and again as a
+   second instance made from the Instances screen, which must show none of the
+   first's data.
+
 ## After 7cd4dfa
 
 **Upgrade `agent-keys`: an agent on MCP mints a short-lived API key for itself.**

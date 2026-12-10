@@ -234,3 +234,39 @@ func TestADryRunChangesNothing( t *testing.T ) {
 	if _ , err := os.Stat( ControlPath( cfg.AppDir ) ); os.IsNotExist( err ) == false { t.Fatal( "a dry run made control.db" ) }
 	if _ , err := os.Stat( cfg.DatabasePath ); err != nil { t.Fatal( "a dry run moved app.db" ) }
 }
+
+// Legacy use is counted per credential per day, over the last 30 days, kept
+// across a restart, and forgotten when legacy credentials end (spec INST-16).
+func TestLegacyUseIsCountedOncePerCredential( t *testing.T ) {
+	cfg := testConfig( t )
+	legacyServer( t , cfg )
+	now := time.Date( 2026 , 12 , 10 , 12 , 0 , 0 , 0 , time.UTC )
+	legacyClock = func() time.Time { return now }
+	t.Cleanup( func() { legacyClock = time.Now } )
+
+	manager , err := Open( cfg )
+	if err != nil { t.Fatal( err ) }
+	manager.NoteLegacyUse( "key" , "k1" )
+	manager.NoteLegacyUse( "key" , "k1" )
+	manager.NoteLegacyUse( "session" , "k1" )
+	if used := manager.LegacyUsed(); used != 2 { t.Fatalf( "one key twice and one session: %d" , used ) }
+	manager.Close()
+
+	now = now.AddDate( 0 , 0 , LegacyWindowDays - 1 )
+	manager = openManager( t , cfg )
+	if used := manager.LegacyUsed(); used != 2 { t.Fatalf( "the count did not survive a restart: %d" , used ) }
+	manager.NoteLegacyUse( "link" , "l1" )
+	now = now.AddDate( 0 , 0 , 2 )
+	if used := manager.LegacyUsed(); used != 1 { t.Fatalf( "uses past 30 days still count: %d" , used ) }
+
+	if err = manager.EndLegacy(); err != nil { t.Fatal( err ) }
+	manager.NoteLegacyUse( "key" , "k2" )
+	if used := manager.LegacyUsed(); used != 0 { t.Fatalf( "counting after the end: %d" , used ) }
+}
+
+// A server that never had legacy credentials counts nothing.
+func TestNoLegacyUseWithoutLegacyCredentials( t *testing.T ) {
+	manager := openManager( t , testConfig( t ) )
+	manager.NoteLegacyUse( "key" , "k1" )
+	if used := manager.LegacyUsed(); used != 0 { t.Fatalf( "%d" , used ) }
+}

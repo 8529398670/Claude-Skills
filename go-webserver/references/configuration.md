@@ -23,6 +23,7 @@ adding a setting or writing a file anywhere.
 - [Maintenance mode](#maintenance-mode)
 - [Webhook settings](#webhook-settings)
 - [File settings](#file-settings)
+- [Instances settings](#instances-settings)
 - [Adding a setting](#adding-a-setting)
 
 ## One file, no environment variables
@@ -43,6 +44,9 @@ logs:    enabled, retention_days, max_total_mb, max_file_mb,
 backups: enabled, interval_hours, keep
 metrics: enabled
 files:   enabled, max_file_bytes, quota_bytes_per_user, abandoned_upload_hours
+instances: owner_two_factor_required, purge_after_days, max_open,
+         default_max_accounts, default_storage_bytes,
+         default_requests_per_minute
 docker:  image, container, bind_address, host_port, data_dir, restart,
          memory, cpus, pids_limit, tmpfs_size
 build:   binary_name, output_dir, targets
@@ -441,11 +445,14 @@ project's choice cannot fail them. A new switch goes in that list too.
 
 ```
 ~/.config/<app-slug>/
-  app.db           the bolt database
+  control.db       the owner, the instance registry, control keys
   control.sock     unix socket, mode 0600, only while the server is running
-  storage/         application files; finished uploads are in storage/files/
-  uploads/         uploads still arriving; not backed up
-  logs/            the activity log, one file per UTC day (see below)
+  instances/<iid>/ one directory per instance (see Instances in architecture.md)
+    app.db         its bolt database
+    storage/       its files; finished uploads are in storage/files/
+    uploads/       its uploads still arriving; not backed up
+    logs/          its activity log
+  logs/            the control activity log, one file per UTC day (see below)
   language.yaml    optional; overrides the embedded UI text
   config.yaml      when the binary created it here (see above)
 ```
@@ -569,8 +576,9 @@ the data directory (`/app/data/language.yaml`).
 
 ## Backups
 
-`manage backup` writes one file to `<app_dir>/backups/` holding the database,
-`config.yaml` and `storage/`, and it is safe while the server runs: bolt copies
+`manage backup` writes one file to `<app_dir>/backups/` holding `control.db`, every
+instance's database and `storage/`, and `config.yaml` (format 2, with the instance ids in
+its manifest), and it is safe while the server runs: bolt copies
 the database from a read transaction, reached over the control socket. With
 the server stopped it opens the file itself. `-out` names another file or
 folder.
@@ -586,7 +594,7 @@ directory holds `secret.key` beside `app.db`, so copying it carries the key.
 `manage restore -from <file> -yes` puts one back, with the server stopped. It
 unpacks the file and decodes every record first, so a wrong key or a damaged
 file is refused with nothing changed. What it replaces is kept beside it as
-`app.db.before-restore-<time>` and `storage.before-restore-<time>`. `config.yaml`
+`app.db.before-restore-<time>` and `storage.before-restore-<time>` (for a backup with instances, `control.db.before-restore-<time>` and `instances.before-restore-<time>`). `config.yaml`
 is left alone, with the backup's copy saved as `config.yaml.from-backup-<time>`
 to compare.
 
@@ -653,6 +661,27 @@ With `files.enabled` on, `server.body_limit_bytes` must be at least 786432, the 
 of one piece, or the server refuses to start. Backups hold every file in full, so
 think about `backups.keep` before raising the limits. See
 [File uploads](architecture.md#file-uploads).
+
+## Instances settings
+
+`instances:` holds the defaults every [instance](architecture.md#instances-closed-worlds-in-one-server)
+gets, plus a few limits of the feature itself. The owner sets each instance's own
+limits on the Instances screen; a zero here means no limit, and a zero there means
+this default.
+
+| Key | Default | Applies | Meaning |
+|---|---|---|---|
+| `instances.owner_two_factor_required` | `true` | `[live]` | The owner cannot create a second instance, or make a control API key, until two-factor sign-in is on for the control owner. |
+| `instances.purge_after_days` | `30` | `[live]` | An archived instance can be brought back this long; after that housekeeping deletes its directory. Earlier backups still hold it until they rotate out. |
+| `instances.max_open` | `64` | `[restart]` | Instance databases held open at once. The longest-idle one nothing is using is let go when the pool is full; a request is never refused for it. |
+| `instances.default_max_accounts` | `0` | `[live]` | Accounts an instance may hold (the owner's seat is not counted), 0 for no limit. |
+| `instances.default_storage_bytes` | `0` | `[live]` | File storage an instance may use, 0 for no limit. |
+| `instances.default_requests_per_minute` | `0` | `[live]` | Requests a minute an instance may make, 0 for no limit. |
+
+Nothing else about instances is configuration: whether pre-instance credentials
+still work is a stored value in `control.db` that only the owner can turn off, and
+an instance's sign-in overrides are the owner's per-instance choices, which can
+only tighten this file.
 
 ## Adding a setting
 

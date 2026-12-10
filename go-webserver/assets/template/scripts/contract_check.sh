@@ -116,7 +116,7 @@ first_target() {
 		target_read=1
 		get '/api/admin/users?limit=200'
 		# One account per line: a row ends at its first }, after the fields read here.
-		target="$( printf '%s' "$body" | tr -d '\n' | tr '}' '\n' | grep '"owner":false' | grep -v '"role":"admin"' | head -n 1 | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' || true )"
+		target="$( printf '%s' "$body" | tr -d '\n' | tr '}' '\n' | grep '"owner":false' | grep -v -e '"role":"admin"' -e '"role":"instance_admin"' | head -n 1 | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' || true )"
 	fi
 }
 

@@ -47,8 +47,54 @@ Done, tested on all features and on none:
 
 The Go side is complete.
 
-Then: the Python twin, the docs, `webserver-upgrade`, and Rook only when she
-says go.
+## Progress (Python template)
+
+Done, tested on all features and on none (each changed test file run on its
+own, not the whole suite):
+- Everything in the Go list above, with byte-identical formats: generated
+  api.json, mcp.json, api.md and mcp.md match Go's.
+- No control socket: `manage` opens the files itself. The server reads the
+  registry row from control.db on every acquire, and a shared/exclusive flock
+  per instance (`instance.lock`) coordinates `restore-instance` with a running
+  server. To be noted in the spec's implementation notes with the docs.
+- Ports of the Go instances, isolation walk, ladder, instance admin and owner
+  instances tests; `route_support.py` rebuilt for control.db plus instances.
+- Found and fixed along the way: signing in did not end the previous session
+  in its own scope (the hand-off left the control session alive); the invite
+  join's webhook call lacked the store; `RequireAPIKey` was fenced
+  `mcp|metrics` instead of `api_keys`, leaving key-only routes unguarded in a
+  project without MCP or metrics; `contract_check.sh` (both templates) took
+  an instance admin for an ordinary account.
+
+## Progress (both: control keys, INST-33)
+
+Done in Go and Python, with tests: an admin key of a service account in
+control.db (Connect from the owner's control session) may list and create
+instances (`Guard.RequireOwnerOrControlKey`); create then also answers
+`portal_key`, a key for a same-named service account inside the new
+instance, expiring with the calling key. Everything else on the Instances
+screen stays the owner's session's and answers the key 404. Connect in
+control, and a second instance made by a key, wait for the control owner's
+two-factor (INST-23). Spec INST-23 and INST-33 reworded to match.
+
+## Progress (docs)
+
+Done: spec 05-http and 10-frontend name the instance routes, roles and
+screen (`webserver-spec/tests` passes); spec implementation notes carry
+Python's no-socket restore; both skills' references (architecture, frontend,
+configuration), both UPGRADING.md `instances` entries, `webserver-upgrade`
+(contract 4), and both SKILL.md files with portal contract v4.
+
+Done since: the Instances screen shows how many legacy credentials were used
+in the last 30 days (`legacy_used_30d`, `meta.legacy_uses`, INST-16), and the
+seat's Account page leaves out the Password, PIN, two-factor and own-link
+cards (`App.isSeat`).
+
+Still open:
+- ProjectPortal's own side of contract v4 (its `CROSS_PROJECT.md`, control
+  keys, `portal_key`) is a separate plan in that project.
+
+Then: Rook, only when she says go.
 
 ## Context
 
@@ -298,8 +344,10 @@ step in its own `UPGRADING.md`.
 
 - `/api/me` reports `contract: 4` and capability `instances`, plus either
   `instance: {id, name, role}` or `scope: "control"`.
-- The portal service account is a control account. It works in an instance
-  through the `Instance:` header, and calls `/api/owner/instances*`.
+- The portal holds a control key (a service account in control) that lists
+  and creates instances; creating one also answers `portal_key`, a key for a
+  service account inside the new instance, which the portal uses for
+  everything there. There is no `Instance:` header (as built; INST-33).
 - Join and Open take an `instance` id.
 - The same text goes in both `SKILL.md` "Portal contract" sections and in
   `ProjectPortal/CROSS_PROJECT.md`. The portal's own changes are a separate

@@ -53,6 +53,13 @@ conformance test, `skill_commit`) come with any update. `portal-account`,
 `key-rotation` and `actor-audit` are upgrades. After an app takes
 `portal-account`, Connect on its owner's API keys screen, paste the key into
 the portal, and run `scripts/contract_check.sh <url>` with the key on stdin.
+Contract v4 is the current one: instances (isolated tenants, three-part
+credentials, `control.db`, `instances/<iid>/`). An app on `v3` or below is
+behind it, and needs the `instances` step in its skill's `UPGRADING.md`. That
+step moves the app's data one way, and edits the app's own code (its store
+handles, jobs, in-memory state and owner-only routes), so say so when you
+report it: it is not an update to run unattended. `status` reads the number
+from the same constant, so no change is needed to see it.
 
 ## Stamp an older app (once per app)
 
@@ -84,6 +91,9 @@ An app scaffolded before stamps existed needs one.
    repo, and refuses if a file it touches has uncommitted changes.
 3. **Read** `UPGRADING.md` in the app's skill for every entry since the app's
    commit, then read the prepare report in full.
+   When one of them is `instances`, take its app checklist as part of the
+   update, and tell the user about the backup (see "Warn the user before they
+   deploy") before `apply`.
 4. **Resolve conflicts** in the staged files, not in the app. Each has
    `<<<<<<< app`, `||||||| base`, `=======`, `>>>>>>> template` sections. Keep
    what the app does and add what the template adds. If you can't tell what the
@@ -197,6 +207,19 @@ purpose, so it never comes back by itself, and this is hand work:
 Old code refuses a database that new code has migrated. Before deploying an
 update that adds a migration, the user should back up. Undoing it later needs
 `app.db.before-migration-*`, because rolling back the code alone is not enough.
+
+The `instances` step is the biggest such migration, and it is one-way. On its
+first start the upgraded app moves `app.db` and `storage/` into
+`instances/<iid>/`, makes `control.db`, and re-seals every record under the
+instance's keys. The old database is kept as `app.db.before-instances-<stamp>`,
+but rolling back the code is not enough: undoing it means restoring that copy
+and `storage/` from a backup. Before deploying it, the user should take a
+backup of the whole app directory (`manage backup`, and a copy of the
+directory). They can preview the move first with
+`scripts/run.sh manage migrate-instances --dry-run` on the stopped server,
+which changes nothing. Old keys, links and sessions keep working in the moved
+instance (including ProjectPortal's existing connection) until the owner ends
+legacy credentials on the Instances screen.
 
 ## Changing a template
 

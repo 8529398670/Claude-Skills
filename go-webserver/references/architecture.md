@@ -9,6 +9,7 @@ when you are changing the template itself rather than building features on it.
 - [Passwords: an option the owner switches on](#passwords-an-option-the-owner-switches-on)
 - [Two-factor sign-in](#two-factor-sign-in)
 - [The owner, and deleting accounts](#the-owner-and-deleting-accounts)
+- [Instances: closed worlds in one server](#instances-closed-worlds-in-one-server)
 - [Invite links: one link for a group](#invite-links-one-link-for-a-group)
 - [API keys: the same roles, for callers that are not browsers](#api-keys-the-same-roles-for-callers-that-are-not-browsers)
 - [Soft delete and restore](#soft-delete-and-restore)
@@ -266,6 +267,8 @@ decision the admin role cannot settle by itself -- who may permanently delete
 an admin. Without it, any admin can delete any other, and whoever acts first
 wins.
 
+That is the rule for one database. With [instances](#instances-closed-worlds-in-one-server) each instance has its own database, and "the owner" inside one is its **owner seat**, which stands for the container's one real owner. Read the table as it applies inside an instance, with the seat as the owner.
+
 | | an ordinary user | another admin | the owner | yourself |
 |---|---|---|---|---|
 | **Delete, as an admin** | yes | no | no | no |
@@ -313,6 +316,7 @@ wins.
 - **Older databases** get an owner on the next boot (or the next `manage`
   command): the lowest-id enabled admin, which is the bootstrap admin on any
   database that started from first run. See `models.EnsureOwner`.
+- **With instances** the owner's account (password, two-factor, recovery codes) lives in `control.db`, and each instance holds a seat marked by its own `owner_user_id`. `manage transfer-owner` acts on `control.db` only; the seats never change, because they stand for whoever is the owner. Roles gain a fourth rung, `instance_admin`, above `admin` and below the seat (see [Roles inside an instance](#roles-inside-an-instance)).
 - **An admin key may delete.** `POST /api/admin/users/:id/delete` takes keys
   like disable and revoke access, under the same owner rules. It cannot be
   undone, so its MCP tool (`admin_delete_user`) is marked destructive and a
@@ -329,6 +333,359 @@ wins.
 The rules live in `models.DeleteUser`, `models.SetUserDisabled`, and
 `models.RevokeAllCredentials`, checked inside each one's own transaction, so
 ownership cannot move between a check and the change it guards.
+
+## Instances: closed worlds in one server
+
+One server hosts several **instances** of the same app. Each is a closed world
+with its own accounts, data, files and activity log, and nothing inside it can
+tell that another exists. Above every instance sits the container's one
+**owner**, who creates, limits, archives and downloads them. Instances are always
+on: a server with one instance looks and behaves as the server did before, and
+the only addition is the owner's Instances screen. The rules are numbered
+INST-1 to INST-41 in `../../webserver-spec/spec/14-instances.md`; this section
+is the reasoning and a map of the code.
+
+The point of the design is that **isolation is a property of the layout, not a
+rule every query has to keep.** An instance is its own database file, so a
+forgotten filter cannot leak: nothing else is in the file. A handle mixed up
+with another instance's fails to decrypt, because each instance seals under its
+own key. And the instance comes from the credential, never the URL, so no
+route, page or prefix shows that another instance exists, and app routes and
+the frontend need no change to live inside one.
+
+### Layout on disk
+
+```
+<app dir>/
+  control.db             the owner, the registry, control service accounts and keys
+  logs/                  the control activity log
+  instances/<iid>/
+    app.db               one instance's database
+    storage/             its files
+    logs/                its activity log
+  secret.key  config.yaml  language.yaml  backups/     container-wide
+```
+
+- **An instance database is today's database, unchanged.** Same buckets, same
+  schema, same models: app code and the app's own buckets do not change shape. `control.db` has the same buckets plus `instances`, the registry. It
+  holds only the owner, the control service accounts, their credentials and the
+  registry. Its `meta` holds `owner_user_id`, `password_salt`, `legacy_instance`,
+  `legacy_credentials` and `legacy_uses`.
+- **An `iid` is 12 base64url characters from 9 random bytes** (72 bits,
+  `[A-Za-z0-9_-]{12}`). Never sequential, never derived from a name, never
+  reused (a deleted instance keeps its registry row so its id stays taken). The
+  single letter `c` is reserved for control. `instances.NewIID` and `instances.ValidIID`.
+- **Record ids are each database's own.** The same user id existing in two
+  instances is expected and safe, because no code path reads an id through any
+  database but the request's own.
+- **Everything shared by the container stays beside `control.db`:** `config.yaml`,
+  `secret.key`, `language.yaml` and `backups/`.
+
+### One scope per request
+
+A request belongs to at most one **scope**: an `iid`, or `c` for control. The
+scope is chosen only by the request's credential, never by the URL path, a query
+parameter, a header or the body. (There is no `Instance:` header.)
+
+- **Credentials have three parts, `<scope>.<id>.<secret>`**, with `id` and
+  `secret` as before: `Authorization: Bearer <scope>.<id>.<secret>`,
+  `/login/<scope>.<id>.<secret>`, `/join/<iid>.<id>.<secret>`. The session
+  cookie seals the whole three-part credential, so the scope rides *inside* the
+  sealed value and cannot be changed by editing anything beside it. A browser is
+  signed into one scope at a time, and signing in to another scope ends the
+  current session.
+- **Resolving one** goes: parse the shape; look the scope up in the in-memory
+  registry (only `c` or an `active` instance continues); look up `id` and
+  `secret` in *that scope's database only*; then bind the scope, its store and
+  the account to the request. An unknown scope, an archived instance and a wrong
+  secret give the same answer as any other failed lookup, and cost the same hash
+  work (a dummy sha256 compare for sha256 credentials, a dummy bcrypt compare for
+  login links), so neither the answer nor its timing says which instances exist.
+- **Handlers get the store from the request, never from a global.** `security.StoreFrom( c )` (in handlers, `handlers.store( c )`).
+  There is no server-wide store a handler can reach (`handlers.Store` is gone). `Guard.LoadUser`
+  binds the store from the credential; a public route that takes a credential in
+  its body (sign-in, join) binds it first with `Guard.Bind`, before it reads
+  anything. Asking for the store on a request with nothing bound is a programming
+  error: it panics, which the recover middleware answers with a 500, logged, and it never falls back to
+  any database. `security.BoundStore( c )` is the same without the failure, for code that
+  works either way. Work that is not a request (jobs, webhook delivery) borrows
+  with `Manager.Acquire( iid )` and gives it back with the release function it returns.
+- **Two-part credentials, from before instances,** resolve only in the one
+  instance named by `meta.legacy_instance`, and only while
+  `meta.legacy_credentials` is true. That is a stored value, not a config key:
+  the migration turns it on, and afterwards it can only be turned off, with
+  `POST /api/owner/instances/legacy-credentials/end` from the Instances screen.
+  While they resolve, each one that is accepted is noted once a day in
+  `meta.legacy_uses` (`session:`, `key:` or `link:` and its id, to the day), and
+  `GET /api/owner/instances` answers `legacy_used_30d`, how many were used in
+  the last 30 days. Ending them clears it.
+- **In-memory state that holds instance data is keyed by scope:** caches, live
+  hubs, rate budgets per instance. Per-IP rate limits stay container-wide.
+
+### The control scope
+
+Control is the scope of `control.db`, the owner's own. A control credential
+reaches only an explicit allowlist, `security.ControlAllowed( method , path )`:
+`/api/me`, `/api/logout`, `/api/language`, `/api/health`; the caller's own
+account, sessions, keys, password and two-factor (`/api/account/*`,
+`/api/bulk/account/*`, `/api/keys*`); sign-in (`/api/login*`, `/api/join/*`),
+`/api/ready`, the API and MCP references, `/api/logs/events` and `/api/live`;
+`/api/owner/*`; and the page shell and static files. **Every other route
+answers 404 `not_found` to a control credential.** The list is deny-by-default:
+a route an app adds is unreachable from control until someone lists it. A
+control credential never acts inside an instance, and `/mcp` is not on the list.
+
+### Keys
+
+Each instance has its own **root key**, `instances.Root( secret_key , iid )` =
+`SubKey( secret.key , "instance:" + iid )`, which is a valid key in its own right.
+Everything of that instance that the single database sealed with `secret.key`
+(`db`, `files`, `totp`, `webhooks`, `logs`) derives its subkeys from the root
+instead, by the same rule as before. `control.db`, the control log and the
+session cookie use `secret.key` itself. So a record, sealed field or file key
+copied from one instance's database into another's fails to open, and a
+database handle mix-up is a decryption failure, not a leak. The root is also what
+an instance export may carry (below), which opens that instance and no other.
+
+### The owner seat and the control owner
+
+The **owner** is the account marked by `meta.owner_user_id` in `control.db`; its
+password, two-factor and recovery codes live there. Every instance has one
+**owner seat**: a user record of `kind: "owner"`, role `admin`, marked by that
+instance's own `meta.owner_user_id` and made with the instance. The seat is the
+owner *inside* that instance, so every rule above that says "the owner"
+([The owner, and deleting accounts](#the-owner-and-deleting-accounts),
+`RequireOwner`) means the seat there.
+
+- **The seat may hold sessions and API keys, never a password, PIN or two-factor.**
+  Those routes refuse with 409 `owner_seat`. Nothing in an instance acts on its
+  seat, and nobody is offered a login link for it.
+- **Moving between scopes is a hand-off.** `POST /api/owner/instances/{iid}/enter`
+  takes a control session (not a key) and makes a one-use, 60-second login link
+  for that instance's seat; the page follows it, which replaces the cookie and
+  ends the control session. `POST /api/owner/control` takes the seat's session and
+  does the same the other way. Both are logged in both scopes. A restoring
+  instance answers 503 `instance_offline`.
+- **Owner routes answer 404 to everyone but the owner's own control session.**
+  `/api/owner/instances...` and `/api/owner/storage` (`RequireControl`) are not
+  reachable from inside an instance, the seat included, so nothing in an instance
+  learns another exists. `POST /api/owner/control` is the one exception, and only
+  the seat can use it.
+- **`instances.owner_two_factor_required`** (default true) means the owner cannot
+  create a second instance, or make a control API key, until two-factor sign-in is
+  on for the control owner (403 `two_factor_needed`).
+- **`manage transfer-owner`** acts on `control.db`. The seats do not change: they
+  stand for whoever is the owner. The seat is made by `models.EnsureSeat` and an
+  old owner moves to control by `models.MoveOwnerToControl`.
+
+### Control keys
+
+ProjectPortal reaches the app from outside through a **control key**: an admin key
+of a service account in `control.db`, made by the owner's Connect in the control
+session. Only two routes take it besides the owner's session, listing and creating
+instances (`GET` and `POST /api/owner/instances`, guarded by `Guard.RequireOwnerOrControlKey`;
+`security.IsControlKey( c )` tells a handler which it is). Create then also returns
+`portal_key`, an admin key for a service account made inside the new instance, which
+is how the portal works there. Everything else on the Instances screen (rename,
+archive, restore, limits, overrides, accounts, instance admins, storage, export and
+Enter) stays the owner's browser session and answers a control key 404. Connect in
+control needs the owner's two-factor while `instances.owner_two_factor_required` is
+on, and a key's create is held to the owner's two-factor, not its own account's.
+
+### Roles inside an instance
+
+Role ranks are `viewer` 1 < `user` 2 < `admin` 3 < `instance_admin` 4. The seat is
+an `admin` by role and above everyone by the owner rule. A key's role is still
+capped by its account's (`LowerRole`), and **a key never carries
+`instance_admin`**: the highest role a key can name is `admin`, which is what an
+`instance_admin` account's key narrows to.
+
+**The ladder** (the owner table above, inside an instance), checked in the
+change's own transaction by `models.MayActOn`:
+
+- Nobody acts on the seat.
+- Only the seat acts on an `instance_admin`: creating one, promoting to it,
+  demoting, disabling, revoking, resetting two-factor, deleting. An
+  `instance_admin` never acts on another.
+- An `instance_admin` acts on `admin` and below.
+- An `admin` acts on `user` and `viewer`, and may promote a `user` to `admin`.
+- Only an `instance_admin` or the seat acts on an `admin`, demoting included.
+
+**`instance_admin` is granted and removed in two places only:** the role route
+(`POST /api/admin/users/{user_id}/role`) by the seat, or
+`POST /api/owner/instances/{iid}/admins` from control. Any other caller that names
+it gets 403 `owner_required`.
+
+**What is the owner's alone, and what an instance admin shares.** A power that
+reaches outside one instance is container-level and belongs to the owner's own
+session, in control or as the seat: `config.yaml` and the Settings screen, backups
+and restore and transfer-owner, webhooks (outbound HTTP), the portal connection,
+disk-wide figures, the registry and other instances' logs. An `instance_admin`
+gets the same 404 an unknown route gets. A power that was the owner's and stays
+inside one instance is shared with `instance_admin` (`RequireInstanceAdmin`):
+acting on admins, per-account password access, letting an own key mint keys for
+others (`may_mint_keys`), invite link settings, theme defaults, and reading this
+instance's own activity log. `GET /api/admin/storage` answers this instance's
+`{used_bytes, quota_bytes}` (quota 0 when it has none); disk free and total are in
+`GET /api/owner/storage` only.
+
+### Limits and sign-in overrides
+
+A registry row is `{iid, name, status, created_at, archived_at, limits,
+auth_overrides}`, with `status` one of `active`, `archived`, `offline` (being
+restored), or `purged` once its files are gone.
+
+- **Limits** are `max_accounts`, `storage_bytes` and `requests_per_minute`; zero
+  means the container default, `instances.default_*`. An account past
+  `max_accounts` answers 409 `instance_full` (the seat is not counted), an upload
+  past `storage_bytes` 413 `instance_quota`, and a request past
+  `requests_per_minute` 429, like the per-IP limit.
+- **Auth overrides only tighten `config.yaml`.** `passwords_off`,
+  `invite_links_off` and `api_keys_off` each switch something off for one
+  instance, and none can switch on what the config has off. With passwords off,
+  `/api/login/options` answers as for an unknown scope (below) and setting a
+  password answers 404. With invite links off, making one answers 404 and an
+  existing link answers like a bad one. With API keys off, every key in the
+  instance is refused like a revoked one.
+- **Instances are the owner's to change,** from the Instances screen or
+  `POST /api/owner/instances/{iid}/limits` and `.../auth-overrides`. The code is
+  `routes/instance_limits.go` (`accountRoom`, `storageRoom`, `passwordsOff`).
+
+### Signing in to an instance
+
+`GET /i/{scope}` serves the ordinary sign-in page and sets the `instance_hint`
+cookie holding the scope: not secret, `HttpOnly`, `SameSite=Strict`, `Path=/`. It
+answers the same whether or not the scope exists. `/i/c` is the owner's own
+sign-in. `GET /api/login/options` reads the cookie: for a live scope it returns
+that scope's salt and flags; for an unknown scope, or one with passwords off, it
+returns a stand-in salt, `HMAC-SHA256( SubKey( "fake-salt" ) , scope )`, encoded
+like a real one, so password sign-in fails exactly like a wrong password and an
+instance without passwords looks like one that does not exist. With no cookie it
+uses the only instance when there is exactly one, and otherwise answers like an
+unknown scope. Usernames are unique within one scope only. Link sign-in needs no
+hint, because the scope is in the credential.
+
+### The registry and the pool
+
+`instances.Manager` (`server/instances/instances.go`) is control.db, the registry and a pool of open instance databases.
+The registry is the `instances` bucket of `control.db`, loaded into memory at
+start and changed only by a `control.db` transaction followed by an in-memory
+swap. Instance databases are opened lazily on first use and borrowed with
+`Acquire` for the length of a request or a job step. `instances.max_open`
+(default 64, `[restart]`) caps how many are held open: when it is full the
+longest-idle one nothing is using is let go, and if every one is in use it opens
+past the cap rather than refuse a request. An archived instance is let go as soon as
+nothing holds it. 
+Creating an instance makes its database, its seat and a login link for its first
+`instance_admin`, in that order, and returns `{iid, login_path}`.
+
+**Archiving** makes every credential in the instance fail at once and stops its
+jobs. **Restoring** within `instances.purge_after_days` (default 30) brings it back
+unchanged. After that housekeeping (the `instances` job) deletes the instance
+directory and marks the row `purged`; restoring it then answers 410
+`instance_purged`. Backups made earlier still hold it until they rotate out, and
+the screen says so.
+
+### Background work, webhooks and logs
+
+- **Work that touches instance data runs once per active instance, with that
+  instance's store passed in.** A failure or panic in one run is caught and logged
+  and does not stop the others; control has its own run for expired sessions,
+  tokens and keys. `jobs.PerScope( manager , job )` runs a job for control.db and then each active instance; `manager.Each` runs one for the instances alone; `manager.EachScope` gives the scope with it.
+  `purge` and `files` use it; the `webhooks` job does the same for deliveries.
+  The job registry's own records live in `control.db`.
+- **Webhooks are per instance:** endpoints and deliveries are in the instance's
+  own database, with their secrets sealed under its root. Managing them is the
+  owner's, as the seat.
+- **One activity log per scope.** The control log is `<app dir>/logs/`: the
+  server's own events, the owner's control session and every request that names
+  no instance. Each instance keeps its own at `instances/<iid>/logs/`, sealed
+  under its root key, so its admins read it whole and nothing in it says another
+  instance exists: no line, day, byte count or live nudge of another reaches it.
+  An entry's `scope` says which log it goes to. The Logs screen's live stream is
+  per scope too (a hub per scope).
+  The code is `server/logs/scopes.go`.
+
+### Backups, exports and restore
+
+- **A container backup is format 2:** `control.db`, every `instances/<iid>/app.db`
+  and `storage/`, and `config.yaml`, with `instances` (the list of `iid`s) added to
+  the manifest. Each database is copied consistently on its own; two instances are
+  not copied at the same instant, which nothing needs, because no record refers
+  across them. A format 1 backup, from before instances, still restores, and the
+  next start moves it into an instance (below). The activity logs are left out, as
+  before.
+- **An instance export** (`POST /api/owner/instances/{iid}/export`, owner session,
+  or Download on the screen) is a `.tar.gz` of `manifest.json` (with `"instance":
+  iid`), `instance.json` (the registry row), `app.db` as a consistent snapshot,
+  `storage/`, and `instance.key` (the instance's root key) only when the owner asks
+  for it. Without `instance.key` it opens only with this container's `secret.key`.
+  **An export never holds `secret.key`**, which would open every instance. It is
+  audited in the control log. `server/backup/export.go`.
+- **`manage restore-instance --from <file> --yes [--instance <iid>] [--key-file
+  <old secret.key>]`** puts an export back into the instance it came from and
+  leaves every other instance serving. There is no web route: an export is far
+  larger than `server.body_limit_bytes`, and the file is already on the server.
+  Everything that can fail runs first, in a staging folder (the archive holds only
+  an export's names; its manifest names an `iid` that `--instance` must match; the
+  instance is `active` here; `encrypt_at_rest` matches; the schema is not newer than
+  this build; the key is found and proved by reading the database, which is moved
+  onto this container's root and read back whole). Only then the status becomes
+  `offline`, the restore waits up to 30 seconds for requests already inside to
+  finish (if they do not, the instance is brought back unchanged and the restore is
+  refused), `app.db` and `storage/` are swapped by renames, and the status returns
+  to `active`, on failure too. What was there is kept as
+  `instances/<iid>.before-restore-<UTC stamp>/`, which nothing reads (it is not
+  shaped like an `iid`). The log folder and the registry row stay as they are.
+  While offline, an API request whose credential names that `iid` answers 503
+  `instance_offline` with `Retry-After`, without its secret being checked; the page
+  itself still loads. Links, keys and sessions are what the export held, so any
+  revoked since it was made work again, and the CLI says so.
+  With the server running, `manage` asks it over the [control socket](#the-control-socket), which runs the restore in-process; with the server stopped, `manage` works on the files. A refusal over the socket is a 409. The code is `server/backup/restore_instance.go`.
+- **Each instance's `app.db` migrates on its own** the first time it is opened after
+  an upgrade, with its own pre-migration copy; `control.db` has its own list of
+  steps.
+
+### Moving a pre-instance app
+
+On the first start of a build with instances, before serving, a database at
+`<app dir>/app.db` with no `control.db` beside it is moved; `manage
+migrate-instances [--dry-run]` does the same on demand (server stopped). It runs
+in this order: copy `app.db` to `app.db.before-instances-<UTC stamp>`; make a new
+`iid` and move `app.db` and `storage/` into `instances/<iid>/`; re-seal every
+record and sealed field (`files.key`, `totp_secret`, `totp_pending`,
+`webhooks.secret`) under the instance's subkeys (file bytes are not rewritten, only
+their per-file key); create `control.db` with the instance's `password_salt` in its
+`meta`, and make the control owner from the old owner (display name, username,
+password hash, two-factor secret and recovery codes); turn the old owner's record
+into the seat (`kind: "owner"`, password, PIN and two-factor removed, but its id,
+sessions and keys stay, so the owner's data, browser and scripts keep working);
+set `meta.legacy_instance` to the new `iid` and `meta.legacy_credentials` to true;
+and leave the old logs where they are, as the control log. Every other account
+keeps its role, and nobody becomes `instance_admin`. A failure at any step stops
+the server with the reason and leaves the pre-migration copy in place. A dry run
+prints what it would do and changes nothing. The code is `server/instances/migrate.go`.
+
+### Where the code is
+
+| Concern | File |
+|---|---|
+| Registry, pool, keys, create/archive/restore | `server/instances/instances.go` |
+| The bound store, scope resolution, the control allowlist, the guards | `server/security/security.go` |
+| The seat, the ladder, `instance_admin` | `server/models/owner.go`, `server/models/user.go` |
+| The owner's routes | `server/routes/owner_instances.go` |
+| Limits and overrides | `server/routes/instance_limits.go` |
+| Per-scope jobs | `server/jobs/housekeeping.go` |
+| Per-scope logs | `server/logs/scopes.go` |
+| Backups, export, restore of one instance | `server/backup/` |
+| Moving a pre-instance app | `server/instances/migrate.go` |
+| The screen | `static/js/instances.js` (see `frontend.md`) |
+
+`/api/me` is contract 4: it adds `scope` (`"c"` or the `iid`) and, inside an
+instance, `instance: {id, name?}` (`name` only for the seat, so nobody else in an
+instance learns what the owner calls it). `role` and `account_role` may be
+`instance_admin`, `kind` may be `owner`, and `capabilities` adds `"instances"`. The
+owner's settings are in [`configuration.md`](configuration.md#instances-settings).
 
 ## Invite links: one link for a group
 
@@ -740,7 +1097,7 @@ it byte for byte the same.
 
 ## The activity log
 
-Everything that happens is written down, and only the owner can read it
+Everything that happens is written down, and only the owner can read it (and an instance's admins, their own instance's)
 (`server/logs`, `middleware/request_log.go`, `routes/logs.go`,
 `static/js/track.js`, `static/js/logs.js`).
 
@@ -782,6 +1139,8 @@ and base64'd, so the logs directory is as unreadable as `app.db` without
 `config.yaml`. The reader takes either form line by line, so flipping the
 setting never strands old days.
 
+**One log per scope.** With [instances](#instances-closed-worlds-in-one-server) the control log is `<app dir>/logs/` and each instance keeps its own at `instances/<iid>/logs/`, sealed under that instance's root key. Everything below applies to each of them.
+
 **How it is written.** `Logger.Log` puts the entry on a 10,000-slot channel
 and returns; one goroutine writes, flushing every second or 200 lines. A
 full channel drops the entry and counts it, and the writer logs the count as
@@ -803,6 +1162,8 @@ is the reason they cannot read it, and a key is a credential that lives in
 files. Signed out, the answer is the same 404. `manage logs` reads the same files from a
 shell; they are append-only, so that is safe with the server running.
 
+**Instance admins read their own instance's log.** The read routes under `/api/owner/logs/*` (days, search, download, the live stream, names for addresses) are open to an `instance_admin`, and what they read is that instance's log only. The log settings in `GET /api/owner/logs/days` are null for them, and deleting a day and pruning stay the owner's. The owner reads the log of the scope they are in: the control log in control, the instance's as the seat.
+
 **Search** is `logs.ParseQuery`: free words match the entry's JSON in any
 case; `kind:` `level:` `user:` `status:` (`5xx` for a class) `method:`
 `path:` (prefix) `ip:` (prefix, or part of what the owner calls it) `action:` `screen:` narrow; a comma is OR,
@@ -822,11 +1183,24 @@ goroutine of its own. A job is a name, an interval and a function:
 
 ```go
 registry.Register( "send-digest" , 24 * time.Hour , func() ( note string , err error ) {
-	sent , err := digest.Send( store )
+	sent := 0
+	failures := manager.Each( func( instance instances.Instance , store *db.Store ) ( visit_err error ) {
+		count , visit_err := digest.Send( store )
+		sent += count
+		return
+	} )
 	note = fmt.Sprintf( "sent %d" , sent )
+	for iid , failure := range failures { err = errors.Join( err , fmt.Errorf( "%s: %w" , iid , failure ) ) }
 	return
 } )
 ```
+
+There is no server-wide store, so a job that touches app data visits each
+instance: `manager.Each` runs the function once per active instance with that
+instance's store, catches an error or panic in one and carries on with the rest,
+and returns the failures by `iid`. `jobs.PerScope( manager , job )` does the same
+for a job that every database needs, control.db included, which is how `purge` and
+`files` run. The job records themselves are in `control.db`.
 
 Register it in `main.go`, beside `jobs.Housekeeping`, before `registry.Start()`.
 The registry then gives it everything below, and a row on the owner's Jobs
@@ -851,7 +1225,7 @@ backup can outlast a request, and 409 if the job is already running.
   waits up to five seconds for a run, then leaves it, because the process can be
   killed at any time anyway.
 
-`Housekeeping` registers the three every app has: `purge` (expired sessions,
+`Housekeeping` registers the three every app has, and a fourth, `instances`, that deletes the files of instances archived past `instances.purge_after_days`: `purge` (expired sessions,
 login links and challenges, dead keys and invite links), `prune-logs` (only
 while the activity log is on) and `backup` (checks hourly;
 `backups.interval_hours` decides whether a check makes one). Each purge step
@@ -961,28 +1335,29 @@ restart from zero with the process, which Prometheus expects.
 `stream.Hub` here. The Logs screen's Live button is the worked example.
 
 ```go
-// main.go: one hub per topic, closed on shutdown beside log_stream.
-orders := stream.NewHub( 32 )
+// main.go: one set of hubs per topic, a hub for each scope, closed on
+// shutdown beside log_stream.
+orders := stream.NewHubs( 32 )
 
 // A route, behind whatever guards it needs.
 func ( handlers *Handlers ) StreamOrders( c fiber.Ctx ) ( err error ) {
-	credential , cookie_err := handlers.Guard.DecryptCookie( c.Cookies( handlers.cfg().CookieName ) )
-	if cookie_err != nil {
-		err = notFound( c , "not found" )
-		return
-	}
+	raw := c.Cookies( handlers.cfg().CookieName )
+	hub := handlers.Orders.For( security.ScopeFrom( c ) )
 	// Asked on every heartbeat. It runs after the request has ended, so it
 	// uses what was copied above and never c.
-	err = stream.Serve( c , handlers.Orders , func() bool {
-		_ , user := models.LoadSession( handlers.Store , credential )
+	err = stream.Serve( c , hub , func() bool {
+		_ , _ , user , _ , release := handlers.Guard.LoadCookieSession( raw )
+		defer release()
 		return user != nil
 	} )
 	return
 }
 
-// Wherever something happens. Never blocks.
-handlers.Orders.Publish( "changed" , "1" )
+// Wherever something happens, in the scope it happened in. Never blocks.
+handlers.Orders.Publish( scope , "changed" , "1" )
 ```
+
+**A hub is per scope.** What a page hears must never cross instances, so state that holds instance data is keyed by scope: `stream.Hubs` makes one `Hub` per key on first use, and a page joins the hub of its own scope. The check above reads the session through `Guard.LoadCookieSession`, which finds the right database for the cookie's scope and hands back a `release` to call.
 
 A stream is unlike a normal request in four ways, all handled in `Serve`:
 
@@ -1236,6 +1611,8 @@ The owner's Webhooks screen lists endpoints that want to hear about things. The
 code is `server/webhooks/webhooks.go`, `server/models/webhook.go` and the Webhooks routes. Owner only, from a browser
 session, and no MCP tools: an endpoint sends what happens here to somewhere else,
 so a leaked key must not be able to add one.
+
+**Per instance.** Endpoints and deliveries live in the instance's own database, with their secrets sealed under its root key, and the `webhooks` job sends each active instance's due deliveries (one failing does not stop the others). Managing them is the owner's, as the seat: an `instance_admin` gets the same 404 an unknown route gets, because an endpoint is outbound HTTP.
 
 **It is an outbox.** `handlers.Webhooks.Emit( event , data )` writes one delivery row per endpoint that wants the
 event and returns. The `webhooks` background job sends them, so a slow receiver
@@ -1532,7 +1909,7 @@ keyed BLAKE2b-256 of a label (`encryption.SubKey`, the same in both
 templates): `db` for records, `logs` for log lines, `cookie` for the session
 cookie, `totp`, `files` and `webhooks` for the fields sealed on their own. A
 value sealed for one purpose never opens as another: a cookie is not a log
-line.
+line. Inside an instance the purposes `db`, `files`, `totp`, `webhooks` and `logs` derive from the instance's root key instead of `secret.key` (see [Keys](#keys)).
 
 A record is also sealed to where it sits: the associated data is
 `bucket || 0x00 || key`. Someone who can write `app.db` but has no
@@ -1551,7 +1928,7 @@ backup do the same. Log lines written before subkeys still read, with
 ## Default permission level for new features
 
 Only two things are admin-gated: managing accounts and minting login links.
-One thing is owner-only: reading the activity log (see above).
+One thing is owner-only: reading the activity log (see above), which an instance's admins also read for their own instance.
 
 When adding features -- projects, documents, comments, whatever the app is
 for -- **default to "any signed-in user."** Add an admin check only if the
@@ -1661,6 +2038,8 @@ Everything it can be told -- server, Docker, and build settings -- lives in
 one `config.yaml`, with the key that encrypts the database in `secret.key`
 beside it, and nothing reads environment variables.
 
+With [instances](#instances-closed-worlds-in-one-server) that one directory holds `control.db`, a directory per instance (its own database, storage and log), and the container-wide files beside them.
+
 That convention has its own reference: see `configuration.md`. Read it before
 adding a setting or writing a file anywhere, because the two rules it exists
 to protect (one backup unit, one file that holds every setting) are easy to
@@ -1711,6 +2090,7 @@ The rules:
 - **An existing database is copied first**, to
   `app.db.before-migration-v<N>-<time>`, to undo a migration that turns out
   wrong. Delete it once you are happy.
+- **Each database migrates on its own.** With instances, an instance's `app.db` migrates the first time it is opened after an upgrade, with its own copy in its own directory, and `control.db` has its own list of steps.
 - **Each step is one transaction with its version bump.** One that fails leaves
   the database as the last one left it, and the server refuses to start and
   names it. Fix the step and start again.
@@ -1824,6 +2204,8 @@ which route it used on stderr. Accounts and API keys both go through it, which
 is what lets a deploy script mint a key for a CI system before anyone has
 signed in.
 
+With [instances](#instances-closed-worlds-in-one-server) the socket also carries `restore-instance`: the server takes the instance offline, waits up to 30 seconds for requests already inside it, swaps `app.db` and `storage/`, and brings it back, while every other instance keeps serving. Stopped, `manage` does the same on the files. The account commands take `--instance <iid>` (or `--instance c` for the owner's own account), which can be left out while there is exactly one active instance.
+
 ### Why there is no token on the socket
 
 There is deliberately no password, token, or handshake. Outside the container
@@ -1890,7 +2272,7 @@ what protects it.
 
 State these to the user rather than letting them be discovered in production:
 
-- **One process per bolt file.** bolt takes an exclusive lock, so a second
+- **One process per bolt file,** and with instances there are many files: control.db and each open instance database. bolt takes an exclusive lock, so a second
   process cannot open the database while the server holds it. The control
   socket (below) is how everything else reaches the data; without it, or with
   `server.control_socket: false`, `manage` needs the server stopped. This is why

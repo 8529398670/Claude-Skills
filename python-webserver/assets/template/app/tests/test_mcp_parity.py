@@ -88,6 +88,8 @@ class MCPParity(RoutesTestCase):
                 continue
             if operation["path"] == "/api/keys/self/revoke":  # feature:api_keys
                 continue  # would revoke the key the walk calls with (test_agent_keys.py covers it)  # feature:api_keys
+            if operation["path"] == "/api/owner/instances":  # feature:api_keys
+                continue  # a service account's key in control only (test_owner_instances.py covers it)  # feature:api_keys
             path = re.sub(r"\{\w+\}", "999", operation["path"])
             status, reply = self.call(operation["method"], path, key=self.admin_key, body={})
             if status == 200 and isinstance(reply, dict) and operation["path"] == "/api/keys/self/rotate":  # feature:api_keys
@@ -128,7 +130,7 @@ class MCPParity(RoutesTestCase):
         self.assertIn("may not make sign-in links", reply["error"])
         from app.models import api_keys
 
-        api_keys.set_api_key_sign_in(self.store, self.admin_key.split(".", 1)[0], self.owner.id, True)
+        api_keys.set_api_key_sign_in(self.store, self.admin_key.split(".")[1], self.owner.id, True)
         failed, reply = tool("create_my_login_link", {}, self.admin_key)
         self.assertFalse(failed, reply)
         self.assertIn("login_url", reply)
