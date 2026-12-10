@@ -886,8 +886,10 @@ screen create a second instance (its first admin's link is shown once), then:
   Restore brings it back unchanged,
 - Download gives a `.tar.gz`, and `manage restore-instance -from <file> -yes`
   puts it back while the other instance keeps serving, and
-- a control key (Connect in control) lists and creates instances and gets 404
-  from everything else, and create answers `portal_key`.
+- a control key (Connect in control) lists, creates and renames instances and
+  appoints their instance admins, gets 404 from everything else, and create
+  answers `portal_key`, whose account may reissue the new instance admin's
+  login link.
 
 Then the features an admin and the owner lean on:
 
@@ -1115,7 +1117,8 @@ on. The portal turns each part on only when it is listed:
 | `admin_sessions` | `GET /api/admin/users/{id}/sessions`, while the `sessions` feature is in |
 | `owner_sign_in` | `POST /api/portal/owner-login-link`: the owner may let the service account make one-time login links for the owner |
 | `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
-| `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists and creates instances (v4) |
+| `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists, creates and renames instances and appoints their instance admins (v4) |
+| `instance_admin_sign_in` | the service account a control key made in an instance may reissue its instance admins' login links; listed while `instances` and API keys are on |
 
 **What `/api/me` says about the caller.**
 - `owner` (bool) is the same as `is_owner`.
@@ -1155,6 +1158,8 @@ on. The portal turns each part on only when it is listed:
 | `POST /api/portal/owner-login-link` | a service account's admin key only | the usual login link reply (`login_path`, `expires_at`, ...) plus `user_id`, the owner's id; `403` `forbidden` until the owner switched it on |
 | `GET /api/owner/instances` | a control key, or the owner's control session | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?}` |
 | `POST /api/owner/instances` | a control key, or the owner's control session | `{name, admin_name?}` gives `201` and `{"iid", "admin_user_id", "login_path", ..., "portal_key"?}`; see "Instances" |
+| `POST /api/owner/instances/{iid}/rename` | a control key, or the owner's control session | `{name}` gives `{"ok": true}`; `404` for no such instance, `410` `instance_purged` |
+| `POST /api/owner/instances/{iid}/admins` | a control key, or the owner's control session | `{user_id, on}` gives `{"ok": true}`: `on: true` makes the account `instance_admin`, `false` an admin again. `403` `service_account` for a service account, `404` for no such account or instance, `409` for the seat, `503` `instance_offline` with `Retry-After` while it is restored |
 
 **The ladder: account routes are any admin's.** Nobody acts on the owner's
 account. Only the owner acts on another admin's, and a service account counts
@@ -1233,14 +1238,36 @@ Instances screen.
   now, for a service account of the calling account's name made inside the
   new instance. It may make keys and expires with the calling key. Use it for
   everything inside that instance. `login_path` is the first instance admin's
-  one-use link, to hand to that person.
+  one-use link, to hand to that person. That service account is marked as
+  made by control, and starts with `owner_sign_in` on: a control key is the
+  owner's own delegation. An account Connect makes keeps `owner_sign_in` off
+  until the owner switches it on.
+- **Instance admins' links** (`instance_admin_sign_in`). Only the seat acts
+  on an `instance_admin`, with one exception: the service account a control
+  key made in that instance may call
+  `POST /api/admin/users/{id}/reissue-login` on one of its instance admins,
+  as often as needed, so Open works for a group's admin every time. It may do
+  nothing else to an instance admin: `/role`, `/expiry`, `/disabled`,
+  `/revoke-access`, `/reset-two-factor`, `/delete`, `/rename`, its sessions
+  and keys all answer `403` `owner_required`, as before. Any other caller
+  reissuing an instance admin's link (a Connect-made service account, an
+  admin, another instance admin) gets `403` `owner_required`; a disabled
+  control-made account is refused like any disabled one. The log entry
+  carries the usual actor fields.
+- **Moving an app instance between groups.** A control key may rename an
+  instance (`POST /api/owner/instances/{iid}/rename`) and appoint or remove
+  its instance admins (`POST /api/owner/instances/{iid}/admins`, by account
+  id, acting as the seat). To make a new group's admin the instance admin,
+  make their account with the instance's own key (`POST /api/admin/users`),
+  appoint it with the control key, then reissue their link with the instance
+  key. A service account is never appointed (`403` `service_account`).
 - **Two-factor first.** While `instances.owner_two_factor_required` is on (the
   default), Connect in control and a second instance both answer `403`
   `two_factor_needed` until the owner has two-factor sign-in on; a key's
   create is held to the owner's two-factor, not its own account's.
-- **The rest is the owner's.** Rename, archive, restore, limits, sign-in
-  overrides, instance admins, storage, export and Open stay with the owner's
-  browser session, and answer a control key `404`.
+- **The rest is the owner's.** Archive, restore, limits, sign-in overrides,
+  the accounts list, storage, export and Open stay with the owner's browser
+  session, and answer a control key `404`.
 - **Moved apps.** An app from before instances moves into one instance on
   first start. Its old two-part keys, links and cookies keep working in that
   instance while legacy credentials are on, so a v3 portal's key keeps
@@ -1274,7 +1301,7 @@ plus `"field"` on a 400 about one field. Show `error`, and branch on `code`.
 | `maintenance` | a 503: the app is in maintenance mode |
 | `instance_full` | 409: the instance is at its account limit |
 | `instance_quota` | 413: the instance is at its storage limit |
-| `instance_offline` | 503: the instance is being restored; try again after `Retry-After` |
+| `instance_offline` | 503: the instance is being restored; try again after `Retry-After`. Sent as a 503, never folded into a 500 |
 | `instance_purged` | 410: the instance was deleted for good |
 | `owner_seat` | 409: a password, PIN, two-factor or login link for the owner's seat |
 | `two_factor_needed` | 403: the owner needs two-factor sign-in first |

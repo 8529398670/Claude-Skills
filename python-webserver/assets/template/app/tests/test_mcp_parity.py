@@ -15,6 +15,7 @@ from dataclasses import replace
 from typing import Any
 
 from app.apidocs.generate import spec as api_spec
+from app.models import portal  # feature:api_keys
 from app.routes.mcp_tools import build_registry
 from app.tests.route_support import RoutesTestCase
 
@@ -81,21 +82,37 @@ class MCPParity(RoutesTestCase):
     def test_the_spec_says_who_may_call_each_route(self) -> None:
         """A route listed for API keys is not turned away for being called with
         one, and a session-only route is. With the owner's admin key, so only
-        RequireSession and RequireOwner can say no to the key itself."""
+        RequireSession and RequireOwner can say no to the key itself. The
+        Instances routes a key may call take only a control key (spec INST-33),
+        so they are called with ProjectPortal's, and the owner's own key must
+        get the 404 there."""
         problems = []
+        control_key = ""  # feature:api_keys
+        # >>> feature:api_keys
+        control_key, _, _ = portal.connect_portal(self.control, self.control_owner.id, portal.DEFAULT_PORTAL_NAME, 3600)
+        self.set_config(instances=replace(self.holder.get().instances, owner_two_factor_required=False))
+        # <<< feature:api_keys
+
+        def call(operation: dict[str, Any], key: str) -> tuple[bool, int]:
+            path = re.sub(r"\{\w+\}", "999", operation["path"])
+            status, reply = self.call(operation["method"], path, key=key, body={})
+            if status == 200 and isinstance(reply, dict) and operation["path"] == "/api/keys/self/rotate":  # feature:api_keys
+                self.admin_key = reply["credential"]  # feature:api_keys
+            message = reply.get("error", "") if isinstance(reply, dict) else ""
+            return (status == 403 and SESSION_ONLY in message) or (status == 404 and message == "not_found"), status
+
         for name, operation in sorted(operations(api_spec()[0]).items()):
             if operation["public"] or operation["path"] in ("/api/logout", "/api/owner/logs/stream"):
                 continue
             if operation["path"] == "/api/keys/self/revoke":  # feature:api_keys
                 continue  # would revoke the key the walk calls with (test_agent_keys.py covers it)  # feature:api_keys
-            if operation["path"] == "/api/owner/instances":  # feature:api_keys
-                continue  # a service account's key in control only (test_owner_instances.py covers it)  # feature:api_keys
-            path = re.sub(r"\{\w+\}", "999", operation["path"])
-            status, reply = self.call(operation["method"], path, key=self.admin_key, body={})
-            if status == 200 and isinstance(reply, dict) and operation["path"] == "/api/keys/self/rotate":  # feature:api_keys
-                self.admin_key = reply["credential"]  # feature:api_keys
-            message = reply.get("error", "") if isinstance(reply, dict) else ""
-            refused = (status == 403 and SESSION_ONLY in message) or (status == 404 and message == "not_found")
+            key = self.admin_key
+            if operation["key_ok"] and operation["path"].startswith("/api/owner/instances"):
+                refused, status = call(operation, self.admin_key)
+                if not refused:
+                    problems.append(f"{name}: takes only a control key, but the owner's own key got {status}")
+                key = control_key
+            refused, status = call(operation, key)
             if operation["key_ok"] and refused:
                 problems.append(f"{name}: the API docs let an API key in, but a key is turned away")
             if not operation["key_ok"] and not refused:

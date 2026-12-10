@@ -64,6 +64,14 @@
       "route": "POST /api/owner/instances"
     },
     {
+      "reason": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+      "route": "POST /api/owner/instances/{iid}/admins"
+    },
+    {
+      "reason": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+      "route": "POST /api/owner/instances/{iid}/rename"
+    },
+    {
       "reason": "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
       "route": "POST /api/portal/owner-login-link"
     },

@@ -23,8 +23,9 @@ import (
 // The owner's Instances screen (spec 14-instances.md). Every route here but
 // one is the control owner's: RequireControl answers 404 to anyone else,
 // the seat of an instance included, so nothing inside an instance can learn
-// that another exists. The one exception, POST /api/owner/control, is the
-// seat's way back to control.
+// that another exists. A control key (ProjectPortal's, INST-33) may also
+// list, create and rename instances and appoint their instance admins. The
+// one exception, POST /api/owner/control, is the seat's way back to control.
 
 // handOffTTL is how long a hand-off link lives: the page follows it at once.
 const handOffTTL = 60 * time.Second
@@ -163,12 +164,14 @@ func ( handlers *Handlers ) createInstance( c fiber.Ctx , in *createInstanceRequ
 // a new instance: a service account of the same name, with one admin key that
 // may make keys and expires with the calling key (a year when that one never
 // does). The portal works in the instance through it, as before instances
-// (spec INST-33).
+// (spec INST-33). It is marked as made by control: it starts with
+// owner_sign_in on, and may reissue the instance admins' login links
+// (instance_admin_sign_in, INST-26).
 func portalKeyIn( c fiber.Ctx , store *db.Store ) ( reply *newAPIKeyReply , err error ) {
 	caller := security.ActorFrom( c )
 	ttl := 365 * 24 * time.Hour
 	if caller.APIKey.ExpiresAt != nil { ttl = time.Until( *caller.APIKey.ExpiresAt ) }
-	credential , key , user , err := models.ConnectPortal( store , 0 , caller.User.DisplayName , ttl )
+	credential , key , user , err := models.ConnectPortalFromControl( store , caller.User.DisplayName , ttl )
 	if err != nil { return }
 	reply = &newAPIKeyReply{ apiKeyRow: newAPIKeyRow( key , user.DisplayName ) , Credential: credential }
 	return
@@ -215,8 +218,14 @@ func instanceRefusal( cause error ) ( err error ) {
 	return
 }
 
+// renameInstance renames an instance. Besides the owner's session, a control
+// key may call it: ProjectPortal renames an app instance it moved to another
+// group after that group (INST-33).
+//
 // @route("POST /api/owner/instances/{iid}/rename", summary="Rename an instance",
-//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], errors=(404,410),
+//     tag="Instances", role=ADMIN, use=[handlers.Guard.RequireControl, handlers.Guard.RequireOwnerOrControlKey], errors=(404,410),
+//     description="Renames an instance. For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+//     mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 // )
 func ( handlers *Handlers ) renameInstance( c fiber.Ctx , in *renameInstanceRequest ) ( reply *okReply , err error ) {
 	if change_err := handlers.Instances.Rename( in.IID , in.Name ); change_err != nil {
@@ -341,10 +350,16 @@ type instanceAdminRequest struct {
 }
 
 // setInstanceAdmin makes an account of an instance its instance admin, or
-// back to an admin, acting as that instance's seat (INST-27).
+// back to an admin, acting as that instance's seat (INST-27). Besides the
+// owner's session, a control key may call it: ProjectPortal appoints the
+// admin of the group an app instance moved to (INST-33). A service account
+// is never appointed, so the key cannot raise its own portal account.
 //
 // @route("POST /api/owner/instances/{iid}/admins", summary="Appoint or remove an instance admin",
-//     tag="Instances", role=OWNER, use=[handlers.Guard.RequireControl], errors=(403,404,409,503),
+//     tag="Instances", role=ADMIN, use=[handlers.Guard.RequireControl, handlers.Guard.RequireOwnerOrControlKey], errors=(403,404,409,503),
+//     description="Makes an account of an instance its instance admin (on: true), or an admin again (on: false). "
+//         "For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+//     mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 // )
 func ( handlers *Handlers ) setInstanceAdmin( c fiber.Ctx , in *instanceAdminRequest ) ( reply *okReply , err error ) {
 	store , release , err := handlers.acquireInstance( in.IID )

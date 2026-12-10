@@ -14,6 +14,7 @@ from datetime import timedelta
 from typing import Any, Callable, NamedTuple
 
 from app.models import to_iso, users, utc_now
+from app.models import portal  # feature:api_keys
 from app.tests.route_support import RoutesTestCase, make_instance_admin
 
 
@@ -115,6 +116,35 @@ class LadderTest(RoutesTestCase):
                                 f"{what}: refused, but the account changed: {after}",
                             )
 
+    # >>> feature:api_keys
+    def test_the_control_made_portal_on_the_ladder(self) -> None:
+        """The service account a control key made in this instance
+        (ProjectPortal's, INST-33) stands where an admin stands, with one step
+        more: it may reissue an instance admin's login link
+        (instance_admin_sign_in, INST-26). Nothing else on an instance admin,
+        and nothing on the seat."""
+        self.set_config(api_keys_enabled=True)
+        key, _, portal_user = portal.connect_portal_from_control(self.store, portal.DEFAULT_PORTAL_NAME, 3600)
+        targets: dict[str, Callable[[], users.User]] = {
+            "seat": lambda: self.owner,
+            "instance admin": lambda: make_instance_admin(self.store, "Other instance admin"),
+            "admin": lambda: users.create_user(self.store, "Target admin", users.ROLE_ADMIN),
+            "user": lambda: users.create_user(self.store, "Target user", users.ROLE_USER),
+        }
+        for kind, make_target in targets.items():
+            for action in ACTIONS:
+                victim = make_target()
+                path = f"/api/admin/users/{victim.id}{action.suffix}"
+                body = action.body(victim) if action.body is not None else None
+                status, reply = self.call(action.method, path, key=key, body=body)
+                what = f"the control-made portal -> {kind}: {action.name}"
+                allowed = may_act(portal_user, victim) or (victim.is_instance_admin and action.suffix == "/reissue-login")
+                if allowed:
+                    self.assertTrue(200 <= status <= 299, f"{what}: refused, {status} {reply}")
+                else:
+                    self.assertEqual(status, 403, f"{what}: should be 403, got {status} {reply}")
+
+    # <<< feature:api_keys
     def test_only_the_seat_promotes_to_instance_admin(self) -> None:
         """Making someone an instance admin is the seat's alone (INST-27); an
         admin may still make a user an admin (AUTH-27)."""

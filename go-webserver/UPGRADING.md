@@ -3,6 +3,89 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 0c7946d
+
+These land in every app that has `instances` (every app on contract v4). The
+contract stays 4: `instance_admin_sign_in` is a new capability, which the
+portal turns on only when it is listed. Run `scripts/api_docs.sh` after (two
+routes change who may call them), and the tests named below.
+
+**`instance_admin_sign_in`: the control-made portal account reissues instance admins' links.**
+Marks: `"instance_admin_sign_in"`, `ConnectPortalFromControl`, `MadeByControl`, `controlPortalSignsInTx`
+Files: `server/models/user.go`, `server/models/portal.go`, `server/models/login_token.go`, `server/routes/owner_instances.go`, `server/routes/account.go`, `server/routes/control_portal_test.go` (new), `server/routes/instance_ladder_test.go`, `server/routes/contract_test.go`, `server/routes/portal_conformance_test.go`, `scripts/contract_check.sh`
+
+- Spec INST-26, INST-33. When a control key creates an instance, the portal
+  gets `portal_key` for a service account made inside it. Until now only the
+  seat acted on an `instance_admin`, so the portal could not make a second
+  login link for a group's admin, and Open failed after the first time.
+- `User.MadeByControl` (json `made_by_control`) marks that account. It is set
+  only by `models.ConnectPortalFromControl`, which `portalKeyIn` now calls in
+  place of `ConnectPortal( store , 0 , ... )`. Accounts made by Connect are
+  unchanged.
+- The ladder gains one step, in `models.IssueLoginLink` only
+  (`controlPortalSignsInTx`): when `mayActOnTx` answers `ErrOwnerRequired`
+  for an `instance_admin` target, an enabled `MadeByControl` service account
+  may still have the link. Nothing else on an instance admin changes:
+  `/role`, `/expiry`, `/disabled`, `/revoke-access`, `/reset-two-factor`,
+  `/delete`, `/rename` and the rest still answer `403` `owner_required`, and a
+  Connect-made service account, an admin or another instance admin still gets
+  `403` `owner_required` on `reissue-login`. The audit entry is the usual
+  "login link reissued" with its actor fields.
+- `/api/me` lists `instance_admin_sign_in` while API keys are on
+  (`capabilities()` in account.go, after `instances`).
+- `scripts/contract_check.sh` prints a PASS line for it, or a WARN when
+  `instances` is listed without it.
+- Tests: `TestTheControlMadePortalReissuesInstanceAdminLinks`,
+  `TestTheControlMadePortalOnTheLadder`, `TestMeSaysTheContract`,
+  `TestTheContractCheckPassesThePortalsKey`.
+
+**`owner_sign_in` is on for the control-made portal account.**
+Marks: `ConnectPortalFromControl`
+Files: `server/models/portal.go`, `server/routes/owner_instances.go`, `server/routes/control_portal_test.go`
+
+- `ConnectPortalFromControl` starts the account with `SignsInOwner` on. A
+  control key is the owner's own delegation, so the portal may sign the
+  owner, as the seat, into an instance it made. Connect keeps today's default
+  (off until the owner switches it on).
+- Test: `TestTheControlMadePortalSignsTheOwnerIn`.
+
+**A control key renames instances and appoints their instance admins.**
+Marks: `"Renames an instance. For the owner's session in control`
+Files: `server/routes/owner_instances.go`, `server/routes/owner_instances_test.go`, `server/routes/control_portal_test.go`, `server/routes/routes_generated.go`, `config/api.json`, `config/api.md`
+
+- `POST /api/owner/instances/{iid}/rename` and
+  `POST /api/owner/instances/{iid}/admins` now take
+  `RequireOwnerOrControlKey` (role `ADMIN`), like listing and creating. The
+  portal renames an app instance it moved to another group, and appoints that
+  group's admin. A service account is never appointed (`403`
+  `service_account`), so the key cannot raise its own portal account. The
+  other Instances routes still answer a control key `404`.
+- Tests: `TestAControlKeyRenamesAndAppoints`,
+  `TestAControlKeyListsCreatesRenamesAndAppointsOnly` (renamed from
+  `TestAControlKeyListsAndCreatesInstancesOnly`).
+
+**A 503 `instance_offline` reaches the caller as a 503, not a 500.**
+Marks: `unavailableRetrySeconds`
+Files: `server/routes/admin.go`, `server/routes/control_portal_test.go`
+
+- `refusal.send` sent every status >= 500 through `serverError`, so the 503
+  `acquireInstance` states while an instance is restored came out as the
+  generic 500. A 5xx with a code now goes out as it is, and a 503 gets
+  `Retry-After: 30` unless one is set. A 5xx without a code is still a 500
+  whose cause goes to the log.
+- Test: `TestAnOfflineInstanceAnswers503ToControl`.
+
+**`TestTheSpecSaysWhoMayCallEachRoute` calls the control-key routes with a control key.**
+Marks: `control_only`
+Files: `server/routes/mcp_parity_test.go`
+
+- The walk used the owner's own admin key everywhere, so it reported
+  `GET` and `POST /api/owner/instances` as "a key is turned away" (INST-33:
+  only a control key may call them). It now makes a control key and calls
+  every key route under `/api/owner/instances` with it, and checks that the
+  owner's own key gets the 404 there. An app that exempted that path in the
+  walk drops the exemption.
+
 ## After 057ea0c
 
 **Upgrade `instances`: isolated tenants, each with its own database, files and log.**

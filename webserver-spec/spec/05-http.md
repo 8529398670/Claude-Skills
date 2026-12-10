@@ -439,7 +439,7 @@ level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the rout
 
 #### Instances
 
-Every one answers 404 to anyone but the owner's control session (`14-instances.md` INST-8), with two exceptions: `POST /api/owner/control` is the seat's alone, and listing and creating instances (role `admin` here) also take a control key, a service account's admin key in control (INST-33).
+Every one answers 404 to anyone but the owner's control session (`14-instances.md` INST-8), with two exceptions: `POST /api/owner/control` is the seat's alone, and listing, creating and renaming instances and appointing their instance admins (role `admin` here) also take a control key, a service account's admin key in control (INST-33).
 
 | Route | Access | Role | Feature | Owning section |
 |---|---|---|---|---|

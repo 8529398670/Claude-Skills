@@ -989,8 +989,9 @@ def owner_or_control_key(request: Request) -> bool:
 
 
 class RequireOwnerOrControlKey(_ThreadGuard):
-    """RequireOwner for the two Instances routes a control key may also call:
-    listing and creating instances (spec INST-33). It lets through the owner's
+    """RequireOwner for the Instances routes a control key may also call:
+    listing, creating and renaming instances, and appointing their instance
+    admins (spec INST-33). It lets through the owner's
     own session, or an admin-role API key of a service account in control,
     which is how ProjectPortal holds one. Every other Instances route stays
     the owner's session's alone. Anyone else gets the 404 an unknown route

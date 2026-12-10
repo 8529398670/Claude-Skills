@@ -29,7 +29,7 @@ from app.core.db import BUCKET_SIGN_IN_CHALLENGES  # feature:two_factor
 from app.models import from_iso, to_iso, utc_now
 from app.models.sessions import join_credential, split_credential
 from app.models.sign_in import SignIn, SignInRules, start_sign_in_tx
-from app.models.users import KIND_OWNER, KIND_SERVICE, OwnerSeatError, ServiceAccountError, User, may_act_on_id_tx
+from app.models.users import KIND_OWNER, KIND_SERVICE, ROLE_INSTANCE_ADMIN, OwnerRequiredError, OwnerSeatError, ServiceAccountError, User, may_act_on_id_tx
 
 LOGIN_LINK_MAX_USES = 1000
 LOGIN_LINK_MAX_DAYS = 365
@@ -261,7 +261,11 @@ def issue_login_link(store: Store, user_id: int, options: LinkOptions) -> tuple[
         record = tx.get(BUCKET_USERS, user_id)
         if record is None:
             raise UnknownUserError(user_id)
-        may_act_on_id_tx(tx, options.actor_id, user_id)
+        try:
+            may_act_on_id_tx(tx, options.actor_id, user_id)
+        except OwnerRequiredError:
+            if not control_portal_signs_in_tx(tx, options.actor_id, record):
+                raise
         if record.get("kind") == KIND_SERVICE:
             raise ServiceAccountError()
         # The owner seat gets a login link only from the operator: the
@@ -272,6 +276,23 @@ def issue_login_link(store: Store, user_id: int, options: LinkOptions) -> tuple[
         delete_pending_login_tokens(tx, user_id)
         tx.put(BUCKET_LOGIN_TOKENS, token_id, token.to_record())
     return join_credential(store, token_id, secret), token.info()
+
+
+def control_portal_signs_in_tx(tx: Transaction, actor_id: int | None, target: Record) -> bool:
+    """The one step the ladder (users.may_act_on_tx) allows besides its own
+    rules (portal contract instance_admin_sign_in, spec INST-26): the service
+    account a control key made inside this instance (made_by_control) may
+    issue a login link for one of its instance admins, so ProjectPortal can
+    open the app for a group's admin more than once. Nothing else: it does not
+    change, disable, revoke or delete an instance admin, and no other admin or
+    service account gets it."""
+    if actor_id is None or target.get("role") != ROLE_INSTANCE_ADMIN:
+        return False
+    record = tx.get(BUCKET_USERS, actor_id)
+    if record is None:
+        return False
+    actor = User.from_record(record)
+    return actor.is_service and bool(record.get("made_by_control")) and not actor.disabled
 
 
 def redeem_login_token(store: Store, credential: str, rules: SignInRules) -> SignIn | None:

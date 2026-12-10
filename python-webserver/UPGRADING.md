@@ -3,6 +3,90 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 0c7946d
+
+These land in every app that has `instances` (every app on contract v4). The
+contract stays 4: `instance_admin_sign_in` is a new capability, which the
+portal turns on only when it is listed. Run `scripts/api_docs.sh` after (two
+routes change who may call them), and the tests named below.
+
+**`instance_admin_sign_in`: the control-made portal account reissues instance admins' links.**
+Marks: `"instance_admin_sign_in"`, `connect_portal_from_control`, `made_by_control`, `control_portal_signs_in_tx`
+Files: `app/models/users.py`, `app/models/portal.py`, `app/models/login_tokens.py`, `app/routes/owner_instances.py`, `app/routes/account.py`, `app/tests/test_control_portal.py` (new), `app/tests/test_instance_ladder.py`, `app/tests/test_portal_contract.py`, `app/tests/test_portal_conformance.py`, `scripts/contract_check.sh`
+
+- Spec INST-26, INST-33. When a control key creates an instance, the portal
+  gets `portal_key` for a service account made inside it. Until now only the
+  seat acted on an `instance_admin`, so the portal could not make a second
+  login link for a group's admin, and Open failed after the first time.
+- `User.made_by_control` (record key `made_by_control`) marks that account.
+  It is set only by `portal.connect_portal_from_control`, which
+  `portal_key_in` now calls in place of `connect_portal(store, None, ...)`.
+  Accounts made by Connect are unchanged.
+- The ladder gains one step, in `login_tokens.issue_login_link` only
+  (`control_portal_signs_in_tx`): when `may_act_on_id_tx` raises
+  `OwnerRequiredError` for an `instance_admin` target, an enabled
+  `made_by_control` service account may still have the link. Nothing else on
+  an instance admin changes: `/role`, `/expiry`, `/disabled`,
+  `/revoke-access`, `/reset-two-factor`, `/delete`, `/rename` and the rest
+  still answer `403` `owner_required`, and a Connect-made service account, an
+  admin or another instance admin still gets `403` `owner_required` on
+  `reissue-login`. The audit entry is the usual "login link reissued" with
+  its actor fields.
+- `/api/me` lists `instance_admin_sign_in` while API keys are on
+  (`capabilities` in account.py, after `instances`).
+- `scripts/contract_check.sh` prints a PASS line for it, or a WARN when
+  `instances` is listed without it.
+- Tests: `test_the_control_made_portal_reissues_instance_admin_links`,
+  `test_the_control_made_portal_on_the_ladder`, the capability check in
+  `test_portal_contract.py`, `test_the_portals_key_passes`.
+
+**`owner_sign_in` is on for the control-made portal account.**
+Marks: `connect_portal_from_control`
+Files: `app/models/portal.py`, `app/routes/owner_instances.py`, `app/tests/test_control_portal.py`
+
+- `connect_portal_from_control` starts the account with `signs_in_owner` on.
+  A control key is the owner's own delegation, so the portal may sign the
+  owner, as the seat, into an instance it made. Connect keeps today's default
+  (off until the owner switches it on).
+- Test: `test_the_control_made_portal_signs_the_owner_in`.
+
+**A control key renames instances and appoints their instance admins.**
+Marks: `"Renames an instance. For the owner's session in control`
+Files: `app/routes/owner_instances.py`, `app/tests/test_owner_instances.py`, `app/tests/test_control_portal.py`, `config/api.json`, `config/api.md`
+
+- `POST /api/owner/instances/{iid}/rename` and
+  `POST /api/owner/instances/{iid}/admins` now take
+  `RequireOwnerOrControlKey` (role `ADMIN`), like listing and creating. The
+  portal renames an app instance it moved to another group, and appoints that
+  group's admin. A service account is never appointed (`403`
+  `service_account`), so the key cannot raise its own portal account. The
+  other Instances routes still answer a control key `404`.
+- Tests: `test_a_control_key_renames_and_appoints`,
+  `test_a_control_key_lists_creates_renames_and_appoints_only` (renamed from
+  `test_a_control_key_lists_and_creates_instances_only`).
+
+**A 503 `instance_offline` reaches the caller as a 503, not a 500.**
+Marks: `UNAVAILABLE_RETRY_SECONDS`
+Files: `app/routes/helpers.py`, `app/tests/test_control_portal.py`
+
+- `Refused.response` sent every status >= 500 through `server_error`, so the
+  503 `acquire_instance` states while an instance is restored came out as the
+  generic 500. A 5xx with a code now goes out as it is, and a 503 gets
+  `Retry-After: 30`. A 5xx without a code is still a 500 whose cause goes to
+  the log.
+- Test: `test_an_offline_instance_answers_503_to_control`.
+
+**`test_the_spec_says_who_may_call_each_route` calls the control-key routes with a control key.**
+Marks: `takes only a control key`
+Files: `app/tests/test_mcp_parity.py`
+
+- The walk skipped `/api/owner/instances`, because the owner's own admin key
+  is turned away there (INST-33: only a control key may call it). It now
+  makes a control key and calls every key route under
+  `/api/owner/instances` with it, and checks that the owner's own key gets
+  the 404 there. An app that exempted that path in the walk drops the
+  exemption.
+
 ## After 85a9128
 
 **Upgrade `instances`: isolated tenants, each with its own database, files and log.**

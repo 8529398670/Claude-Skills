@@ -12007,6 +12007,7 @@
     },
     "/api/owner/instances/{iid}/admins": {
       "post": {
+        "description": "Makes an account of an instance its instance admin (on: true), or an admin again (on: false). For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
         "operationId": "post_api_owner_instances_iid_admins",
         "parameters": [
           {
@@ -12071,6 +12072,9 @@
           "400": {
             "$ref": "#/components/responses/E400"
           },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
           "403": {
             "$ref": "#/components/responses/E403"
           },
@@ -12090,13 +12094,17 @@
         "security": [
           {
             "sessionCookie": []
+          },
+          {
+            "apiKey": []
           }
         ],
         "summary": "Appoint or remove an instance admin",
         "tags": [
           "Instances"
         ],
-        "x-required-role": "owner"
+        "x-mcp-http": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+        "x-required-role": "admin"
       }
     },
     "/api/owner/instances/{iid}/archive": {
@@ -12557,6 +12565,7 @@
     },
     "/api/owner/instances/{iid}/rename": {
       "post": {
+        "description": "Renames an instance. For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
         "operationId": "post_api_owner_instances_iid_rename",
         "parameters": [
           {
@@ -12617,6 +12626,9 @@
           "400": {
             "$ref": "#/components/responses/E400"
           },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
           "403": {
             "$ref": "#/components/responses/E403"
           },
@@ -12636,13 +12648,17 @@
         "security": [
           {
             "sessionCookie": []
+          },
+          {
+            "apiKey": []
           }
         ],
         "summary": "Rename an instance",
         "tags": [
           "Instances"
         ],
-        "x-required-role": "owner"
+        "x-mcp-http": "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+        "x-required-role": "admin"
       }
     },
     "/api/owner/instances/{iid}/restore": {

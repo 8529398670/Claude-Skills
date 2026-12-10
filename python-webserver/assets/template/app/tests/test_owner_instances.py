@@ -216,10 +216,11 @@ class OwnerInstancesTest(RoutesTestCase):
         self.assertEqual(self.get(claire, "/api/owner/instances")[0], 200, "control was held to the instance's budget")
 
     # >>> feature:api_keys
-    def test_a_control_key_lists_and_creates_instances_only(self) -> None:
-        """ProjectPortal's control key lists and creates instances, and gets a
-        key of its own inside each one it creates; everything else on the
-        Instances screen stays the owner's session's (spec INST-33)."""
+    def test_a_control_key_lists_creates_renames_and_appoints_only(self) -> None:
+        """ProjectPortal's control key lists, creates and renames instances,
+        appoints their instance admins, and gets a key of its own inside each
+        one it creates; everything else on the Instances screen stays the
+        owner's session's (spec INST-33)."""
         claire = self.claire()
         self.set_config(instances=replace(self.holder.get().instances, owner_two_factor_required=False))
         status, connected = self.send(claire, "/api/owner/portal/connect", days=30)
@@ -239,8 +240,9 @@ class OwnerInstancesTest(RoutesTestCase):
         self.assertEqual(self.call("GET", "/api/admin/users", key=inner)[0], 200, "the portal key runs accounts in its instance")
         self.assertEqual(self.call("GET", "/api/owner/instances", key=inner)[0], 404, "an instance key listed instances")
 
-        # The rest stays the owner's session's alone.
-        for path in ("/rename", "/archive", "/limits", "/auth-overrides", "/admins", "/enter", "/export"):
+        # The rest stays the owner's session's alone, but renaming and
+        # appointing instance admins (test_control_portal.py).
+        for path in ("/archive", "/limits", "/auth-overrides", "/enter", "/export"):
             status, _ = self.call("POST", f"/api/owner/instances/{iid}{path}", key=key, body={"name": "X"})
             self.assertEqual(status, 404, f"the control key on {path}")
         for path in ("/api/owner/storage", f"/api/owner/instances/{iid}/accounts", "/api/admin/users"):

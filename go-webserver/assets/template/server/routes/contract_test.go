@@ -27,7 +27,7 @@ func TestMeSaysTheContract( t *testing.T ) {
 	listed := map[ string ]bool{}
 	for _ , name := range me[ "capabilities" ].( []any ) { listed[ name.( string ) ] = true }
 	wanted := []string{ "viewer_role" , "account_expiry" , "instances" }
-	wanted = append( wanted , "key_minting" , "key_sign_in" ) // feature:api_keys
+	wanted = append( wanted , "key_minting" , "key_sign_in" , "instance_admin_sign_in" ) // feature:api_keys
 	wanted = append( wanted , "invite_links" ) // feature:invite_links
 	for _ , name := range wanted {
 		if listed[ name ] == false { t.Fatalf( "%s missing from %v" , name , me[ "capabilities" ] ) }

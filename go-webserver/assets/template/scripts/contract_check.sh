@@ -83,6 +83,11 @@ esac
 if [ "$( field kind )" = "service" ]; then pass "kind: a service account"; fi
 if [ "${contract:-1}" -lt 4 ]; then warn "contract: v${contract:-1}, the app needs the webserver-upgrade skill for v4"; fi
 if listed error_codes; then pass "error codes: every refusal names its code"; else warn "error codes: refusals carry no code"; fi
+if listed instance_admin_sign_in; then
+	pass "instance admins: the portal account a control key made may reissue their login links"
+elif listed instances; then
+	warn "instance admins: instance_admin_sign_in is not listed, so the portal cannot open the app for a group's admin -- run the webserver-upgrade skill"
+fi
 
 mints=""
 if listed key_grants; then

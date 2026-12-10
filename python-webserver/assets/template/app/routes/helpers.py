@@ -161,6 +161,11 @@ def sorted_page(rows: list[Any], field: str, direction: str, page: Page) -> dict
 # and no handler accidentally leaks internal detail.
 
 
+# The Retry-After on a 503 refusal, as the credential check gives one for an
+# instance being restored.
+UNAVAILABLE_RETRY_SECONDS = "30"
+
+
 class Refused(Exception):
     """A rule saying no, kept apart from how it is delivered: a route sends it
     as a status and an error body (response), an MCP tool as a tool error with
@@ -184,9 +189,13 @@ class Refused(Exception):
         return refused
 
     def response(self, request: Request | None = None) -> JSONResponse:
-        if self.status >= 500 and request is not None:
+        # A failure on our side is a 500 whose cause goes to the log. A 5xx
+        # stated on purpose, with a code (503 instance_offline), is an answer,
+        # and goes out as it is.
+        if self.status >= 500 and not self.code and request is not None:
             return server_error(request, self.cause)
-        return JSONResponse(error_body(self.status, self.message, self.code, **self.extra), status_code=self.status)
+        headers = {"Retry-After": UNAVAILABLE_RETRY_SECONDS} if self.status == 503 else None
+        return JSONResponse(error_body(self.status, self.message, self.code, **self.extra), status_code=self.status, headers=headers)
 
 
 @contextmanager

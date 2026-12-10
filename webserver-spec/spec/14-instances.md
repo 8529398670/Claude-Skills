@@ -185,6 +185,14 @@ screen.
   - Only the seat acts on an `instance_admin`: creating one, promoting to it,
     demoting, disabling, revoking, resetting two-factor, deleting. An
     `instance_admin` never acts on another `instance_admin`.
+  - One exception (capability `instance_admin_sign_in`): the service account
+    a control key made in this instance (`made_by_control`, INST-33) may
+    `POST /api/admin/users/{id}/reissue-login` for an `instance_admin`, so the
+    portal can open the app for a group's admin more than once. It may do
+    nothing else to an `instance_admin` (403 `owner_required`), and no other
+    admin or service account gets it. The entry is logged with the usual
+    actor fields. `/api/me` lists `instance_admin_sign_in` while API keys are
+    on.
   - An `instance_admin` acts on `admin` and below.
   - An `admin` acts on `user` and `viewer`, and MAY promote a `user` to
     `admin` (AUTH-27).
@@ -245,16 +253,23 @@ screen.
 - **INST-33** Control service accounts:
   - The portal may hold a control key: an admin key of a service account in
     `control.db`, made by the owner with Connect from the control session.
-    It may list instances (`GET /api/owner/instances`) and create them
-    (`POST /api/owner/instances`), and nothing else on the Instances screen:
-    rename, archive, restore, limits, overrides, accounts, instance admins,
-    storage, export and enter stay the owner's session's, and answer the key
-    404. The owner's own keys in control are not control keys in this sense.
+    It may list instances (`GET /api/owner/instances`), create them
+    (`POST /api/owner/instances`), rename them
+    (`POST /api/owner/instances/{iid}/rename`) and appoint or remove their
+    instance admins (`POST /api/owner/instances/{iid}/admins`, which never
+    appoints a service account), so it can follow an app instance it moved
+    to another group. Nothing else on the Instances screen: archive,
+    restore, limits, overrides, accounts, storage, export and enter stay the
+    owner's session's, and answer the key 404. The owner's own keys in
+    control are not control keys in this sense.
   - Inside an instance the portal works through that instance's own service
     account and key, exactly as before instances. When a control key creates
     an instance, the reply carries `portal_key`: an admin key, allowed to make
     keys, for a service account of the same name made inside the new
-    instance, expiring with the calling key.
+    instance, expiring with the calling key. That account is marked
+    `made_by_control` and starts with `owner_sign_in` on (KEY-31), so the
+    portal may sign the owner, as the seat, into the instance, and may
+    reissue its instance admins' login links (INST-26).
   - A control key never acts inside an instance.
 - **INST-34** Archiving and restoring:
   - Archiving makes every credential in the instance fail at once (INST-15)
@@ -322,7 +337,9 @@ screen.
   While offline, an API request whose credential names that `iid` answers
   503 `instance_offline` (with `Retry-After`) without its secret being
   checked. That tells only someone who already holds the `iid` that a restore
-  is running; the page itself still loads. Links, keys and sessions are what
+  is running; the page itself still loads. A control route that opens the
+  instance meanwhile answers the same 503 `instance_offline` with
+  `Retry-After`, never the generic 500. Links, keys and sessions are what
   the export held: any revoked since it was made work again, and the CLI says
   so.
 - **INST-39** Each instance's `app.db` migrates on its own when it is first
@@ -370,7 +387,8 @@ cookie: seal("<scope>.<id>.<secret>")
 `"instance": {"id", "name"?}`. `name` is there only for the seat: nobody
 else in an instance learns what the owner calls it. `role` and
 `account_role` may now be `instance_admin`, and `kind` may be `owner`.
-`capabilities` adds `"instances"`. `contract` is 4.
+`capabilities` adds `"instances"`, and `"instance_admin_sign_in"` while API
+keys are on. `contract` is 4.
 
 Owner routes, for the owner's control session unless marked:
 
@@ -378,13 +396,13 @@ Owner routes, for the owner's control session unless marked:
 |---|---|---|
 | `GET /api/owner/instances` (or a control key) | | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?, "legacy_used_30d"?}`. `legacy_instance` and `legacy_used_30d` only while legacy credentials work. `accounts` leaves the seat out, and is null for an instance that is not active. |
 | `POST /api/owner/instances` (or a control key) | `{name, admin_name?}` | `201 {"iid", "admin_user_id", "login_path", ..., "portal_key"?}`: the first instance admin and their one-use link (INST-35); `portal_key` only for a control key (INST-33). 403 `two_factor_needed` per INST-23. |
-| `POST /api/owner/instances/{iid}/rename` | `{name}` | `{"ok": true}` |
+| `POST /api/owner/instances/{iid}/rename` (or a control key) | `{name}` | `{"ok": true}` |
 | `POST /api/owner/instances/{iid}/archive` | | `{"ok": true}` |
 | `POST /api/owner/instances/{iid}/restore` | | `{"ok": true}`, 409 if it is not archived, or 410 `instance_purged` |
 | `POST /api/owner/instances/{iid}/limits` | `{max_accounts?, storage_bytes?, requests_per_minute?}` | `{"ok": true}` |
 | `POST /api/owner/instances/{iid}/auth-overrides` | `{passwords_off?, invite_links_off?, api_keys_off?}` | `{"ok": true}` |
 | `GET /api/owner/instances/{iid}/accounts` | | `{"users": [...]}`, rows as `GET /api/admin/users`, the seat left out; 503 `instance_offline` |
-| `POST /api/owner/instances/{iid}/admins` | `{user_id, on}` | `{"ok": true}`. `on: false` makes them an admin. 409 for the seat, 403 for a service account, 404 for no such account, 503 `instance_offline` |
+| `POST /api/owner/instances/{iid}/admins` (or a control key) | `{user_id, on}` | `{"ok": true}`. `on: false` makes them an admin. 409 for the seat, 403 for a service account, 404 for no such account, 503 `instance_offline` |
 | `POST /api/owner/instances/{iid}/enter` (owner session) | | `{"login_path"}`, one use, 60 seconds; 503 `instance_offline` while it is restored |
 | `POST /api/owner/control` (seat session) | | `{"login_path"}`, one use, 60 seconds; 404 to anyone but the seat |
 | `POST /api/owner/instances/{iid}/export` (owner session) | `{include_key?}` | the archive (`application/gzip`, INST-37); 404 unknown, 410 `instance_purged` |

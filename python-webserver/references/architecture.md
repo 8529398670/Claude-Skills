@@ -490,13 +490,17 @@ owner *inside* that instance, so every rule above that says "the owner"
 
 ProjectPortal reaches the app from outside through a **control key**: an admin key
 of a service account in `control.db`, made by the owner's Connect in the control
-session. Only two routes take it besides the owner's session, listing and creating
-instances (`GET` and `POST /api/owner/instances`, guarded by `RequireOwnerOrControlKey`;
+session. Only four routes take it besides the owner's session: listing, creating
+and renaming instances, and appointing their instance admins (`GET` and `POST
+/api/owner/instances`, `POST /api/owner/instances/{iid}/rename` and `/admins`,
+guarded by `RequireOwnerOrControlKey`;
 `security.is_control_key(request)` tells a handler which it is). Create then also
 returns `portal_key`, an admin key for a service account made inside the new
-instance, which is how the portal works there. Everything else on the Instances
-screen (rename, archive, restore, limits, overrides, accounts, instance admins,
-storage, export and Enter) stays the owner's browser session and answers a control
+instance, which is how the portal works there. That account is marked
+`made_by_control`: it starts with `owner_sign_in` on, and is the one account besides
+the seat that may reissue an instance admin's login link (`instance_admin_sign_in`,
+`login_tokens.control_portal_signs_in_tx`). Everything else on the Instances screen
+(archive, restore, limits, overrides, accounts, storage, export and Enter) stays the owner's browser session and answers a control
 key 404. Connect in control needs the owner's two-factor while
 `instances.owner_two_factor_required` is on, and a key's create is held to the
 owner's two-factor, not its own account's.

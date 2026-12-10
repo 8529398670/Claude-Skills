@@ -241,10 +241,11 @@ func TestAnInstanceHasARequestBudget( t *testing.T ) {
 }
 
 // >>> feature:api_keys
-// ProjectPortal's control key lists and creates instances, and gets a key of
-// its own inside each one it creates; everything else on the Instances
-// screen stays the owner's session's (spec INST-33).
-func TestAControlKeyListsAndCreatesInstancesOnly( t *testing.T ) {
+// ProjectPortal's control key lists, creates and renames instances, appoints
+// their instance admins, and gets a key of its own inside each one it
+// creates; everything else on the Instances screen stays the owner's
+// session's (spec INST-33).
+func TestAControlKeyListsCreatesRenamesAndAppointsOnly( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	claire , owner := controlOwner( t , fixture )
 	fixture.cfg.Instances.OwnerTwoFactorRequired = false
@@ -266,8 +267,9 @@ func TestAControlKeyListsAndCreatesInstancesOnly( t *testing.T ) {
 	if status , _ = fixture.withKey( t , inner , http.MethodGet , "/api/admin/users" , nil ); status != fiber.StatusOK { t.Fatalf( "the portal key runs accounts in its instance: %d" , status ) }
 	if status , _ = fixture.withKey( t , inner , http.MethodGet , "/api/owner/instances" , nil ); status != fiber.StatusNotFound { t.Fatalf( "an instance key listed instances: %d" , status ) }
 
-	// The rest stays the owner's session's alone.
-	for _ , path := range []string{ "/rename" , "/archive" , "/limits" , "/auth-overrides" , "/admins" , "/enter" , "/export" } {
+	// The rest stays the owner's session's alone, but renaming and appointing
+	// instance admins (control_portal_test.go).
+	for _ , path := range []string{ "/archive" , "/limits" , "/auth-overrides" , "/enter" , "/export" } {
 		if status , _ = fixture.withKey( t , key , http.MethodPost , "/api/owner/instances/" + iid + path , fiber.Map{ "name": "X" } ); status != fiber.StatusNotFound { t.Errorf( "the control key on %s: %d" , path , status ) }
 	}
 	for _ , path := range []string{ "/api/owner/storage" , "/api/owner/instances/" + iid + "/accounts" , "/api/admin/users" } {

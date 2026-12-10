@@ -256,6 +256,10 @@ def capabilities(cfg: Config) -> list[str]:
     # <<< feature:api_keys
     found.append("user_theme")  # feature:appearance
     found.append("instances")
+    # >>> feature:api_keys
+    if cfg.api_keys_enabled:
+        found.append("instance_admin_sign_in")
+    # <<< feature:api_keys
     return found
 
 

@@ -30,6 +30,7 @@ class Discovery(RoutesTestCase):
         _, me = self.call("GET", "/api/me", cookie=self.user_cookie)
         self.assertIn("key_minting", me["capabilities"])
         self.assertIn("key_sign_in", me["capabilities"])
+        self.assertIn("instance_admin_sign_in", me["capabilities"])
         # <<< feature:api_keys
         # >>> feature:invite_links
         self.set_config(invite_links_enabled=False)

@@ -1,8 +1,9 @@
 """The owner's Instances screen (spec 14-instances.md). Every route here but
 one is the control owner's: RequireControl answers 404 to anyone else, the seat
 of an instance included, so nothing inside an instance can learn that another
-exists. The one exception, POST /api/owner/control, is the seat's way back to
-control. Go twin: server/routes/owner_instances.go.
+exists. A control key (ProjectPortal's, INST-33) may also list, create and
+rename instances and appoint their instance admins. The one exception, POST
+/api/owner/control, is the seat's way back to control. Go twin: server/routes/owner_instances.go.
 
 Everything here is synchronous and runs in a worker thread: the registry and
 the instance databases are SQLite.
@@ -209,12 +210,14 @@ def portal_key_in(request: Request, store: Store) -> NewAPIKey:
     instance: a service account of the same name, with one admin key that may
     make keys and expires with the calling key (a year when that one never
     does). The portal works in the instance through it, as before instances
-    (spec INST-33)."""
+    (spec INST-33). It is marked as made by control: it starts with
+    owner_sign_in on, and may reissue the instance admins' login links
+    (instance_admin_sign_in, INST-26)."""
     caller = actor_from(request)
     ttl_seconds = 365 * 24 * 60 * 60
     if caller.api_key.expires_at is not None:
         ttl_seconds = max(1, int((caller.api_key.expires_at - datetime.now(timezone.utc)).total_seconds()))
-    credential, key, user = portal.connect_portal(store, None, caller.user.display_name, ttl_seconds)
+    credential, key, user = portal.connect_portal_from_control(store, caller.user.display_name, ttl_seconds)
     return NewAPIKey(**msgspec.structs.asdict(api_key_row(key, user.display_name)), credential=credential)
 
 
@@ -242,9 +245,14 @@ class RenameInstance(InstancePath):
 
 @route(
     "POST /api/owner/instances/{iid}/rename", summary="Rename an instance",
-    tag="Instances", role=OWNER, use=[RequireControl], errors=(404, 410),
+    tag="Instances", role=ADMIN, use=[RequireControl, RequireOwnerOrControlKey], errors=(404, 410),
+    description="Renames an instance. For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+    mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 )
 def rename_instance(request: Request, body: RenameInstance) -> OkReply:
+    """Rename an instance. Besides the owner's session, a control key may call
+    it: ProjectPortal renames an app instance it moved to another group after
+    that group (INST-33)."""
     try:
         manager_from(request).rename(body.iid, body.name)
     except instances.InstanceError as refusal:
@@ -362,11 +370,17 @@ class InstanceAdminRequest(InstancePath):
 
 @route(
     "POST /api/owner/instances/{iid}/admins", summary="Appoint or remove an instance admin",
-    tag="Instances", role=OWNER, use=[RequireControl], errors=(403, 404, 409, 503),
+    tag="Instances", role=ADMIN, use=[RequireControl, RequireOwnerOrControlKey], errors=(403, 404, 409, 503),
+    description="Makes an account of an instance its instance admin (on: true), or an admin again (on: false). "
+    "For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+    mcp_http="For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
 )
 def set_instance_admin(request: Request, body: InstanceAdminRequest) -> OkReply:
     """Make an account of an instance its instance admin, or back to an admin,
-    acting as that instance's seat (INST-27)."""
+    acting as that instance's seat (INST-27). Besides the owner's session, a
+    control key may call it: ProjectPortal appoints the admin of the group an
+    app instance moved to (INST-33). A service account is never appointed, so
+    the key cannot raise its own portal account."""
     store, release = acquire_instance(request, body.iid)
     try:
         seat_id = users.get_owner_id(store)

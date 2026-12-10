@@ -138,6 +138,11 @@ class User:
     # owner (portal contract owner_sign_in, see app/models/portal.py). Only
     # the owner turns it on or off. Older records have none: off.
     signs_in_owner: bool = False
+    # The service account a control key made inside a new instance (portal
+    # contract instance_admin_sign_in, spec INST-26, INST-33). It alone,
+    # besides the seat, may reissue an instance admin's login link. Set only
+    # by portal.connect_portal_from_control, never by a route.
+    made_by_control: bool = False
     # <<< feature:api_keys
     # >>> feature:invite_links
     # The optional PIN asked for when someone signs back in through an
@@ -219,6 +224,7 @@ class User:
             "expires_at": to_iso(self.expires_at),
             "kind": self.kind,
             "signs_in_owner": self.signs_in_owner,  # feature:api_keys
+            "made_by_control": self.made_by_control,  # feature:api_keys
             "pin_hash": self.pin_hash,  # feature:invite_links
             # >>> feature:passwords
             "username": self.username,
@@ -248,6 +254,7 @@ class User:
             expires_at=from_iso(record.get("expires_at")),
             kind=record.get("kind") or KIND_PERSON,
             signs_in_owner=record.get("signs_in_owner", False),  # feature:api_keys
+            made_by_control=record.get("made_by_control", False),  # feature:api_keys
             pin_hash=record.get("pin_hash", ""),  # feature:invite_links
             # >>> feature:passwords
             username=record.get("username", ""),

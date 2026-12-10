@@ -202,3 +202,40 @@ func TestContainerPowersAreTheOwnersAlone( t *testing.T ) {
 		}
 	}
 }
+
+// >>> feature:api_keys
+// The service account a control key made in this instance (ProjectPortal's,
+// INST-33) stands where an admin stands, with one step more: it may reissue
+// an instance admin's login link (instance_admin_sign_in, INST-26). Nothing
+// else on an instance admin, and nothing on the seat.
+func TestTheControlMadePortalOnTheLadder( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	store := fixture.store
+	key , _ , portal , err := models.ConnectPortalFromControl( store , models.DefaultPortalName , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	targets := map[ string ]func() *models.User{
+		"seat":           func() *models.User { return fixture.owner },
+		"instance admin": func() *models.User { return instanceAdmin( t , store , "Other instance admin" ) },
+		"admin":          func() *models.User { user , _ := models.CreateUser( store , "Target admin" , models.RoleAdmin ); return user },
+		"user":           func() *models.User { user , _ := models.CreateUser( store , "Target user" , models.RoleUser ); return user },
+	}
+	for kind , make_target := range targets {
+		for _ , action := range ladderActions {
+			victim := make_target()
+			path := "/api/admin/users/" + idText( victim.ID ) + action.suffix
+			var body fiber.Map
+			if action.body != nil { body = action.body( victim ) }
+			status , reply := fixture.withKey( t , key , action.method , path , body )
+			what := "the control-made portal -> " + kind + ": " + action.name
+			allowed := mayAct( portal , victim ) || ( victim.IsInstanceAdmin() && action.suffix == "/reissue-login" )
+			switch {
+			case allowed && ( status < 200 || status > 299 ):
+				t.Errorf( "%s: refused, %d %v" , what , status , reply )
+			case allowed == false && status != fiber.StatusForbidden:
+				t.Errorf( "%s: should be 403, got %d %v" , what , status , reply )
+			}
+		}
+	}
+}
+
+// <<< feature:api_keys

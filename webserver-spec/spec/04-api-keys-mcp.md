@@ -204,6 +204,13 @@ one tool call at a time is too slow or a route has no tool.
   still applies to the owner.
 - **KEY-30** `GET /api/owner/portal` lists service accounts with their live keys.
   All `/api/owner/portal*` routes are owner-only and SESSION_ONLY.
+- **KEY-31** The service account a control key makes inside a new instance
+  (`portal_key`, INST-33) is marked `made_by_control` on its user record, and
+  starts with `signs_in_owner` on: a control key is the owner's own
+  delegation. Only that path sets the mark; Connect never does, and accounts
+  Connect makes keep `signs_in_owner` off until the owner switches it on. The
+  mark lets the account reissue its instance admins' login links (INST-26,
+  capability `instance_admin_sign_in`), and nothing else.
 
 ### MCP
 
