@@ -3,6 +3,34 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 6111608
+
+Fixes only; the contract stays 4.
+
+**Fix: docker/run.sh and the test of the control portal know the instances layout.**
+Marks: `holds databases`, `feature:two_factor` on the `/reset-two-factor` line
+Files: `docker/run.sh`, `scripts/login.sh`, `server/routes/control_portal_test.go`, `scripts/build.sh`
+
+- In `docker/run.sh` the data dir is this app's if it has `control.db`, `app.db`
+  or the marker; a missing `secret.key` is refused if `control.db`, `app.db` or an
+  `instances/` directory exists, so a moved data dir no longer gets a new key.
+  The help text and the "Existing databases" line name `control.db` and
+  `instances/`. `scripts/login.sh` prints the same, and the notes in `scripts/build.sh` describe
+  `control.db` and `instances/` instead of `app.db`.
+- `server/routes/control_portal_test.go`: the `"/reset-two-factor": {},` line gets a
+  trailing `// feature:two_factor`, so apps without two-factor pass the test.
+
+**Fix: a missing secret.key is refused when only control.db or instances/ exist.**
+Marks: `hasData`
+Files: `server/config/config.go`, `server/config/secret.go`, `server/config/command.go`, `server/config/secret_test.go`
+
+- `server/config/config.go`: `ControlFileName`, `InstancesDirName` and `hasData(app_dir, database_path)`,
+  true for the legacy `app.db`, `control.db`, or a non-empty `instances/`. `resolveSecret` (secret.go)
+  refuses to create a key when it finds something, and the error names it; `database_exists`
+  (command.go, read by `scripts/run.sh`) uses it through `databaseExists`.
+  Before, both looked only at the top-level `app.db`, so after instances a missing `secret.key`
+  made the server write a key that cannot read `control.db`. New test: `TestControlDBAloneStopsANewKey`.
+
 ## After 044fdd9
 
 Fixes only; the contract stays 4.

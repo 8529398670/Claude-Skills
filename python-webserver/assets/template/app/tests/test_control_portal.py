@@ -67,7 +67,7 @@ class ControlPortalTest(RoutesTestCase):
             "/role": {"role": "admin"},
             "/disabled": {"disabled": True},
             "/revoke-access": {},
-            "/reset-two-factor": {},
+            "/reset-two-factor": {},  # feature:two_factor
             "/delete": {},
             "/expiry": {"expires_at": soon},
             "/rename": {"display_name": "Renamed"},

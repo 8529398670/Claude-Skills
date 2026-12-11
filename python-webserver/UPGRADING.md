@@ -3,6 +3,34 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 6111608
+
+Fixes only; the contract stays 4.
+
+**Fix: docker/run.sh and the test of the control portal know the instances layout.**
+Marks: `holds databases`, `feature:two_factor` on the `/reset-two-factor` line
+Files: `docker/run.sh`, `scripts/login.sh`, `app/tests/test_control_portal.py`
+
+- In `docker/run.sh` the data dir is this app's if it has `control.db`, `app.db`
+  or the marker; a missing `secret.key` is refused if `control.db`, `app.db` or an
+  `instances/` directory exists, so a moved data dir no longer gets a new key.
+  The help text and the "Existing databases" line name `control.db` and
+  `instances/`. `scripts/login.sh` prints the same.
+- `app/tests/test_control_portal.py`: the `"/reset-two-factor": {},` line gets a
+  trailing `# feature:two_factor`, so apps without two-factor pass the test.
+
+**Fix: a missing secret.key is refused when only control.db or instances/ exist.**
+Marks: `find_data`
+Files: `app/core/config.py`, `app/core/config_secret.py`, `app/core/config_command.py`, `app/tests/test_config_secret.py`
+
+- `app/core/config.py`: `CONTROL_FILE_NAME`, `INSTANCES_DIR_NAME` and `find_data(app_dir, database_path)`,
+  which returns the legacy `app.db`, `control.db`, or a non-empty `instances/`, else None.
+  `resolve_secret` (config_secret.py) refuses to create a key when `find_data` finds something, and
+  the error names it; `database_exists` in config_command.py (read by `scripts/run.sh`) uses it too.
+  Before, both looked only at the top-level `app.db`, so after instances a missing `secret.key`
+  made the server write a key that cannot read `control.db`. New test:
+  `test_control_db_alone_stops_a_new_key`.
+
 ## After 044fdd9
 
 Fixes only; the contract stays 4.
