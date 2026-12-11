@@ -237,6 +237,22 @@ server never serves a file as anything but an opaque attachment.
 - **FILE-29** Memory MUST stay flat whatever the size: pieces are read and
   opened one at a time and never held together.
 
+### Copies
+
+- **FILE-31** Copying an account's data (AUTH-55 to AUTH-61) makes each of the
+  source's `ready`, not deleted files a new record of the target's: a new id, a
+  new file key, `created_at` kept, and the bytes read and sealed again piece by
+  piece under the new key and the new id (FILE-12, FILE-13), written to the uploads
+  folder and moved into place. Nothing on disk is shared, so deleting either
+  never touches the other. A copy that is not kept (a later part failed, or a
+  dry run) leaves no bytes; a crash in the middle leaves only strays for the
+  sweep.
+- **FILE-32** A mirror (AUTH-69..76) copies a new file as FILE-31 does. After
+  that only the name and the deleted mark travel between the two, since a
+  finished file's bytes never change. A file whose bytes are missing is
+  skipped and tried again next sync. A mirror deleting a copy removes its
+  record in the sync's transaction and its bytes once that is kept.
+
 ### Sending a file from a script
 
 - **FILE-30** An API key at any role can upload and download its own account's

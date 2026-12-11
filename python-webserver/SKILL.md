@@ -225,10 +225,17 @@ project.
   test fails while one is out of date, or a route has no docs, and every reply
   the route tests see is checked against its docs. `GET /api/api.json`
   hands the spec to anyone signed in. The API keys and MCP cards link to the tables too: the repository's copy when `app.repo` is set, else the server's own `/docs/api` and `/docs/mcp` pages, which render them.
+- **Live screens.** A screen stays up to date with what others do, with no
+  polling: the server calls `request.app.state.changes.tell( scope , "jobs" )`
+  where something changes, and the page says `Changes.watch( "jobs" , { screen ,
+  refresh } )`. The server sends only the topic's name, a nudge, and the screen
+  reads its list again the way it always does. One stream per tab
+  (`GET /api/changes`) carries every topic, and it closes while the tab is
+  hidden. The Jobs screen is the worked example.
 - **Live updates are server-sent events, by hand.** A hub with a client cap, a
   small dropping queue per client, a heartbeat and an auth re-check every 15
-  seconds. The Logs screen's live tail runs on it, and a stop ends open streams
-  first so they never delay it.
+  seconds. Live screens and the Logs screen's live tail run on it, and a stop
+  ends open streams first so they never delay it.
 - **One directory holds all state.** `control.db` and, per instance,
   `instances/<iid>/` (`app.db`, `storage/`, `logs/`) live in
   `~/.config/<slug>/` (move it with `server.app_dir`; the container always
@@ -443,6 +450,7 @@ ports they ran on. Do not reset either to a shared value.
       jobs.py                 # background jobs: the registry and the tick
       housekeeping.py         # the template's jobs: purge, prune-logs, backup
       sse.py                  # server-sent events: format, hub, EventStream
+      changes.py              # live screens: Notifier.tell( scope , topic ), GET /api/changes
       webhooks.py             # the outbox's sender, signing, and the address guard
       error_page.py           # the page a browser gets when a page load fails
       graceful.py             # starting uvicorn, and stopping in the right order
@@ -478,10 +486,11 @@ ports they ran on. Do not reset either to a shared value.
     js/shortcuts.js           # every shortcut; the per-user Shortcuts screen
     js/track.js               # sends what people do on the page to the log
     js/logs.js                # the owner's Logs screen
-    js/jobs.js                # the owner's Jobs screen
+    js/jobs.js                # the owner's Jobs screen (live, through changes.js)
     js/instances.js           # the owner's Instances screen, Open, and the seat's way back
     js/sessions.js            # the Account screen's list of sessions
     js/fresh.js               # asks again on coming back to a tab; moves the page onto a new build
+    js/changes.js             # live screens: Changes.watch( topic , { screen , refresh } )
     js/live.js                # server.live_reload: a stylesheet swaps in, any other change reloads
     js/qr.js                  # QR codes for 2FA and for login and invite links
     js/login_links.js         # how often and how long a login link works
@@ -633,6 +642,33 @@ but stay consistent with the patterns already there:
   what keeps at-rest encryption automatic instead of something each model
   must remember. Anything that edits an existing record goes through
   `update_value`, which is atomic.
+- **Data a person keeps** (their playlists, notes, settings) is registered
+  for the portal's copy (`copy-from`, above) in the model's own module, so
+  "Duplicate a person" copies it. Records with `user_id` and `name` take one
+  call; records that point at other records get a copy function of their
+  own, which finds an earlier part's copies in the id map; records shared
+  between people (a game, a conversation) are registered as not copied, with
+  the reason. Parts run in registration order, after the template's own:
+
+  ```python
+  from app.models.user_data import register_user_data, register_user_data_not_copied, register_user_data_records
+
+  register_user_data_records("playlists", BUCKET_PLAYLISTS)
+  register_user_data("entries", copy_entries)  # reads ids.get("playlists", old)
+  register_user_data_not_copied("games", "shared with other players")
+  ```
+
+  Mirrors use the same parts: a `register_user_data_records` part is
+  mirrored with nothing more. A part with its own copy function is mirrored
+  only when it is registered with `mirror=` (a `MirrorPart` from
+  `app.models.mirrors`: `fields`, `list`, `write`, `delete`;
+  `sync.other(part, id)` finds the other side's copy of a record it points
+  at); otherwise pass `not_mirrored="reason"`.
+
+  `app/models/user_data.py` has the types, and `UPGRADING.md` a whole copy
+  function. The module that registers must be imported at startup (a model
+  a route module imports is). Leaving a kind of record unregistered means a
+  duplicate starts without it.
 - **A change to a stored record's shape** (a field renamed, split, or given a
   new meaning) gets a step at the end of `MIGRATIONS` in `app/core/db.py`, once
   the app has data anyone cares about. A new optional field or a new bucket
@@ -1100,6 +1136,9 @@ on. The portal turns each part on only when it is listed:
 | `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
 | `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists, creates and renames instances and appoints their instance admins (v4) |
 | `instance_admin_sign_in` | the service account a control key made in an instance may reissue its instance admins' login links; listed while `instances` and API keys are on |
+| `user_data_copy` | `POST /api/admin/users/{id}/copy-from`: copy one account's data to another in the same database (always listed) |
+| `view_links` | `/api/admin/users/{id}/view-links`: read-only links that open an account with no sign-in (always listed) |
+| `user_data_mirror` | `/api/admin/mirrors`: one account's data kept copied into another, one-way or two-way (always listed) |
 
 **What `/api/me` says about the caller.**
 - `owner` (bool) is the same as `is_owner`.
@@ -1254,6 +1293,92 @@ Instances screen.
   instance while legacy credentials are on, so a v3 portal's key keeps
   working until the owner turns them off on the Instances screen; then the
   portal needs that instance's new key.
+
+**Copying a person's data** (`user_data_copy`). What "Duplicate a person"
+and "Import data from someone" call after making the account:
+
+```
+POST /api/admin/users/{to}/copy-from   { "from_user_id": 12, "on_name_clash": "suffix", "dry_run": false }
+-> 200 { "dry_run": false,
+         "parts": [ { "name": "files", "copied": 3, "merged": 0, "skipped": 0, "clashes": [] }, ... ],
+         "not_copied": [ { "name": "games", "reason": "shared with other players" } ] }
+```
+
+- An admin session, an admin key or the portal's service account key (role
+  ADMIN; MCP tool `admin_copy_user_data`).
+- `on_name_clash`: `suffix` (default) copies a record whose name the target
+  already has with " (from *source's name*)" added, cut to the field's limit;
+  `merge` puts its items into the target's record of that name where the
+  part supports it (elsewhere it is `suffix`); `skip` leaves it out.
+  `clashes` lists the clashing names, at most 50.
+- `400` for the same account or a bad `on_name_clash`; `404` when either
+  account is missing; `409` `conflict` when either is the owner, an owner
+  seat or a service account; `403` `owner_required` / `owner_protected` when
+  the owner rule refuses either account, as reissue-login.
+- One transaction: every part or none. A dry run answers the same and
+  writes nothing. A real one logs `user data copied` with the actor fields and
+  sends the webhook event `user.data_copied` (`from_user_id`, `to_user_id`,
+  each part's counts).
+- The template copies the account's themes and shortcuts (only to an account
+  with none of its own) and, with `files`, each file as a new record with a
+  new id and a new file key, its bytes sealed again. Never copied: sessions,
+  API keys, login and invite links, webhooks, password, PIN, two-factor.
+- `parts` and `not_copied` are always arrays, in registration order. What
+  the app keeps for a person is the app's to register (below, "New data").
+
+**View links** (`view_links`). A link that opens one account read-only for
+whoever holds it, with no account or sign-in of their own:
+
+```
+POST /api/admin/users/{id}/view-links   { "label": "for Mum", "max_uses": 0, "expires_in_minutes": 10080 }
+-> 200 { "view_path": "/view/<credential>", "link": { "id": "...", "live": true, ... } }
+GET  /api/admin/users/{id}/view-links             -> { "links": [ ... ] }
+POST /api/admin/users/{id}/view-links/{link_id}/revoke   -> { "link": { ... }, "ended": 2 }
+```
+
+- Admins (the owner rule applies) and the portal's key; MCP tools
+  `admin_create_view_link` (with `view_url`), `admin_list_view_links`,
+  `admin_revoke_view_link`. A person makes their own on the Account screen
+  (`/api/account/view-links`, browser session only).
+- Defaults: any number of visits, 7 days; `expires_in_minutes: 0` never
+  expires. An account may hold many. The path is shown once.
+- Opening `/view/<credential>` asks to confirm, then the browser holds a
+  session for that account capped at `viewer`: it reads what the person
+  sees, changes nothing, and cannot read their sessions, keys, links,
+  password, PIN or two-factor (403 `view_only`). No two-factor code is asked.
+  `/api/me` carries `viewing`, and the page shows a "Viewing" banner.
+- Revoking ends its views at once; expiry ends them on their next request;
+  revoking all of an account's credentials revokes its view links.
+
+**Mirrors** (`user_data_mirror`). One account's data kept copied into
+another, and the copies current, so one account can gather what several
+others make:
+
+```
+POST /api/admin/mirrors   { "from_user_id": 12, "to_user_id": 30, "two_way": false, "on_name_clash": "suffix" }
+-> 200 { "mirror": { "id": 1, "last_report": [ { "name": "files", "copied": 3, "updated": 0, "deleted": 0, "conflicts": 0, "skipped": 0 } ],
+                     "not_mirrored": [ { "name": "themes", "reason": "..." } ], "last_error": "", ... } }
+GET  /api/admin/mirrors?user_id=30
+POST /api/admin/mirrors/{mirror_id}/sync
+POST /api/admin/mirrors/{mirror_id}/delete   { "remove_copies": false } -> { "ok": true, "removed": 0 }
+```
+
+- Admins and the portal's key, with copy-from's refusals for both accounts,
+  plus `409` when the two already have a mirror. MCP tools
+  `admin_create_mirror`, `admin_list_mirrors`, `admin_sync_mirror`,
+  `admin_delete_mirror`. The people are not told.
+- The parts are copy-from's. Records with `user_id` and `name` and files are
+  mirrored; themes and shortcuts are not (each account keeps its own).
+- New records, changes and deletes follow within about a minute (job
+  `mirrors`, every 30 seconds); `sync` runs one now. One-way, the target's
+  edits to a copy last until the original changes, and a copy it deletes
+  stays deleted. Two-way, both sides' records go both ways; when a record
+  changed on both, the later `updated_at` wins (the source without one).
+- Records that arrived through a mirror are never mirrored onward, so
+  mirrors do not chain or loop: gather several accounts with one mirror
+  from each.
+- Deleting a mirror keeps the copies unless `remove_copies`. Webhook events
+  `mirror.created` and `mirror.deleted`; a sync sends none.
 
 **Rotation.** The old secret stops working at once. The key's id, name, role,
 grants, lineage and `expires_at` stay as they are, so what it made keeps

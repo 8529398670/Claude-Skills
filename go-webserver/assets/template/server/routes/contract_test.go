@@ -26,7 +26,7 @@ func TestMeSaysTheContract( t *testing.T ) {
 	if named , _ := alice[ "instance" ].( map[ string ]any ); named[ "name" ] != nil { t.Fatalf( "a user sees the owner's name for the instance: %v" , alice ) }
 	listed := map[ string ]bool{}
 	for _ , name := range me[ "capabilities" ].( []any ) { listed[ name.( string ) ] = true }
-	wanted := []string{ "viewer_role" , "account_expiry" , "instances" }
+	wanted := []string{ "viewer_role" , "account_expiry" , "instances" , "user_data_copy" , "view_links" , "user_data_mirror" }
 	wanted = append( wanted , "key_minting" , "key_sign_in" , "instance_admin_sign_in" ) // feature:api_keys
 	wanted = append( wanted , "invite_links" ) // feature:invite_links
 	for _ , name := range wanted {

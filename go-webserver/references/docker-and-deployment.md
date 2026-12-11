@@ -444,10 +444,12 @@ for the pieces, about 1.3 requests per megabyte.
 A stream is one long response, and two proxy defaults break it. nginx buffers
 responses, which `X-Accel-Buffering: no` on the stream turns off; anything else
 needs the same done in its own config. Proxies also close a response that goes
-quiet: keep the read timeout above the 15-second heartbeat. In nginx:
+quiet: keep the read timeout above the 15-second heartbeat. The streams are
+`/api/changes` (any page with a live screen) and `/api/owner/logs/stream`. In
+nginx:
 
 ```nginx
-location /api/owner/logs/stream {
+location ~ ^/api/(changes|owner/logs/stream)$ {
     proxy_pass http://127.0.0.1:PORT;
     proxy_http_version 1.1;
     proxy_set_header Connection "";

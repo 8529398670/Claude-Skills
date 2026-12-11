@@ -164,6 +164,8 @@ section; this one is the map.
   | A background job | `registry.Register(name, interval, fn)` in `main.go` beside `jobs.Housekeeping` | `registry.register("name", seconds, fn)` in `housekeeping.register` (`app/core/housekeeping.py`); `fn` returns `(note, error)` |
   | An admin CLI command | add to the `backend` interface and both `controlBackend` and `directBackend` in `server/manage/manage.go` | a `command_*` function and its parser entry in `app/manage.py` |
   | A control operation (Go only) | a handler in `server/control/control.go` and a client method in `client.go` | none |
+  | A kind of record a person keeps (so "copy-from" copies it, AUTH-57) | in the record's model file, `func init() { models.RegisterUserDataRecords( models.UserDataRecords{ Name: "playlists" , Bucket: BucketPlaylists } ) }` for records with `user_id` and `name`; `models.RegisterUserData( models.UserData{ Name , Copy } )` for records that point at others (read the earlier part's copies with `ids.GetID`); `models.RegisterUserDataNotCopied( name , reason )` for records shared between people | in the record's module, `register_user_data_records(...)`, `register_user_data(name, copy)` or `register_user_data_not_copied(name, reason)` from `app.models.user_data`; the module must be imported at startup |
+  | Keeping that kind of record in step through mirrors (AUTH-71) | nothing more for `RegisterUserDataRecords` parts; a custom part sets `Mirror` on its `UserData` to a `models.MirrorPart` (`MirrorFields`, `MirrorList`, `MirrorWrite`, `MirrorDelete`), or `NotMirrored` to say why not | `register_user_data(name, copy, mirror=...)` with a `MirrorPart` from `app.models.mirrors`, or `not_mirrored="reason"`; `register_user_data_records` parts are mirrored already |
   | A webhook event | `server/models/webhook.go` | `app/models/webhooks.py`, emitted through `request.app.state.webhooks.emit` |
   | A vendored library | `misc/vendor.sh` | same |
 
@@ -235,7 +237,7 @@ Top level of the template:
 | `server/mcp/` | `mcp.go` the JSON-RPC server, `registry.go` tools, `route.go` the route-to-tool bridge |
 | `server/metrics/` | counters and the `/metrics` text |
 | `server/middleware/` | `middleware.go` the chain, `request_id.go`, `request_log.go`, `maintenance.go`, `no_store.go`, `errors.go`, `metrics.go` |
-| `server/models/` | one file per record: `user.go`, `login_token.go`, `session.go`, `api_key.go`, `invite_link.go`, `pin.go`, `password.go`, `two_factor.go`, `sign_in.go`, `credentials.go`, `attempts.go`, `ip_name.go`, `owner.go`, `expiry.go`, `soft_delete.go`, `file.go`, `job.go`, `webhook.go`, `themes.go`, `shortcuts.go`, `portal.go`, `rekey.go` |
+| `server/models/` | one file per record: `user.go`, `login_token.go`, `session.go`, `api_key.go`, `invite_link.go`, `pin.go`, `password.go`, `two_factor.go`, `sign_in.go`, `credentials.go`, `attempts.go`, `ip_name.go`, `owner.go`, `expiry.go`, `soft_delete.go`, `file.go`, `job.go`, `webhook.go`, `themes.go`, `shortcuts.go`, `portal.go`, `rekey.go`, `user_data.go` and `user_data_files.go` (the user-data registry, AUTH-57), `view_link.go` (AUTH-62), `mirror.go` and `mirror_files.go` (mirrors, AUTH-69) |
 | `server/rotate/` | `rotate.go`: key rotation (`manage rotate-key`) |
 | `server/routes/` | one file per area: `routes.go` mounting and the `go:generate` line, `routes_generated.go` (generated), `auth.go`, `account.go`, `admin.go`, `sessions.go`, `team.go`, `join.go`, `invite_links.go`, `passwords.go`, `two_factor.go`, `api_keys.go`, `portal.go`, `files.go`, `webhooks.go`, `jobs.go`, `logs.go`, `audit.go`, `metrics.go`, `maintenance.go`, `settings.go`, `shortcuts.go`, `themes.go`, `language.go`, `openapi.go`, `api_docs_md.go`, `mcp_manifest.go`, `mcp_tools.go`, `mcp_tools_accounts.go`, `pagination.go`, `ready.go` |
 | `server/security/` | `security.go` authentication, CSRF, role guard, rate limits |
@@ -276,7 +278,7 @@ Top level of the template:
 | `app/core/static_files.py` | the static file server |
 | `app/core/webhooks.py` | delivery |
 | `app/mcp/` | `protocol.py` the JSON-RPC server, `registry.py` tools, `manifest.py` |
-| `app/models/` | one file per record: `users`, `login_tokens`, `sessions`, `api_keys`, `invite_links`, `pins`, `passwords`, `two_factor`, `sign_in`, `credentials`, `attempts`, `ip_names`, `files`, `jobs`, `webhooks`, `themes`, `shortcuts`, `portal`, `sealed` |
+| `app/models/` | one file per record: `users`, `login_tokens`, `sessions`, `api_keys`, `invite_links`, `pins`, `passwords`, `two_factor`, `sign_in`, `credentials`, `attempts`, `ip_names`, `files`, `jobs`, `webhooks`, `themes`, `shortcuts`, `portal`, `sealed`, `user_data` (the user-data registry, AUTH-57), `view_links` (AUTH-62), `mirrors` and `mirror_files` (AUTH-69) |
 | `app/routes/` | one module per area, listed in `MODULES` in `__init__.py`: `auth`, `account`, `admin`, `sessions`, `team`, `join`, `invite_links`, `passwords`, `two_factor`, `api_keys`, `portal`, `files`, `webhooks`, `jobs`, `logs`, `metrics`, `settings`, `shortcuts`, `themes`, `brand`, `meta`, `openapi`, `api_docs_md`, `mcp_manifest`, `mcp_tools`, `mcp_tools_accounts`; `helpers.py` shared request helpers |
 | `app/tests/` | STRUCT-14; `support.py` and `route_support.py` helpers; `webhook_cases.json`, `yaml_edit_cases.json`; one `test_<area>.py` per area |
 

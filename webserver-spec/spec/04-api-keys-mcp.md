@@ -202,6 +202,13 @@ one tool call at a time is too slow or a route has no tool.
   on (otherwise 403). It returns a link that signs in the **owner**, once, for at
   most 15 minutes, made through that key, so revoking the key voids it. Two-factor
   still applies to the owner.
+- **KEY-36** The portal's service account key (KEY-28), like any admin key or
+  admin session, may copy one account's data to another
+  (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`,
+  MCP tool `admin_copy_user_data`; AUTH-55 to AUTH-61). It never copies to or
+  from a service account, the owner or an owner seat (409). The same key may
+  make and revoke view links (AUTH-62) and set up, sync and end mirrors
+  (AUTH-69), under the same rules.
 - **KEY-30** `GET /api/owner/portal` lists service accounts with their live keys.
   All `/api/owner/portal*` routes are owner-only and SESSION_ONLY.
 - **KEY-31** The service account a control key makes inside a new instance
@@ -284,13 +291,21 @@ one tool call at a time is too slow or a route has no tool.
 
 ## The tools
 
-All 62 tools in `config/mcp.json`. "Min role" is the lowest effective key role
+All 70 tools in `config/mcp.json`. "Min role" is the lowest effective key role
 that sees the tool; "Viewer sees it" is the viewer-key rule (MCP-16).
 
 | Tool | Route | Min role | Viewer sees it | Destructive |
 |---|---|---|---|---|
 | `admin_cancel_login_link` | `POST /api/admin/users/{user_id}/cancel-login-link` | admin | no | yes |
 | `admin_cancel_login_link_bulk` | `POST /api/bulk/admin/users/cancel-login-link` | admin | no | yes |
+| `admin_copy_user_data` | `POST /api/admin/users/{user_id}/copy-from` | admin | no | no |
+| `admin_create_mirror` | `POST /api/admin/mirrors` | admin | no | no |
+| `admin_create_view_link` | `POST /api/admin/users/{user_id}/view-links` | admin | no | no |
+| `admin_delete_mirror` | `POST /api/admin/mirrors/{mirror_id}/delete` | admin | no | yes |
+| `admin_list_mirrors` | `GET /api/admin/mirrors` | admin | yes | no |
+| `admin_list_view_links` | `GET /api/admin/users/{user_id}/view-links` | admin | yes | no |
+| `admin_revoke_view_link` | `POST /api/admin/users/{user_id}/view-links/{link_id}/revoke` | admin | no | yes |
+| `admin_sync_mirror` | `POST /api/admin/mirrors/{mirror_id}/sync` | admin | no | no |
 | `admin_create_invite_link` | `POST /api/admin/invite-links` | admin | no | no |
 | `admin_create_user` | `POST /api/admin/users` | admin | no | no |
 | `admin_delete_invite_link` | `POST /api/admin/invite-links/{link_id}/delete` | admin | no | yes |

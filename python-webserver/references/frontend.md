@@ -176,7 +176,8 @@ Plain scripts, loaded in dependency order, each adding one global:
 | `two_factor.js` | The two-factor step at sign-in, and its card on Account. |
 | `invites.js` | The Invite links screen. |
 | `logs.js` | The owner's Logs screen, and its names for addresses. |
-| `jobs.js` | The owner's Jobs screen. |
+| `jobs.js` | The owner's Jobs screen, live through `changes.js`. |
+| `changes.js` | Live screens: `Changes.watch( topic , { screen , refresh , hold } )`, one stream per tab. |
 | `webhooks.js` | The owner's Webhooks screen. |
 | `settings.js` | The owner's Settings screen: config.yaml as a form, with a filter, jump links and Use default. |
 | `instances.js` | The owner's Instances screen (control session only), Open, and the seat's Back to Instances. |
@@ -572,6 +573,15 @@ the wait for typing to pause, for any box that loads as you type.
 `jobs.js` is the owner's Jobs screen: each job from `GET /api/owner/jobs`, how
 it last went, when it is next due, and a Run now button
 (`POST /api/owner/jobs/<name>/run`, 202 at once; the list shows the outcome).
+The list is live: `Changes.watch( "jobs" , ... )`, and the server says `jobs`
+when any run starts or finishes, scheduled or not.
+
+`changes.js` calls a watcher's `refresh()` when the server says its topic
+changed: only while its `screen` (a `data-view`) is showing, at most once a
+second, and not while `hold()` is true. It keeps one `EventSource` for the
+whole tab and closes it while the tab is hidden. `Changes.init()` runs in
+app.js before the screens' own `init`. The server half is Live screens in
+`architecture.md`.
 
 `sessions.js` is the sessions list on the Account screen, with `current` marking
 this device. Ending one, or all the others, asks first and is not undoable: a

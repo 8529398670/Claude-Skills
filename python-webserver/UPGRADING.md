@@ -3,6 +3,231 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 9548fd5
+
+Three upgrades; the contract stays 4.
+
+**Upgrade `user-data-copy`: copy one account's data to another (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`).**
+Needs: nothing; it is core. Its files part needs `files`, its themes part `appearance`, its shortcuts part `shortcuts`.
+Marks: `"user_data_copy"`, `register_user_data`, `copy_user_data`, `EVENT_USER_DATA_COPIED`, `copy_files`
+Files: `app/models/user_data.py` (new), `app/models/user_data_files.py` (new, whole-file feature:files),
+`app/routes/user_data.py` (new), `app/tests/test_user_data.py` (new),
+`app/tests/test_user_data_files.py` (new, whole-file feature:files), `app/routes/__init__.py`,
+`app/models/webhooks.py`, `app/routes/account.py`, `app/tests/test_portal_contract.py`,
+`app/tests/test_portal_conformance.py`, `scripts/contract_check.sh`, the generated docs
+
+ProjectPortal's "Duplicate a person" and "Import data from someone" make the
+account on each app and then call this, so the copy gets the person's records
+too (spec AUTH-55 to AUTH-61). The portal uses it only while `/api/me` lists
+`user_data_copy`, so an app without it keeps working: a duplicate there just
+starts empty.
+
+- Copy the four new files from the template as they are (cut
+  `user_data_files.py` and its test in an app without `files`; cut the
+  `# feature:appearance` line, the `# feature:shortcuts` line and the
+  `feature:files` block of `template_parts()` with their features).
+  `user_data` goes in both the import list and `MODULES` of
+  `app/routes/__init__.py`. Run `scripts/api_docs.sh`.
+- `app/models/webhooks.py`: `EVENT_USER_DATA_COPIED = "user.data_copied"`,
+  in `EVENTS` after `EVENT_USER_DELETED` (`# feature:webhooks` app only).
+- `app/routes/account.py`: `found.append("user_data_copy")` last in
+  `capabilities()`, and the field's description ends
+  `..., user_theme, instances, instance_admin_sign_in, user_data_copy.`
+- `app/tests/test_portal_contract.py` asserts `user_data_copy` is listed;
+  `scripts/contract_check.sh` gets the PASS / WARN `user data copy:` lines
+  before `mints=""`, and `test_portal_conformance.py` checks for the PASS line
+  after the `PASS  instance admins:` check.
+- **Then register the app's own records** -- this is the part only the app
+  knows, so read its `app/models/` and ask the user when a kind of record is
+  unclear. Every bucket whose records belong to one person gets a part, in
+  the model's own module (imported at startup), in an order where a record
+  comes after what it points at:
+
+  ```python
+  from app.core.db import Transaction
+  from app.models.user_data import (CopyOptions, IDMap, PartReport, register_user_data,
+                                    register_user_data_not_copied, register_user_data_records)
+  from app.models.users import User
+
+  # A bucket whose records carry user_id and name: new ids, the clash rule and
+  # the id map, in one call. Every other field is copied as it is. Optional:
+  # user_field, name_field, name_max (80).
+  register_user_data_records("playlists", BUCKET_PLAYLISTS)
+
+
+  def copy_entries(tx: Transaction, from_user: User, to_user: User, ids: IDMap, options: CopyOptions) -> PartReport:
+      """A part whose records point at another part's: each copy points at the
+      copied playlist, read from the id map."""
+      report = PartReport()
+      theirs = [record for _, record in tx.all(BUCKET_ENTRIES)
+                if record["user_id"] == from_user.id and record.get("deleted_at") is None]
+      for entry in theirs:
+          playlist = ids.get("playlists", entry["playlist_id"])
+          if playlist is None:
+              report.skipped += 1  # its playlist was skipped as a clash
+              continue
+          new_id = tx.next_sequence(BUCKET_ENTRIES)
+          tx.put(BUCKET_ENTRIES, new_id, {**entry, "id": new_id, "user_id": to_user.id, "playlist_id": playlist})
+          ids.set("entries", entry["id"], new_id)
+          report.copied += 1
+      return report
+
+
+  register_user_data("entries", copy_entries)
+  register_user_data_not_copied("games", "shared with other players")
+  ```
+
+  A part that supports `merge` checks `options.on_name_clash == CLASH_MERGE`,
+  adds the source's items to the target's record of that name, counts it in
+  `report.merged` and calls `report.clash(name)`; `options.suffixed_name`
+  gives the suffixed name otherwise. A part that writes outside the database
+  takes it back with `options.undo(fn)`, and writes nothing there when
+  `options.dry_run`. Records shared between people (a game, a conversation)
+  are `register_user_data_not_copied`, never copied. Anything with a
+  credential or a secret in it is never registered.
+- **Test:** `python -m unittest app.tests.test_user_data app.tests.test_portal_contract`
+  passes (plus `app.tests.test_user_data_files` with `files`). Then copy a real
+  account to a new one with `dry_run` first, and check each part's counts are
+  what the app's records say.
+
+**Upgrade `view-links-and-mirrors`: read-only links to an account, and one account's data kept copied into another (capabilities `view_links`, `user_data_mirror`).**
+Needs: `user-data-copy` first. Both are core; the files part of a mirror needs `files`.
+Marks: `"view_links"`, `"user_data_mirror"`, `view_link_id`, `redeem_view_link`, `view_link_may_call`, `MirrorPart`, `sync_all_mirrors`, `EVENT_MIRROR_CREATED`
+Files: `app/models/view_links.py` (new), `app/models/mirrors.py` (new),
+`app/models/mirror_files.py` (new, whole-file feature:files), `app/routes/view_links.py` (new),
+`app/routes/mirrors.py` (new), `app/tests/test_view_links.py` (new), `app/tests/test_mirrors.py` (new),
+`app/tests/test_mirror_files.py` (new, whole-file feature:files), `app/models/user_data.py`,
+`app/models/sessions.py`, `app/models/credentials.py`, `app/models/webhooks.py`, `app/core/db.py`,
+`app/core/security.py`, `app/core/housekeeping.py`, `app/core/logs.py`, `app/core/middleware.py`,
+`app/routes/__init__.py`, `app/routes/account.py`, `app/routes/mcp_tools_accounts.py`,
+`app/apidocs/generate.py`, `app/tests/test_jobs.py`, `app/tests/test_portal_contract.py`,
+`app/tests/test_portal_conformance.py`, `scripts/contract_check.sh`,
+`static/js/view_links.js` (new), `static/js/mirrors.js` (new), `static/js/api.js`, `static/js/app.js`, `static/js/track.js`,
+`static/index.html`, `static/css/style.css`, `config/language.yaml`, the generated docs
+
+A view link shows one person's account to whoever holds it, read-only, with
+no sign-in ("let Mum see my lists"). A mirror keeps what one account makes
+copied into another, so one account can gather several people's data
+(spec AUTH-62 to AUTH-76).
+
+- `db.py`: buckets `view_links`, `mirrors`, `mirror_links` in `BUCKETS`. No
+  migration: they are created at startup.
+- Copy the eight new files from the template as they are (cut
+  `mirror_files.py` and its test in an app without `files`). `view_links`
+  and `mirrors` go in both the import list and `MODULES` of
+  `app/routes/__init__.py`, which also serves `/view/{credential:path}` the
+  way it serves `/login/`.
+- `sessions.py`: sessions carry `view_link_id`; `load_session` refuses one
+  whose link is revoked, expired or gone.
+- `security.py`: a view link's session acts as `viewer`; `Actor.viewing`,
+  `VIEW_LINK_HIDDEN`, `view_link_may_call`, and a first check in the view-only
+  guard that answers 403 `view_only`; `signing_in` counts `/api/view`.
+  `middleware.py`: `/api/view` in `SIGN_IN_PATHS`, and `/view/` is never a
+  static asset; `logs.py`: `/view/` among the secret path prefixes.
+- `credentials.py`: revoke-all revokes view links; delete-user deletes them
+  and the account's mirrors (`delete_mirrors_for_user_tx`).
+- `user_data.py`: `UserData` gains `mirror` and `not_mirrored`;
+  `register_user_data(name, copy, mirror=None, not_mirrored="")`; themes and
+  shortcuts get `not_mirrored=SETTINGS_NOT_MIRRORED`, files
+  `mirror=FilesMirror()`; `register_user_data_records` parts are mirrored.
+- `housekeeping.py`: purge also purges view links (the note gains
+  `, N view links`); a `mirrors` job every 30 seconds in every database,
+  calling `sync_all_mirrors`. `test_jobs.py` expects both.
+- `account.py`: `"view_links"` and `"user_data_mirror"` after
+  `"user_data_copy"`, both in the capabilities description; `viewing`
+  (`MeViewing | None`) in `/api/me`, with no `login_link` while viewing.
+  `mcp_tools_accounts.py`: `with_view_url`. `generate.py`: `/view/*` among
+  the page routes.
+- `webhooks.py`: `EVENT_MIRROR_CREATED`, `EVENT_MIRROR_DELETED` after
+  `EVENT_USER_DATA_COPIED`.
+- Frontend: the same as go-webserver's entry (the static files and
+  `language.yaml` are the same in both templates).
+- Run `scripts/api_docs.sh`.
+- **The app's own parts.** A `register_user_data_records` part is mirrored
+  with nothing more. A part with its own copy function is left out of
+  mirrors (listed under `not_mirrored`) until it has a mirror; give it one
+  when its records should follow, or `not_mirrored="..."` when they should
+  not. For the `entries` part above:
+
+  ```python
+  from app.models.mirrors import MirrorFields, MirrorSkip, MirrorSync
+
+
+  class EntriesMirror:
+      """Keeps entries in step; each points at its playlist's copy."""
+
+      def fields(self) -> MirrorFields:
+          return MirrorFields(name_field="-")  # entries have no name
+
+      def list(self, tx: Transaction, user: User) -> dict[str, dict]:
+          return {str(record["id"]): record for _, record in tx.all(BUCKET_ENTRIES) if record["user_id"] == user.id}
+
+      def write(self, tx: Transaction, user: User, record_id: str, record: dict, sync: MirrorSync) -> tuple[str, dict]:
+          playlist = sync.other("playlists", str(record["playlist_id"]))
+          if playlist is None:
+              raise MirrorSkip()  # its playlist is not mirrored (yet)
+          new_id = int(record_id) if record_id else tx.next_sequence(BUCKET_ENTRIES)
+          stored = {**record, "id": new_id, "user_id": user.id, "playlist_id": int(playlist)}
+          tx.put(BUCKET_ENTRIES, new_id, stored)
+          return str(new_id), stored
+
+      def delete(self, tx: Transaction, user: User, record: dict, sync: MirrorSync) -> None:
+          tx.delete(BUCKET_ENTRIES, record["id"])
+
+
+  register_user_data("entries", copy_entries, mirror=EntriesMirror())
+  ```
+
+  The engine decides what changed (a hash of each record without its id,
+  owner and name), names copies by the clash rule, links each copy to its
+  original and never mirrors a copy onward; a part only lists, writes and
+  deletes. Something written outside the database is taken back with
+  `sync.undo(fn)`; something removed outside it goes in `sync.after(fn)`.
+- **Test:** `python -m unittest app.tests.test_view_links app.tests.test_mirrors app.tests.test_portal_contract app.tests.test_jobs`
+  passes (plus `app.tests.test_mirror_files` with `files`). Then make a view
+  link on the Account screen, open it in a private window, and check the
+  banner and that nothing can be changed; and mirror a test account into
+  another, change a record, and see it follow within a minute.
+
+**Upgrade `live-screens`: screens refresh themselves when the server says what changed (`GET /api/changes`, `changes.js`).**
+Needs: nothing; it is core. The Jobs screen's use of it needs `jobs`.
+Marks: `changes.Notifier(`, `Changes.watch(`, `still_signed_in`, `tell_everyone_from_thread`, `on_change`
+Files: `app/core/changes.py` (new), `app/routes/changes.py` (new), `app/tests/test_changes.py` (new),
+`static/js/changes.js` (new), `app/core/sse.py`, `app/core/security.py`, `app/core/jobs.py`,
+`app/main.py`, `app/routes/__init__.py`, `app/tests/route_support.py`, `app/tests/test_jobs.py`,
+`static/js/jobs.js`, `static/js/api.js`, `static/js/app.js`, `static/index.html`, the generated docs
+
+- `app/core/sse.py` is core now: drop `whole-file feature:logs` (keep it on
+  `test_sse.py`, which tests the Logs route), and the `# feature:logs` on its
+  import in an app whose Logs feature is cut. New: `Client.accept` (a filter
+  `Hub.join(accept)` takes, asked with the event's name and data, which
+  `publish` now passes), `Hubs.publish_all`, and a client that lost a message
+  to a full queue is sent one `changed` once its queue empties.
+- `app/core/changes.py`: `valid`, `parse` (`^[a-z][a-z0-9_]{0,39}$`, at most 32
+  per page) and a `Notifier` with `tell`, `tell_everyone`,
+  `tell_everyone_from_thread` (through the loop main gives it), `join` and
+  `close`.
+- `GET /api/changes?topics=a,b` (`app/routes/changes.py`), browser session
+  only, `400 bad_topics` for a bad list; `security.still_signed_in` is its
+  re-check. Registered in `app/routes/__init__.py`.
+- `app/main.py`: `CHANGES_LIMIT = 256`; `app.state.changes`; the lifespan sets
+  `notifier.loop` (the `loop = asyncio.get_running_loop()` line loses its
+  `# feature:logs|webhooks`, since it is always needed now) and closes the
+  notifier; `stop_waiting` closes it before the log hubs.
+  `registry.on_change` tells `jobs` to every scope, in a `feature:jobs` block.
+- `jobs.Registry.on_change`, called after a run's start and finish are saved.
+- `static/js/changes.js`, loaded after `fresh.js` in `index.html`;
+  `Changes.init()` in app.js right after `Live.init( me )`; `Api.changesPath`.
+  `jobs.js` drops `refreshMs`, `timer` and its `nav` listener for
+  `Changes.watch( "jobs" , { screen: "jobs" , refresh } )`.
+- `route_support.asgi_request` takes an optional `query`.
+- An app with its own polling screen can move it over the same way: see Live
+  updates in `references/architecture.md`. Leave the app's own screens alone
+  unless the user asks.
+- **Test:** `test_changes`, `test_sse` and `test_jobs` pass. On the Jobs screen,
+  start a job from another tab: the row goes to running and back without a
+  reload.
+
 ## After 6111608
 
 Fixes only; the contract stays 4.

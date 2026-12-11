@@ -584,8 +584,8 @@ listed under "Monitoring" in `architecture.md`.
 
 ## Live updates through a proxy
 
-`/api/owner/logs/stream` is a long-lived response. Two things in front of it can
-get in the way:
+`/api/changes` (any page with a live screen) and `/api/owner/logs/stream` are
+long-lived responses. Two things in front of them can get in the way:
 
 - **Buffering.** The response sends `X-Accel-Buffering: no`, which nginx
   honours. For anything else turn response buffering off for that path, or

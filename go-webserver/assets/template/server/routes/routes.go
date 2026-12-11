@@ -17,6 +17,7 @@ import (
 
 	apidoc "{{MODULE_PATH}}/server/apidoc"
 	brand "{{MODULE_PATH}}/server/brand"
+	changes "{{MODULE_PATH}}/server/changes"
 	config "{{MODULE_PATH}}/server/config"
 	db "{{MODULE_PATH}}/server/db"
 	instances "{{MODULE_PATH}}/server/instances"
@@ -71,6 +72,9 @@ type Handlers struct {
 	// /api/me. Empty when the build had no such file.
 	Skill       string
 	SkillCommit string
+	// Changes tells open pages that something they show has changed (one
+	// stream per page, server/changes), set by main.go. Nil tells nobody.
+	Changes *changes.Notifier
 	// LiveReload is set by main.go when server.live_reload says open pages
 	// hear about frontend changes. Nil, the route does not exist.
 	LiveReload *livereload.Watcher
@@ -194,6 +198,7 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// confirms. See auth.go and join.go.
 	app.Get( "/login/*" , handlers.ShowLoginPage )
 	app.Get( "/i/:scope" , handlers.ShowInstanceSignIn )
+	app.Get( "/view/*" , handlers.ShowViewPage )
 	app.Get( "/join/*" , handlers.ShowJoinPage ) // feature:invite_links
 	// The readable API and MCP references, for an app with no app.repo to
 	// link to (api_docs_md.go).

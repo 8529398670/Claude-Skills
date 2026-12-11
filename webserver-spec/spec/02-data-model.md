@@ -113,6 +113,7 @@ How the sealing is computed (bytes, keys, rotation) is `07-crypto.md`.
   | `api_keys` | revoked, or expired, more than 30 days ago; or deleted more than `RestoreWindow` ago |
   | `invite_links` | revoked, or expired, more than 30 days ago; or deleted more than `RestoreWindow` ago |
   | `webhooks` | deleted more than `RestoreWindow` ago |
+  | `view_links` | revoked, or expired, more than 30 days ago |
   | `webhook_deliveries` | finished more than 7 days ago |
 
   Each step runs as one write transaction (DATA-32).
@@ -307,6 +308,22 @@ before the job runs, so a job that kills the process still spent its turn),
 starts at its first address; a range of one address is that address). `target`,
 `name` (1-80 characters), `created_at`. Applied when the log is read, so
 renaming an address renames its past.
+
+**`view_links`** (core), key: link id. `id`, `user_id`, `label`,
+`secret_hash` (sha256), `max_uses` (0 unlimited), `uses`, `created_by`,
+`created_at`, `expires_at` (zero or absent: never), `last_used_at` *(opt)*,
+`revoked_at` *(opt)*. A session a view link made carries `view_link_id`
+(AUTH-62..68).
+
+**`mirrors`** (core), key: mirror id (sequence). `id`, `from_user_id`,
+`to_user_id`, `two_way`, `on_name_clash`, `created_by`, `created_at`,
+`last_sync_at`, `last_report`, `not_mirrored`, `last_error` (AUTH-69..76).
+
+**`mirror_links`** (core), key: `<mirror id, 20 digits>|<part>|<source id>`.
+`mirror_id`, `part`, `a` (the record on `from_user_id`'s side), `b` (on
+`to_user_id`'s), `a_hash` and `b_hash` (sha256 of each record's JSON without
+its id, owner and name, at the last sync), `a_name`, `b_name`, `origin` (`a`
+or `b`: the side that made the record), `dropped` *(opt)*.
 
 **`meta`** (core): DATA-22.
 

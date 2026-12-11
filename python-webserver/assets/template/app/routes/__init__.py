@@ -49,6 +49,7 @@ from app.routes import (
     api_keys,  # feature:api_keys
     auth,
     brand,
+    changes,
     files,  # feature:files
     invite_links,  # feature:invite_links
     jobs,  # feature:jobs
@@ -57,6 +58,7 @@ from app.routes import (
     mcp_manifest,  # feature:mcp
     meta,
     metrics,  # feature:metrics
+    mirrors,
     openapi,  # feature:openapi
     owner_instances,
     passwords,  # feature:passwords
@@ -67,6 +69,8 @@ from app.routes import (
     team,
     themes,  # feature:appearance
     two_factor,  # feature:two_factor
+    user_data,
+    view_links,
     webhooks,  # feature:webhooks
 )
 from app.routes.api_keys import RequireAPIKeys  # feature:api_keys
@@ -176,6 +180,7 @@ MODULES = [
     api_keys,  # feature:api_keys
     auth,
     brand,
+    changes,
     files,  # feature:files
     invite_links,  # feature:invite_links
     jobs,  # feature:jobs
@@ -184,6 +189,7 @@ MODULES = [
     mcp_manifest,  # feature:mcp
     meta,
     metrics,  # feature:metrics
+    mirrors,
     openapi,  # feature:openapi
     owner_instances,
     passwords,  # feature:passwords
@@ -194,6 +200,8 @@ MODULES = [
     team,
     themes,  # feature:appearance
     two_factor,  # feature:two_factor
+    user_data,
+    view_links,
     webhooks,  # feature:webhooks
 ]
 
@@ -307,10 +315,12 @@ def declared_routes() -> list[Declared]:
 
 def build_routes(static_server: StaticServer, live_reload: Watcher | None = None) -> list[BaseRoute]:
     routes: list[BaseRoute] = [
-        # The pages a login link and an invite link open. Opening one only
+        # The pages a login link, an invite link and a view link open. Opening one only
         # shows a page; the link is spent by the POST that page sends when the
         # person confirms. See auth.py and join.py.
         Route("/login/{credential:path}", static_server.serve_login_page),
+        # A view link's page, the same way: the POST /api/view it sends spends the link.
+        Route("/view/{credential:path}", static_server.serve_login_page),
         Route("/join/{credential:path}", static_server.serve_join_page),  # feature:invite_links
         # An instance's sign-in address: the same page, with the password form
         # set to that scope (spec INST-18).

@@ -3,6 +3,260 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 9548fd5
+
+Three upgrades; the contract stays 4.
+
+**Upgrade `user-data-copy`: copy one account's data to another (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`).**
+Needs: nothing; it is core. Its files part needs `files`, its themes part `appearance`, its shortcuts part `shortcuts`.
+Marks: `"user_data_copy"`, `RegisterUserData`, `CopyUserData`, `EventUserDataCopied`, `copyFiles`
+Files: `server/models/user_data.go` (new), `server/models/user_data_files.go` (new, whole-file feature:files),
+`server/routes/user_data.go` (new), `server/routes/user_data_test.go` (new),
+`server/routes/user_data_files_test.go` (new, whole-file feature:files), `server/models/webhook.go`,
+`server/routes/account.go`, `server/routes/contract_test.go`, `server/routes/portal_conformance_test.go`,
+`scripts/contract_check.sh`, the generated docs
+
+ProjectPortal's "Duplicate a person" and "Import data from someone" make the
+account on each app and then call this, so the copy gets the person's records
+too (spec AUTH-55 to AUTH-61). The portal uses it only while `/api/me` lists
+`user_data_copy`, so an app without it keeps working: a duplicate there just
+starts empty.
+
+- Copy the four new files from the template as they are (cut
+  `user_data_files.go` and its test in an app without `files`; cut the
+  `// feature:appearance`, `// feature:shortcuts` and `// feature:files` lines
+  of `templateUserData()` with their features). Run `scripts/api_docs.sh`.
+- `server/models/webhook.go`: `EventUserDataCopied = "user.data_copied"`,
+  added to `WebhookEvents` after `EventUserDeleted` (`// feature:webhooks` app only).
+- `server/routes/account.go`: `result = append( result , "user_data_copy" )`
+  last in `capabilities()`, and the field's description ends
+  `..., user_theme, instances, instance_admin_sign_in, user_data_copy.`
+- `server/routes/contract_test.go`: `"user_data_copy"` in `wanted`.
+  `scripts/contract_check.sh`: the PASS / WARN `user data copy:` lines before
+  `mints=""`; `portal_conformance_test.go` checks for the PASS line after the
+  `PASS  instance admins:` check.
+- **Then register the app's own records** -- this is the part only the app
+  knows, so read its `server/models/` and ask the user when a kind of record
+  is unclear. Every bucket whose records belong to one person gets a part,
+  in the model's own file, in an order where a record comes after what it
+  points at:
+
+  ```go
+  // A bucket whose records carry user_id and name: new ids, the clash rule
+  // and the id map, in one call. Every other field is copied as it is.
+  func init() {
+  	models.RegisterUserDataRecords( models.UserDataRecords{ Name: "playlists" , Bucket: db.BucketPlaylists } )
+  	models.RegisterUserData( models.UserData{ Name: "entries" , Copy: copyEntries } )
+  	models.RegisterUserDataNotCopied( "games" , "shared with other players" )
+  }
+
+  // copyEntries is a part whose records point at another part's: each copy
+  // points at the copied playlist, read from the id map.
+  func copyEntries( tx *db.Tx , from *models.User , to *models.User , ids *models.IDMap , options models.CopyOptions ) ( report models.PartReport , err error ) {
+  	theirs := []*Entry{}
+  	err = tx.ForEach( db.BucketEntries , func() any { return &Entry{} } , func( _ []byte , item any ) bool {
+  		if entry := item.( *Entry ); entry.UserID == from.ID && entry.Deleted() == false { theirs = append( theirs , entry ) }
+  		return true
+  	} )
+  	if err != nil { return }
+  	for _ , entry := range theirs {
+  		playlist , found := ids.GetID( "playlists" , entry.PlaylistID )
+  		if found == false {
+  			report.Skipped++ // its playlist was skipped as a clash
+  			continue
+  		}
+  		id , seq_err := tx.NextSequence( db.BucketEntries )
+  		if seq_err != nil {
+  			err = seq_err
+  			return
+  		}
+  		made := *entry
+  		made.ID , made.UserID , made.PlaylistID = id , to.ID , playlist
+  		if err = tx.Put( db.BucketEntries , encryption.Uint64ToBytes( id ) , &made ); err != nil { return }
+  		ids.SetID( "entries" , entry.ID , id )
+  		report.Copied++
+  	}
+  	return
+  }
+  ```
+
+  A part that supports `merge` checks `options.OnNameClash == models.ClashMerge`,
+  adds the source's items to the target's record of that name, counts it in
+  `report.Merged` and calls `report.Clash( name )`; `options.SuffixedName`
+  gives the suffixed name otherwise. A part that writes outside the
+  database takes it back with `options.Undo( fn )`, and writes nothing there
+  when `options.DryRun`. Records shared between people (a game, a
+  conversation) are `RegisterUserDataNotCopied`, never copied. Anything with
+  a credential or a secret in it is never registered.
+- **Test:** `go test ./server/routes -run 'Copy|Copied|Clash|Suffix|DryRun|MeSaysTheContract|ContractCheck'`
+  passes. Then copy a real account to a new one with `dry_run` first, and
+  check each part's counts are what the app's records say.
+
+**Upgrade `view-links-and-mirrors`: read-only links to an account, and one account's data kept copied into another (capabilities `view_links`, `user_data_mirror`).**
+Needs: `user-data-copy` first. Both are core; the files part of a mirror needs `files`.
+Marks: `"view_links"`, `"user_data_mirror"`, `ViewLinkID`, `RedeemViewLink`, `ViewLinkMayCall`, `MirrorPart`, `SyncAllMirrors`, `EventMirrorCreated`
+Files: `server/models/view_link.go` (new), `server/models/mirror.go` (new),
+`server/models/mirror_files.go` (new, whole-file feature:files), `server/routes/view_links.go` (new),
+`server/routes/mirrors.go` (new), `server/routes/view_links_test.go` (new), `server/routes/mirrors_test.go` (new),
+`server/routes/mirror_files_test.go` (new, whole-file feature:files), `server/models/user_data.go`,
+`server/models/session.go`, `server/models/credentials.go`, `server/models/webhook.go`, `server/db/db.go`,
+`server/security/security.go`, `server/middleware/middleware.go`, `server/logs/redact.go`,
+`server/jobs/housekeeping.go`, `server/routes/account.go`,
+`server/routes/routes.go`, `server/routes/mcp_tools_accounts.go`, `server/routes/api_docs_test.go`,
+`server/routes/contract_test.go`, `server/routes/portal_conformance_test.go`, `scripts/contract_check.sh`,
+`static/js/view_links.js` (new), `static/js/mirrors.js` (new), `static/js/api.js`, `static/js/app.js`, `static/js/track.js`,
+`static/index.html`, `static/css/style.css`, `config/language.yaml`, the generated docs
+
+A view link shows one person's account to whoever holds it, read-only, with
+no sign-in ("let Mum see my lists"). A mirror keeps what one account makes
+copied into another, so one account can gather several people's data.
+
+- `db.go`: buckets `BucketViewLinks`, `BucketMirrors`, `BucketMirrorLinks`, in
+  `bucketNames`. No migration: they are created at startup.
+- `view_link.go`: `IssueViewLink`, `RedeemViewLink`, `ListViewLinks`,
+  `RevokeViewLink`, `GetViewLink`, `PurgeViewLinks`, and for other files
+  `revokeViewLinksForUserTx`, `deleteViewLinksForUserTx`, `viewLinkSessionDead`.
+- `session.go`: `Session.ViewLinkID`; `LoadSession` refuses a session whose
+  link is dead, next to `keyBornSessionDead`.
+- `security.go`: `resolveSession` caps a view link's session at
+  `RoleViewer`; `Actor.Viewing`, `viewLinkHidden`, `ViewLinkMayCall`, and a
+  first check in `ViewOnly` that answers 403 `view_only` for anything a view
+  may not do; `signingIn` counts `/api/view`. `middleware.go`: `/api/view`
+  in `signInPaths`, and `/view/` ruled out in `staticAsset`; `redact.go`:
+  `/view/` in `secretPathPrefixes`, so a view link never reaches the log.
+- `credentials.go`: `revokeAllCredentials` revokes view links; `DeleteUser`
+  deletes them and the account's mirrors (`deleteMirrorsForUserTx`).
+- `user_data.go`: `UserData` gains `Mirror MirrorPart` and `NotMirrored`;
+  themes and shortcuts get `NotMirrored: settingsNotMirrored`, files
+  `Mirror: filesMirror{}`; `RegisterUserDataRecords` sets `Mirror: records`.
+- `housekeeping.go`: `purge` calls `PurgeViewLinks`; a `mirrors` job every
+  `tick` (30 seconds), `PerScope( manager , syncMirrors )`.
+- `routes.go`: `app.Get( "/view/*" , handlers.ShowViewPage )` beside
+  `/i/:scope`; `api_docs_test.go`: `"GET /view/*"` in `notDocumented`.
+  `mcp_tools_accounts.go`: `withViewURL`. `account.go`: `"view_links"` and
+  `"user_data_mirror"` after `"user_data_copy"`, both in the capabilities
+  description, and `viewing` (`meViewing`) in `/api/me`, with no
+  `login_link` while viewing.
+- `webhook.go`: `EventMirrorCreated`, `EventMirrorDeleted`, after
+  `EventUserDataCopied` in both places.
+- Frontend: take the template's `view_links.js` and `mirrors.js`, and its
+  additions to `api.js`, `app.js` (`viewCredential`, `renderViewConfirm`,
+  `showViewing`, the Users row buttons for a person's account only,
+  `Keys`/`Portal`/`Sessions` skipped while viewing), `track.js` (off while
+  viewing), `index.html` (`data-sign-in` on `mcp-panel`, the viewing banner, `view-confirm`, the View links
+  card, `user-view-links`, `user-mirrors`, the script tags, `data-sign-in` on
+  the sign-in cards), `style.css` (`[data-viewing] [data-sign-in]`) and
+  `language.yaml` (`view_confirm`, `view_links`, `mirrors`, `app.viewing_*`,
+  `admin.view_links_button`, `admin.mirrors_button`).
+- Run `scripts/api_docs.sh` for the route table and the docs.
+- **The app's own parts.** A part registered with `RegisterUserDataRecords`
+  is mirrored with nothing more. A part with its own `Copy` is left out of
+  mirrors (listed under `not_mirrored`) until it has a `Mirror`. Give it one
+  when the records should follow; say `NotMirrored: "..."` when they should
+  not. For the `entries` part above:
+
+  ```go
+  // entriesMirror keeps entries in step; each points at its playlist's copy.
+  type entriesMirror struct{}
+
+  func ( entriesMirror ) MirrorFields() ( fields models.MirrorFields ) {
+  	fields = models.MirrorFields{ NameField: "-" } // entries have no name
+  	return
+  }
+
+  func ( entriesMirror ) MirrorList( tx *db.Tx , user *models.User ) ( records map[ string ]models.MirrorRecord , err error ) {
+  	records = map[ string ]models.MirrorRecord{}
+  	err = tx.ForEach( db.BucketEntries , func() any { return &models.MirrorRecord{} } , func( _ []byte , item any ) bool {
+  		record := *item.( *models.MirrorRecord )
+  		var owner , id uint64
+  		json.Unmarshal( record[ "user_id" ] , &owner )
+  		json.Unmarshal( record[ "id" ] , &id )
+  		if owner == user.ID { records[ strconv.FormatUint( id , 10 ) ] = record }
+  		return true
+  	} )
+  	return
+  }
+
+  func ( entriesMirror ) MirrorWrite( tx *db.Tx , user *models.User , id string , record models.MirrorRecord , sync *models.MirrorSync ) ( new_id string , stored models.MirrorRecord , err error ) {
+  	var playlist uint64
+  	json.Unmarshal( record[ "playlist_id" ] , &playlist )
+  	other , found := sync.Other( "playlists" , strconv.FormatUint( playlist , 10 ) )
+  	if found == false {
+  		err = models.ErrMirrorSkip // its playlist is not mirrored (yet)
+  		return
+  	}
+  	number , _ := strconv.ParseUint( id , 10 , 64 )
+  	if id == "" {
+  		if number , err = tx.NextSequence( db.BucketEntries ); err != nil { return }
+  	}
+  	stored = models.MirrorRecord{}
+  	for field , value := range record { stored[ field ] = value }
+  	stored[ "id" ] , _ = json.Marshal( number )
+  	stored[ "user_id" ] , _ = json.Marshal( user.ID )
+  	stored[ "playlist_id" ] = json.RawMessage( other )
+  	new_id = strconv.FormatUint( number , 10 )
+  	err = tx.Put( db.BucketEntries , encryption.Uint64ToBytes( number ) , stored )
+  	return
+  }
+
+  func ( entriesMirror ) MirrorDelete( tx *db.Tx , user *models.User , record models.MirrorRecord , sync *models.MirrorSync ) ( err error ) {
+  	var id uint64
+  	json.Unmarshal( record[ "id" ] , &id )
+  	err = tx.Delete( db.BucketEntries , encryption.Uint64ToBytes( id ) )
+  	return
+  }
+
+  // and register it: models.UserData{ Name: "entries" , Copy: copyEntries , Mirror: entriesMirror{} }
+  ```
+
+  The engine decides what changed (a hash of each record without its id,
+  owner and name), names copies by the clash rule, links each copy to its
+  original and never mirrors a copy onward; a part only lists, writes and
+  deletes. Something written outside the database is taken back with
+  `sync.Undo( fn )`; something removed outside it goes in `sync.After( fn )`.
+- **Test:** `go test ./server/routes -run 'ViewLink|Mirror|RevokingEverything|MeSaysTheContract|ContractCheck|Conformance'`
+  passes. Then make a view link on the Account screen, open it in a private
+  window, and check the banner and that nothing can be changed; and mirror a
+  test account into another, change a record, and see it follow within a
+  minute.
+
+**Upgrade `live-screens`: screens refresh themselves when the server says what changed (`GET /api/changes`, `changes.js`).**
+Needs: nothing; it is core. The Jobs screen's use of it needs `jobs`.
+Marks: `changes.New(`, `Changes.watch(`, `StillSignedIn`, `TellEveryone`, `OnChange`
+Files: `server/changes/changes.go` (new), `server/changes/changes_test.go` (new),
+`server/routes/changes.go` (new), `static/js/changes.js` (new), `server/stream/stream.go`,
+`server/stream/stream_test.go`, `server/security/security.go`, `server/routes/routes.go`,
+`main.go`, `server/jobs/jobs.go`, `server/jobs/jobs_test.go`, `server/routes/jobs.go`,
+`static/js/jobs.js`, `static/js/api.js`, `static/js/app.js`, `static/index.html`, the generated docs
+
+- `server/stream` is core now: drop `whole-file feature:logs` from `stream.go` and
+  `stream_test.go`, and the `// feature:logs` from the `stream` import lines in an
+  app whose Logs feature is cut (it is needed either way). New: `ServeOnly` (a
+  per-client `accept` filter that `Publish` honours), `Hubs.PublishAll`, and a
+  client that lost an event to a full queue gets one `changed` once the queue
+  empties. `Serve` is unchanged for callers.
+- `server/changes`: a `Notifier` with `Tell( scope , topic )`,
+  `TellEveryone( topic )`, `Serve` and `Close`, plus `Valid` and `Parse` for
+  topics (`^[a-z][a-z0-9_]{0,39}$`, at most 32 per page). Nil-safe.
+- `GET /api/changes?topics=a,b` (`server/routes/changes.go`), browser session
+  only, `400 bad_topics` for a bad list; `Guard.StillSignedIn( raw cookie )` is
+  its re-check. `Handlers.Changes`; main.go makes it with `changesLimit = 256`
+  right after `routes.New`, and closes it on shutdown before the log stream.
+- `jobs.Registry.OnChange`, called after a run's start and finish are saved;
+  main.go sets it to `notifier.TellEveryone( "jobs" )` (`// feature:jobs`).
+- `static/js/changes.js`, loaded after `fresh.js` in `index.html`;
+  `Changes.init()` in app.js right after `Live.init( me )`; `Api.changesPath`.
+  `jobs.js` drops `refreshMs`, `timer` and its `nav` listener for
+  `Changes.watch( "jobs" , { screen: "jobs" , refresh } )`.
+- An app with its own polling screen can move it over the same way: see Live
+  updates in `references/architecture.md`. Leave the app's own screens alone
+  unless the user asks.
+- Run `scripts/api_docs.sh` for the route table and the docs.
+- **Test:** `go test ./server/stream ./server/changes ./server/jobs` passes. On
+  the Jobs screen, start a job from another tab: the row goes
+  to running and back without a reload. With the screen not showing, nothing is
+  fetched until it is opened.
+
 ## After 6111608
 
 Fixes only; the contract stays 4.

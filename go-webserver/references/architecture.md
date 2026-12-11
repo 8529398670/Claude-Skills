@@ -1335,8 +1335,85 @@ restart from zero with the process, which Prometheus expects.
 
 ## Live updates
 
+### Live screens: the way to add one
+
+A screen that should show what other people (or background jobs) change, without
+anyone pressing refresh, needs two lines: one where the change happens, one on the
+screen. The Jobs screen is the worked example.
+
+```go
+// Wherever the thing changes, after it is saved. Never blocks; a nil
+// Notifier (a test) tells nobody.
+handlers.Changes.Tell( security.ScopeFrom( c ) , "orders" )
+
+// Something that belongs to the whole server rather than one instance, such
+// as the background jobs (main.go):
+registry.OnChange = func( string ) { notifier.TellEveryone( "jobs" ) }
+```
+
+```js
+// In the screen's init(): refresh is the function that already loads the list.
+Changes.watch( "orders" , { screen: "orders" , refresh: () => this.refresh() } );
+```
+
+**It sends a nudge, not the data.** On the wire a change is `event: change`
+with `data: orders`, and nothing else. The page reads the list again through
+the route it always uses, so access checks, paging, search and decryption stay
+in one place, and a lost nudge costs nothing. That is also why a nudge can go
+to every page in the scope: it says no more than "look again". The route
+behind the topic still decides what each person may read.
+
+**A topic is a fixed word chosen in code**: `^[a-z][a-z0-9_]{0,39}$`, like
+`orders` or `team`. Never an id or a name, because it goes to everyone in the
+scope who watches it. `Tell` logs and drops anything else. To make one row live
+rather than the whole list, the list is still the unit: re-reading a page of
+rows is cheap, and the screen keeps what it shows consistent.
+
+**What `changes.js` does, so a screen does not have to:**
+
+- One `EventSource` per tab, at `GET /api/changes?topics=jobs,orders`, carrying
+  every topic the tab watches. A browser allows about six connections per
+  server over HTTP/1.1, so a stream per screen would run out. The server sends
+  a page only the topics it asked for.
+- A burst is one refresh: at most one per `waitMs` (1 s) per watcher, and the
+  last nudge always gets one. Two nudges arriving while a refresh is running
+  make one more refresh after it.
+- `screen` is the watcher's `data-view`. While that screen is not showing,
+  nothing is read; it is marked, and refreshed when it is opened. Leave
+  `screen` out for something that is always on the page (a badge, a count).
+- `hold: () => bool` holds a refresh off while it would get in the way: a row
+  being edited, an open form. It is tried again after `waitMs`.
+- A hidden tab closes its stream after 30 seconds, and reopens it when shown.
+  Every connection starts with `event: changed`, which marks every watcher, so
+  whatever happened in between is read once.
+- If the server refuses the stream (signed out, or over `changesLimit`), it
+  tries again a minute later. Until then every watcher counts as changed when
+  its screen is opened, which is how the screens behaved before.
+- `watch` returns a function that stops watching, for a watcher that does not
+  live as long as the page.
+
+**On the server**, `server/changes` keeps one `stream.Hub` per scope, so what a
+page hears never crosses instances. `changesLimit` (256 in main.go) bounds open
+pages per scope: each holds a connection and a goroutine while it is showing.
+The route is a browser session only (`EventSource` cannot send an
+`Authorization` header), and `Guard.StillSignedIn` re-checks the session every
+15 seconds. A script holding an API key asks the route it cares about instead.
+A hub lives in this process, so it reaches nobody connected to another: fine
+for one server, and the reason a second server behind a load balancer would
+need a shared bus (Postgres `LISTEN`/`NOTIFY`, Redis) before nudges reach
+everyone.
+
+**Not for**: something that must arrive (a message, a payment): the page reads
+its state, it is never handed it. Or two people editing the same record at
+once: live screens show the last save, they do not merge, so check a
+version or an `updated_at` on save if that matters.
+
+### Underneath: server/stream
+
 `server/stream` pushes server-sent events to a page: an `EventSource` there, a
-`stream.Hub` here. The Logs screen's Live button is the worked example.
+`stream.Hub` here. `server/changes` is built on it, and the Logs screen's Live
+button uses it directly, with a hub of its own, because its check is the log
+reader's rather than anyone signed in.
 
 ```go
 // main.go: one set of hubs per topic, a hub for each scope, closed on
@@ -1384,7 +1461,8 @@ A stream is unlike a normal request in four ways, all handled in `Serve`:
 again", and the page reads through the same route as always, which is what keeps
 search, paging and decryption in one place, and means a dropped event loses
 nothing. Each client's queue holds 16 events and drops the rest, so an event that
-must arrive needs another way to be caught up.
+must arrive needs another way to be caught up. A client that lost one gets a
+`changed` once its queue empties, so it looks again at everything.
 
 The first event is `changed`, which covers anything missed between the page's
 last read and connecting. A hub lives in this process, so it reaches nobody

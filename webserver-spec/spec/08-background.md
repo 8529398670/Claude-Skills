@@ -50,11 +50,12 @@ instance with that instance's `Store` (INST-7).
 
   | Name | Does | Present when |
   |---|---|---|
-  | `purge` | in this order: expires accounts past their expiry; removes expired sessions and login links; then dead API keys, dead invite links, expired two-factor challenges, and webhook rows (deleted endpoints past their undo window, deliveries finished more than 7 days ago) | always; each cleaner only with its feature |
+  | `purge` | in this order: expires accounts past their expiry; removes expired sessions and login links, and view links revoked or expired more than 30 days ago; then dead API keys, dead invite links, expired two-factor challenges, and webhook rows (deleted endpoints past their undo window, deliveries finished more than 7 days ago) | always; each cleaner only with its feature |
   | `prune-logs` | LOG-23 | logs enabled when the process started |
   | `backup` | BAK-11 | feature `backups` |
   | `files` | FILE-24 | feature `files` (runs with the switch off) |
   | `webhooks` | HOOK-14, **every 60 seconds** | feature `webhooks` |
+  | `mirrors` | AUTH-75: syncs every mirror, **every 30 seconds** | always |
 
   A job whose feature switch is off MUST do nothing and report a note saying so
   (`switched off`, `off`), not fail.
@@ -74,7 +75,7 @@ instance with that instance's `Store` (INST-7).
   soft-delete pair. It is managed only by the owner, in a browser session; there
   are no MCP tools for it.
 - **HOOK-3** The event names are exactly: `user.created`, `user.disabled`,
-  `user.deleted`, `api_key.created`, `api_key.revoked`, `invite_link.created`,
+  `user.deleted`, `user.data_copied`, `mirror.created`, `mirror.deleted`, `api_key.created`, `api_key.revoked`, `invite_link.created`,
   `invite_link.revoked`, `job.failed`, `file.uploaded`, `file.deleted`.
   `webhook.test` exists only for HOOK-15 and is never subscribable. An endpoint
   subscribes to a list of names, or to `*`, which means every event except
@@ -89,6 +90,9 @@ instance with that instance's `Store` (INST-7).
   | `user.created` | `user_id`, `display_name`, `role`, and `invite_link_id` when it came from an invite |
   | `user.disabled` | `user_id`, `disabled` |
   | `user.deleted` | `user_id` |
+  | `user.data_copied` | `from_user_id`, `to_user_id`, `parts` (`[{name, copied, merged, skipped}]`, AUTH-60); never on a dry run |
+  | `mirror.created` | `mirror_id`, `from_user_id`, `to_user_id`, `two_way` (AUTH-76) |
+  | `mirror.deleted` | `mirror_id`, `from_user_id`, `to_user_id`, `removed` |
   | `api_key.created` | `key_id`, `user_id`, `name`, `role`, and `created_by` when a key made it |
   | `api_key.revoked` | `key_id`, `user_id` |
   | `invite_link.created` | `link_id`, `label` |
@@ -302,13 +306,16 @@ instance with that instance's `Store` (INST-7).
 
 ### Live updates
 
-- **LIVE-1** Two kinds of server-sent stream exist: the owner's log stream and,
-  while developing, the frontend reload. Both MUST be cheap and closable.
-- **LIVE-2** One hub carries event streams. It MUST serve at most 8 clients at
-  once; a ninth gets 503 with JSON `{"error":"too many live streams"}`. Each
-  client has a queue of 16 messages, and a nudge for a client whose queue is
-  full is dropped rather than waited for: a stream carries "something changed",
-  not data.
+- **LIVE-1** Three kinds of live update exist: the page's change stream
+  (LIVE-8), the owner's log stream, and, while developing, the frontend reload.
+  All MUST be cheap and closable.
+- **LIVE-2** A hub carries event streams. The log stream's hub MUST serve at
+  most 8 clients at once, and the change stream's at most 256 per scope; one
+  more gets 503 with JSON `{"error":"too many live streams"}`. Each client has
+  a queue of 16 messages, and a nudge for a client whose queue is full is
+  dropped rather than waited for: a stream carries "something changed", not
+  data. A client that lost one MUST get one `event: changed` / `data: 1`
+  frame once its queue has emptied.
 - **LIVE-3** A stream response has `Content-Type: text/event-stream`,
   `Cache-Control: no-store` and `X-Accel-Buffering: no`. It starts with
   `retry: 5000` (a blank line ends it) and one `event: changed` / `data: 1`
@@ -324,6 +331,17 @@ instance with that instance's `Store` (INST-7).
   entries are flushed, at most once per second. The page then re-reads through
   the normal Logs routes. Its access check is that the session still belongs to
   the owner.
+- **LIVE-8** `GET /api/changes?topics=<a,b,...>` (browser session only, anyone
+  signed in) is the one stream a page keeps open for its live screens. A topic
+  matches `^[a-z][a-z0-9_]{0,39}$`; the list is comma-separated, duplicates
+  ignored, 1 to 32 topics, else `400` with error `bad_topics`. After LIVE-3's
+  opening frame, each change is `event: change` with the topic as its data,
+  sent only to pages that asked for that topic, and only within the scope it
+  happened in, except a change to the whole server (the jobs), which goes to
+  every scope. The page re-reads through the normal routes. Its access check
+  is that the session is still valid and its account not disabled.
+- **LIVE-9** The background job registry says `jobs` (LIVE-8) to every scope
+  after a run's start is saved and again after its finish is saved.
 - **LIVE-7** Frontend live reload is `GET /api/live?boot=<id>&since=<stamp>`: a
   long poll of up to 25 seconds, answered `Cache-Control: no-store` with `{boot,
   stamp, changed}`. `boot` is new on each process start; a page whose `boot`
@@ -513,6 +531,7 @@ stopped`; flush logger; close control socket and database.
 | Payload key order and `created_at` | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
 | Log writer | `server/logs/writer.go`, `store.go`, `entry.go`, `redact.go`, `query.go`, `off.go`; `server/middleware/request_log.go`, `request_id.go`; `server/models/ip_name.go`; `server/routes/logs.go`, `audit.go` | `app/core/logs.py`, `request_log.py`, `request_id.py`; `app/models/ip_names.py`; `app/routes/logs.py` |
 | SSE hub | `server/stream/stream.go`; log stream in `server/routes/logs.go` (`streamLogs`) | `app/core/sse.py`; log stream in `app/routes/logs.py` |
+| Change stream | `server/changes/changes.go`; `server/routes/changes.go` (`streamChanges`); `Guard.StillSignedIn`; page side `static/js/changes.js` | `app/core/changes.py`; `app/routes/changes.py` (`stream_changes`); `security.still_signed_in`; page side `static/js/changes.js` |
 | Live reload | `server/livereload/livereload.go`; polls from construction; walks hidden directories but ignores dotfiles | `app/core/live_reload.py`; polling starts at the first request; skips hidden directories |
 | Maintenance | `server/middleware/maintenance.go` | `app/core/maintenance.py` |
 | Metrics | `server/metrics/` | `app/core/metrics.py` (`go_float` reproduces Go's `%g`, so the text is the same) |

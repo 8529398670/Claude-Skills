@@ -122,6 +122,158 @@ in, are `04-api-keys-mcp.md`.
   App records that hold a `user_id` are the app's decision (delete in the same
   transaction, or render a missing user as `#<id>`).
 
+### Copying an account's data (capability `user_data_copy`)
+
+What a person made inside the app (AUTH-24's app records) can be copied to
+another account in the same database: what ProjectPortal's "Duplicate a
+person" and "Import data from someone" call after making the account.
+
+- **AUTH-55** `POST /api/admin/users/{user_id}/copy-from` (role ADMIN; a
+  session, an admin key or the portal's service account key; MCP tool
+  `admin_copy_user_data`) copies the data of `from_user_id` to `user_id`. Body
+  `{from_user_id, on_name_clash?, dry_run?}`. `/api/me` lists `user_data_copy`
+  whenever the route exists; the contract stays 4.
+- **AUTH-56** Refusals, in this order: 400 `invalid` when `from_user_id` is
+  `user_id`, or `on_name_clash` is not `suffix`, `merge` or `skip`; 404 when
+  either account does not exist; 409 `conflict` when either is the owner, an
+  owner seat (INST-21) or a service account; 403 `owner_protected` /
+  `owner_required` when AUTH-26 refuses the caller on either account (the
+  same check as reissue-login).
+- **AUTH-57** What is copied is a list of **parts**, each one kind of record,
+  in registration order: the template's own first (`themes` with feature
+  `appearance`, `shortcuts` with `shortcuts`, `files` with `files`), then the
+  app's (`12-structure.md`). All parts run in **one transaction**: a part that
+  fails leaves nothing of any part behind. A later part may point its copies
+  at an earlier part's copies through the id map (old id to new id, per part).
+- **AUTH-58** Every copy is a new record with a new id, owned by the target;
+  the source is never changed. Never copied: sessions, API keys, login and
+  invite links, webhooks, the password, the PIN, two-factor. Themes and
+  shortcuts are copied only to an account that has none of its own (the
+  target's own are never replaced). Each file gets a new id and a new file
+  key, its bytes sealed again under that key (`06-files.md`), so deleting one
+  copy never touches the other; a file whose bytes are missing is skipped.
+  The copy is not held to the target's file quota.
+- **AUTH-59** A record whose name the target already has (trimmed, in any
+  case) follows `on_name_clash`: `suffix` (the default) copies it with
+  ` (from <source display name>)` added, cut to the field's limit and numbered
+  (` (from Alice 2)`) while that is taken too; a file's suffix goes before its
+  extension. `merge` puts the copied items into the target's record of that
+  name where the part supports it, and is `suffix` elsewhere (files, the
+  common-case helper). `skip` leaves it out.
+- **AUTH-60** Reply (200, the same for a dry run): `{dry_run, parts: [{name,
+  copied, merged, skipped, clashes}], not_copied: [{name, reason}]}`. `parts`
+  and `not_copied` are always arrays, in registration order. `clashes` lists
+  the source's names that clashed, at most 50. A part registered as not
+  copied (records shared between people: a game, a conversation) is listed
+  under `not_copied` with its reason, and nothing of it is copied.
+- **AUTH-61** `dry_run: true` runs every part and throws the transaction
+  away: it writes nothing, files' bytes included, sends no event and writes
+  no audit entry. A real copy writes the audit entry `user data copied` (with
+  the actor fields) and the webhook event `user.data_copied` (HOOK-4).
+
+### View links (capability `view_links`)
+
+A view link opens one account read-only for whoever holds it, with no account
+and no sign-in of their own: "look at what Alice sees".
+
+- **AUTH-62** Routes: `GET`/`POST /api/account/view-links` and
+  `POST /api/account/view-links/{link_id}/revoke` (SESSION_ONLY: a person's
+  own links); `GET`/`POST /api/admin/users/{user_id}/view-links` and
+  `POST /api/admin/users/{user_id}/view-links/{link_id}/revoke` (role ADMIN, a
+  session or an admin key, the portal's included; MCP tools
+  `admin_list_view_links`, `admin_create_view_link`, `admin_revoke_view_link`).
+  The admin routes follow AUTH-26; the owner seat and service accounts get
+  none (409). `/api/me` lists `view_links` always.
+- **AUTH-63** Options, the same at every door: `label` (at most 80
+  characters), `max_uses` (absent or 0 unlimited, else 1-1000),
+  `expires_in_minutes` (absent 7 days, 0 never, at most 365 days); anything
+  else is 400 `invalid`. An account may hold any number of links. The reply
+  is `{view_path: "/view/<credential>", link}`, shown once; a link is listed
+  as `{id, user_id, label, max_uses, uses, created_by, created_at, expires_at,
+  last_used_at, revoked_at, live}`, newest first. Revoked and expired links
+  stay listed 30 days, then `purge` drops them.
+- **AUTH-64** The credential is AUTH-1's shape, its secret random and stored
+  as sha256 (AUTH-3). `GET /view/{credential...}` only serves `index.html`
+  with `Referrer-Policy: no-referrer` and spends nothing (as AUTH-16); the
+  page asks to confirm, warns that a signed-in visitor will be signed out of
+  their own account, then POSTs `{credential}` to `POST /api/view` (public,
+  same-origin, AUTH-46).
+- **AUTH-65** Redeeming runs in one write transaction: the link exists, the
+  secret matches, it is not revoked, expired or used up, and the account is
+  enabled and a person; then `uses++`, `last_used_at`, and a new session
+  marked with the link id, ending no later than the link. The browser's old
+  session ends (AUTH-10). A view never asks for a two-factor code. Every
+  failure is 400 `invalid view link` (AUTH-5). The activity log gets `view
+  link used` with the address; making and revoking a link are logged too.
+- **AUTH-66** A view link's session acts with role `viewer` whatever the
+  account's role, so HTTP-12 refuses every write. On top of that it may not
+  read, and gets 403 `view_only` on, the account's sign-in settings:
+  `/api/account/sessions*`, `/api/account/login-link*`,
+  `/api/account/view-links*`, `/api/account/two-factor*`,
+  `/api/account/password*`, `/api/account/pin*`, `/api/keys*` (and their
+  `/api/bulk/` forms). It may sign out. `/api/me` carries
+  `viewing: {link_id, label}` and no `login_link`.
+- **AUTH-67** Revoking a link ends every session it made, at once; its
+  expiry ends them on their next request. A link that is used up opens no
+  more views, and those it opened stay until it is revoked or expires.
+  Revoking all of an account's credentials (AUTH-21) revokes its view links;
+  deleting the account deletes them; disabling it stops every view.
+- **AUTH-68** A view link's sessions are the account's sessions: they show on
+  its devices list, and ending all its other sessions ends them.
+
+### Mirrors (capability `user_data_mirror`)
+
+A mirror keeps one account's data copied into another, and the copies
+current, so one account can gather what several others make. It is built on
+AUTH-57's parts.
+
+- **AUTH-69** Routes (role ADMIN: a session, an admin key or the portal's
+  service account key; MCP tools in brackets): `POST /api/admin/mirrors`
+  `{from_user_id, to_user_id, two_way?, on_name_clash?}`
+  (`admin_create_mirror`); `GET /api/admin/mirrors?user_id=` (every mirror,
+  or those the account is on; `admin_list_mirrors`);
+  `POST /api/admin/mirrors/{mirror_id}/sync` (`admin_sync_mirror`);
+  `POST /api/admin/mirrors/{mirror_id}/delete` `{remove_copies?}`
+  (`admin_delete_mirror`). The mirrored people are not told. `/api/me` lists
+  `user_data_mirror` always.
+- **AUTH-70** Creating refuses as AUTH-56 does, for both accounts, plus 409
+  `conflict` when the two already have a mirror in either direction. It runs
+  the first sync at once and answers `{mirror}`. A mirror is `{id,
+  from_user_id, to_user_id, two_way, on_name_clash, created_by, created_at,
+  last_sync_at, last_report: [{name, copied, updated, deleted, conflicts,
+  skipped}], not_mirrored: [{name, reason}], last_error}`.
+- **AUTH-71** A part is mirrored when it can list one account's records,
+  write one and delete one; the common-case helper's parts can, and `files`
+  can. `themes` and `shortcuts` are not mirrored (each account keeps its own
+  settings); a part that is not mirrored is listed under `not_mirrored`.
+- **AUTH-72** A sync runs every part of one mirror in one transaction. Each
+  copy is linked to its original. A record the source side makes is copied
+  as a new record (AUTH-58), its name by AUTH-59 (`merge` is `suffix` here;
+  under `skip` a clashing record is skipped and tried again next sync). A
+  change to the original is written over the copy, keeping the copy's own
+  name unless the original's name changed. A deleted original deletes the
+  copy; a soft delete or restore is an ordinary change.
+- **AUTH-73** One-way, a change the target makes to a copy stays until the
+  original next changes, and a copy the target deletes stays deleted. With
+  `two_way`, the target's own records are mirrored back to the source the
+  same way, a change to either side of a pair is written to the other, and a
+  delete on either side deletes the other; when both sides changed since the
+  last sync, the side with the later `updated_at` wins (the source when
+  either has none) and the sync counts a conflict.
+- **AUTH-74** A record that arrived through any mirror is never mirrored
+  onward: mirrors neither chain (A to B to C) nor loop. Gathering several
+  accounts into one is one mirror from each.
+- **AUTH-75** Every mirror is synced by the background job `mirrors`, every
+  30 seconds, in every database (INST-9); `sync` runs one now and answers
+  `{mirror}`. A failed sync changes nothing, keeps its error in
+  `last_error`, and is tried again.
+- **AUTH-76** Deleting a mirror keeps its copies as ordinary records, unless
+  `remove_copies`, which deletes every copy it made on either side and
+  answers how many (`{ok, removed}`). Deleting either account deletes its
+  mirrors and leaves the copies. Creating and deleting write the audit
+  entries `mirror created` and `mirror deleted`, and the webhook events
+  `mirror.created` and `mirror.deleted` (HOOK-4); a sync sends none.
+
 ### The owner
 
 The rules in this part describe one database. With instances
@@ -296,6 +448,9 @@ POST /api/login/password
 | Sessions | `server/models/session.go`; cookie in `server/security/security.go` | `app/models/sessions.py`; cookie in `app/core/security.py` |
 | Login links | `server/models/login_token.go`, `server/routes/auth.go` | `app/models/login_tokens.py`, `app/routes/auth.py` |
 | Owner rules | `server/models/owner.go` (`mayActOnTx`, `EnsureOwner`) | `app/models/users.py` |
+| Copying an account's data (AUTH-55..61) | `server/models/user_data.go` (`CopyUserData`, the registry), `user_data_files.go`; `server/routes/user_data.go` | `app/models/user_data.py`; `app/routes/user_data.py` |
+| View links (AUTH-62..68) | `server/models/view_link.go`; `server/routes/view_links.go`; the role cap and the hidden routes in `server/security/security.go` (`resolveSession`, `ViewLinkMayCall`) | `app/models/view_links.py`; `app/routes/view_links.py`; the same in `app/core/security.py` |
+| Mirrors (AUTH-69..76) | `server/models/mirror.go` (the engine, `MirrorPart`), `mirror_files.go`; `server/routes/mirrors.go`; job `mirrors` in `server/jobs/housekeeping.go` | `app/models/mirrors.py`, `mirror_files.py`; `app/routes/mirrors.py`; job `mirrors` in `app/core/jobs.py` |
 | Revoke / delete | `server/models/credentials.go` | `app/models/credentials.py` |
 | Invite links, PIN | `server/models/invite_link.go`, `pin.go`; `server/routes/join.go` | `app/models/invite_links.py`, `pins.py`; `app/routes/join.py` |
 | Passwords | `server/models/password.go`, `server/routes/passwords.go`; browser `static/js/password.js` | `app/models/passwords.py`, `app/routes/passwords.py`; same JS |

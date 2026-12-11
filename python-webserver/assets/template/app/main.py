@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
-from app.core import assets, bootstrap, config, config_live, graceful, housekeeping, instances, jobs, language, live_reload, logs, server_lock
+from app.core import assets, bootstrap, changes, config, config_live, graceful, housekeeping, instances, jobs, language, live_reload, logs, server_lock
 from app.core import metrics  # feature:metrics
 from app.core import sse  # feature:logs
 from app.core import webhooks  # feature:webhooks
@@ -33,6 +33,10 @@ from app.core.static_files import StaticServer
 from app.core.skill_origin import skill_origin
 from app.models import webhooks as webhook_models  # feature:webhooks
 from app.routes import build_routes
+
+# Open pages per scope with a live screen (app/core/changes.py): each holds a
+# connection while it is showing.
+CHANGES_LIMIT = 256
 
 # How often config.yaml is checked for edits made outside the Settings screen.
 CONFIG_POLL_SECONDS = 2
@@ -109,13 +113,20 @@ def build_app(
 
     registry.on_failure = job_failed
     # <<< feature:webhooks
+    # Nudges open pages when something they show changes. See app/core/changes.
+    notifier = changes.Notifier(CHANGES_LIMIT)
+    # >>> feature:jobs
+    # Jobs belong to the whole server, so every scope hears.
+    registry.on_change = lambda _name: notifier.tell_everyone_from_thread("jobs")
+    # <<< feature:jobs
     # One live-tail hub per scope, so a page hears only its own log.
     log_hubs = sse.Hubs()  # feature:logs
     measured = metrics.Metrics()  # feature:metrics
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        loop = asyncio.get_running_loop()  # feature:logs|webhooks
+        loop = asyncio.get_running_loop()
+        notifier.loop = loop
         # >>> feature:logs
         logger.on_flushed = lambda scope: _publish_from_thread(loop, log_hubs, scope)
         # <<< feature:logs
@@ -134,6 +145,8 @@ def build_app(
             watcher.cancel()
             dispatcher.loop = None  # feature:webhooks
             await registry.stop()
+            notifier.loop = None
+            notifier.close()
             log_hubs.close()  # feature:logs
             logger.on_flushed = None  # feature:logs
             logger.system(logs.LEVEL_INFO, "server stopped")
@@ -173,6 +186,7 @@ def build_app(
     app.state.logs = logger
     app.state.jobs = registry
     app.state.webhooks = dispatcher  # feature:webhooks
+    app.state.changes = notifier
     app.state.log_hubs = log_hubs  # feature:logs
     app.state.metrics = measured  # feature:metrics
     app.state.language = lang
@@ -241,6 +255,7 @@ def serve(version: str) -> None:
     def stop_waiting() -> None:
         """Before uvicorn waits for connections: it would otherwise wait the
         full 10 seconds for a request that is never going to finish."""
+        app.state.changes.close()
         app.state.log_hubs.close()  # feature:logs
         if reload_watcher is not None:
             reload_watcher.close()

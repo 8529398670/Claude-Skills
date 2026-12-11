@@ -524,6 +524,9 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `admin_sessions` | feature `sessions` is in the project | `GET /api/admin/users/{user_id}/sessions` |
   | `owner_sign_in` | `auth.api_keys` on | PORTAL-10 |
   | `user_theme` | feature `appearance` is in the project | `POST /api/admin/users/{user_id}/theme` |
+  | `user_data_copy` | always | `POST /api/admin/users/{user_id}/copy-from` (AUTH-55 to AUTH-61) |
+  | `view_links` | always | `/api/admin/users/{user_id}/view-links` (AUTH-62 to AUTH-68) |
+  | `user_data_mirror` | always | `/api/admin/mirrors` (AUTH-69 to AUTH-76) |
 
 - **PORTAL-4** What `/api/me` says about the caller, beyond AUTH and 04:
   `owner` (bool, the same as `is_owner`); `kind` (`person` or `service`);

@@ -16,7 +16,7 @@ from app.core.config import repo_file  # feature:openapi|mcp
 from app.core.logs import KIND_AUTH
 from app.core import security
 from app.core.security import actor_from, clear_session_cookie, instance_of, manager_from, scope_from
-from app.models import login_tokens, users
+from app.models import login_tokens, users, view_links
 from app.models import to_iso  # feature:api_keys
 from app.models import api_keys  # feature:api_keys
 from app.models import passwords  # feature:passwords
@@ -58,13 +58,20 @@ class MeInstance(Reply, kw_only=True):
     name: Annotated[str, Meta(description="The owner's name for it: for the owner only.")] | UnsetType = UNSET
 
 
+class MeViewing(Reply):
+    """The view link a session came through."""
+
+    link_id: str
+    label: str
+
+
 class Me(Reply, kw_only=True):
     """Who is asking, and what the page needs to know before it draws."""
 
     api_name: ClassVar[str] = "Me"
     authenticated: bool
     contract: Annotated[int, Meta(description="Which version of the portal contract this app speaks: the Portal contract section of the webserver skills' SKILL.md.")]
-    capabilities: Annotated[list[str], Meta(description="The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme, instances.")]
+    capabilities: Annotated[list[str], Meta(description="The optional parts of that contract this app has on now: viewer_role, account_expiry, key_minting, invite_links, key_sign_in, service_accounts, key_grants, error_codes, key_rotation, admin_sessions, owner_sign_in, user_theme, instances, instance_admin_sign_in, user_data_copy, view_links, user_data_mirror.")]
     id: int
     display_name: str
     role: Annotated[Literal["instance_admin", "admin", "user", "viewer"], Meta(description="The effective role: never higher than an API key's own. A viewer may read, and change nothing.")]
@@ -108,6 +115,7 @@ class Me(Reply, kw_only=True):
     logs_enabled: Annotated[bool, Meta(extra_json_schema={"x-feature": "logs"})]  # feature:logs
     logs_ui_clicks: Annotated[bool, Meta(extra_json_schema={"x-feature": "logs"})]  # feature:logs
     csrf_token: Annotated[str, Meta(description="Browser sessions only.")] | UnsetType = UNSET
+    viewing: Annotated[MeViewing | None, Meta(description="Only for a browser opened through a view link: this account is being shown read-only to whoever holds the link.")] | UnsetType = UNSET
     api_key_id: Annotated[str, Meta(description="API keys only.", extra_json_schema={"x-feature": "api_keys"})] | UnsetType = UNSET  # feature:api_keys
     api_key_name: Annotated[str, Meta(description="API keys only.", extra_json_schema={"x-feature": "api_keys"})] | UnsetType = UNSET  # feature:api_keys
     may_mint_keys: Annotated[bool, Meta(description="API keys only: whether this key may make keys for other accounts.", extra_json_schema={"x-feature": "api_keys"})] | UnsetType = UNSET  # feature:api_keys
@@ -192,6 +200,11 @@ def me(request: Request) -> Me:
     # check_csrf.
     if actor.session is not None:
         reply.csrf_token = actor.session.csrf_token
+    # A view shows what the person sees, not how they sign in.
+    if actor.viewing:
+        reply.login_link = None
+        viewed = view_links.get_view_link(store, actor.session.view_link_id)
+        reply.viewing = MeViewing(link_id=actor.session.view_link_id, label=viewed.label if viewed is not None else "")
     # The instance's name is the owner's label for it: only the owner sees it
     # (spec INST-31).
     instance = instance_of(request)
@@ -260,6 +273,9 @@ def capabilities(cfg: Config) -> list[str]:
     if cfg.api_keys_enabled:
         found.append("instance_admin_sign_in")
     # <<< feature:api_keys
+    found.append("user_data_copy")
+    found.append("view_links")
+    found.append("user_data_mirror")
     return found
 
 

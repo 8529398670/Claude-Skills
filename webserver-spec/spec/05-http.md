@@ -104,8 +104,10 @@ section that owns it (the last table); how credentials are checked is
   `POST /api/account/sessions/{session_id}/revoke`,
   `POST /api/keys/self/rotate`, `POST /api/keys/self/mint` (a viewer agent
   key, KEY-31), `POST /api/keys/self/revoke`, and the sign-in routes (`/api/login*`,
-  `/api/join/*`). Anything else is 403 `view_only`. `/mcp` is let through, and
-  each tool is held to the same rule by its own route (MCP-16).
+  `/api/join/*`, `/api/view`). Anything else is 403 `view_only`. `/mcp` is let through, and
+  each tool is held to the same rule by its own route (MCP-16). A view link's
+  session is held to AUTH-66 as well: it may also not read the account's
+  sign-in settings, and its only write is signing out.
 
 ### Security headers
 
@@ -257,7 +259,7 @@ section that owns it (the last table); how credentials are checked is
   guessing from the version. In order: `viewer_role`, `account_expiry`,
   `key_minting`\*, `invite_links`\*\*, `key_sign_in`\*, `service_accounts`\*,
   `key_grants`\*, `error_codes`, `key_rotation`\*, `admin_sessions`\*\*\*,
-  `owner_sign_in`\*, `user_theme`\*\*\*\*. \* needs `auth.api_keys`; \*\* needs
+  `owner_sign_in`\*, `user_theme`\*\*\*\*, `user_data_copy`, `view_links`, and last `user_data_mirror`. \* needs `auth.api_keys`; \*\* needs
   invite links; \*\*\* needs the sessions feature; \*\*\*\* needs appearance. The
   last two swap places between the templates (see Implementation notes); a
   client MUST NOT depend on the order.
@@ -294,6 +296,9 @@ level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the rout
 | `POST /api/account/sessions/revoke-others` | SIGNED | - | sessions | `03-auth.md` |
 | `POST /api/account/sessions/{session_id}/label` | SIGNED | - | sessions | `03-auth.md` |
 | `POST /api/account/sessions/{session_id}/revoke` | SIGNED | - | sessions | `03-auth.md` |
+| `GET /api/account/view-links` | SESSION_ONLY | - | - | `03-auth.md` |
+| `POST /api/account/view-links` | SESSION_ONLY | - | - | `03-auth.md` |
+| `POST /api/account/view-links/{link_id}/revoke` | SESSION_ONLY | - | - | `03-auth.md` |
 | `POST /api/account/shortcuts` | SIGNED | - | shortcuts | `10-frontend.md` |
 | `POST /api/account/theme` | SIGNED | - | appearance | `10-frontend.md` |
 | `POST /api/account/themes` | SIGNED | - | appearance | `10-frontend.md` |
@@ -301,6 +306,7 @@ level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the rout
 | `POST /api/account/two-factor/disable` | SESSION_ONLY | - | two_factor | `03-auth.md` |
 | `POST /api/account/two-factor/start` | SESSION_ONLY | - | two_factor | `03-auth.md` |
 | `POST /api/bulk/account/sessions/revoke` | SIGNED | - | sessions | `03-auth.md` |
+| `GET /api/changes` | SESSION_ONLY | - | - | `08-background.md` |
 | `GET /api/language` | PUBLIC | - | - | `05-http.md` |
 | `POST /api/logout` | SIGNED | - | - | `03-auth.md` |
 | `POST /api/logs/events` | SIGNED | - | logs | `08-background.md` |
@@ -312,6 +318,7 @@ level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the rout
 | Route | Access | Role | Feature | Owning section |
 |---|---|---|---|---|
 | `POST /api/login` | PUBLIC | - | - | `03-auth.md` |
+| `POST /api/view` | PUBLIC | - | - | `03-auth.md` |
 | `GET /api/login/options` | PUBLIC | - | passwords | `03-auth.md` |
 | `POST /api/login/password` | PUBLIC | - | passwords | `03-auth.md` |
 | `POST /api/login/two-factor` | PUBLIC | - | two_factor | `03-auth.md` |
@@ -373,6 +380,14 @@ level of HTTP-3; **Role** is `admin`, `instance_admin` or `owner` where the rout
 | `GET /api/admin/users` | SIGNED | admin | - | `03-auth.md` |
 | `POST /api/admin/users` | SIGNED | admin | - | `03-auth.md` |
 | `POST /api/admin/users/{user_id}/cancel-login-link` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/users/{user_id}/copy-from` | SIGNED | admin | - | `03-auth.md` |
+| `GET /api/admin/users/{user_id}/view-links` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/users/{user_id}/view-links` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/users/{user_id}/view-links/{link_id}/revoke` | SIGNED | admin | - | `03-auth.md` |
+| `GET /api/admin/mirrors` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/mirrors` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/mirrors/{mirror_id}/delete` | SIGNED | admin | - | `03-auth.md` |
+| `POST /api/admin/mirrors/{mirror_id}/sync` | SIGNED | admin | - | `03-auth.md` |
 | `POST /api/admin/users/{user_id}/delete` | SIGNED | admin | - | `03-auth.md` |
 | `POST /api/admin/users/{user_id}/disabled` | SIGNED | admin | - | `03-auth.md` |
 | `POST /api/admin/users/{user_id}/expiry` | SIGNED | admin | - | `03-auth.md` |

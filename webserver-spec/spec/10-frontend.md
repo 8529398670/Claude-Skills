@@ -136,6 +136,12 @@ shows for a setting is `09-config.md`.
   `view-only-banner` above the screens, a badge (`app.view_only_badge`) and a
   sentence (`app.view_only_body`). A viewer still sees its own API keys and
   files, as plain text, without the create forms.
+- **UI-65** A browser opened through a view link (`viewing` in `/api/me`,
+  AUTH-66) shows instead the viewing banner: "Viewing <name>'s account (read
+  only)", the link's label, and a Stop viewing button that signs out. `App`
+  sets `data-viewing` on `<html>`, and the stylesheet hides every card marked
+  `data-sign-in` (login link, password, PIN, two-factor, API keys, sessions,
+  view links), which the server refuses to such a session anyway.
 - **UI-19** The role picker on the Users screen offers user, viewer and admin, in that order,
   for every account the viewer may manage (an admin account only by the owner);
   changing to or from admin, and to viewer, asks first with its own
@@ -225,6 +231,9 @@ shows for a setting is `09-config.md`.
   | Key | What it holds |
   |---|---|
   | `app` | title, tagline and the view-only wording |
+  | `view_confirm` | the confirm step a view link opens (AUTH-64) |
+  | `view_links` | the View links card, on the Account screen and for an account on the Users screen |
+  | `mirrors` | the Mirrors card for an account on the Users screen (AUTH-69) |
   | `nav` | sidebar and top bar labels, skip link, page title format, version line |
   | `ui` | short toasts and shared words: saved, copied, copy, loading, load more, unchanged |
   | `shortcuts` | the Shortcuts screen, the `?` list and the names of each action |

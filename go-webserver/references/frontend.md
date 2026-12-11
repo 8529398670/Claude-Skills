@@ -534,8 +534,18 @@ See Live updates in `architecture.md`.
 `jobs.js`, owner only, lists what `GET /api/owner/jobs` returns, so a job an app
 adds appears with no frontend change. Give one a friendlier name with
 `jobs.job_<name>` in `language.yaml`, dashes as underscores. A run outlasts the
-call that starts it, so the screen looks again every `refreshMs` while something
-is running there.
+call that starts it, so the list is live: `Changes.watch( "jobs" , ... )`, and the
+server says `jobs` when any run starts or finishes, scheduled or not. See below.
+
+### Live screens (changes.js)
+
+`Changes.watch( topic , { screen , refresh , hold } )` calls `refresh()` when
+the server says `topic` changed: only while `screen` (a `data-view`) is
+showing, at most once a second, and not while `hold()` is true. It keeps one
+`EventSource` for the whole tab and closes it while the tab is hidden.
+`Changes.init()` runs in app.js before the screens' own `init`, and the
+stream opens once they have all called `watch`. The server half, and what a
+topic may be, are in Live updates in `architecture.md`.
 
 ### The Files screen
 

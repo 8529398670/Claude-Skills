@@ -1368,14 +1368,72 @@ flood shows up in the counters though it never reaches the log.
 
 ## Live updates
 
+### Live screens: the way to add one
+
+A screen that should show what other people (or background jobs) change, without
+anyone pressing refresh, needs two lines: one where the change happens, one on the
+screen. The Jobs screen is the worked example.
+
+```python
+# Wherever the thing changes, after it is saved, on the event loop (a route):
+request.app.state.changes.tell(scope_from(request) or "", "orders")
+
+# From a thread (a job, run_in_threadpool), hand it to the loop:
+notifier.tell_everyone_from_thread("jobs")   # main.py, registry.on_change
+```
+
+```js
+// In the screen's init(): refresh is the function that already loads the list.
+Changes.watch( "orders" , { screen: "orders" , refresh: () => this.refresh() } );
+```
+
+**It sends a nudge, not the data.** On the wire a change is `event: change`
+with `data: orders`, and nothing else. The page reads the list again through
+the route it always uses, so access checks, paging, search and decryption stay
+in one place, and a lost nudge costs nothing. That is also why a nudge can go
+to every page in the scope: it says no more than "look again". The route
+behind the topic still decides what each person may read.
+
+**A topic is a fixed word chosen in code**: `^[a-z][a-z0-9_]{0,39}$`, like
+`orders` or `team`. Never an id or a name, because it goes to everyone in the
+scope who watches it. `tell` prints and drops anything else.
+
+**What `changes.js` does, so a screen does not have to:** one `EventSource`
+per tab at `GET /api/changes?topics=jobs,orders`, carrying every topic it
+watches (a browser allows about six connections per server over HTTP/1.1); a
+burst is one refresh, at most one a second per watcher; a screen that is not
+showing is marked and refreshed when opened; `hold()` puts a refresh off while
+it would get in the way; a hidden tab closes its stream after 30 seconds and
+the opening `changed` of the next connection catches it up; a refused stream
+is tried again a minute later, and until then every screen refreshes when
+opened, as before. Go's `references/architecture.md` has the same list at
+length.
+
+**On the server**, `app/core/changes.py` keeps one `sse.Hub` per scope
+(`app.state.changes`), so what a page hears never crosses instances.
+`CHANGES_LIMIT` (256 in main.py) bounds open pages per scope. The route is a
+browser session only, and `security.still_signed_in` re-checks the session
+every 15 seconds without counting as activity. Only the topics a page asked
+for reach it (`Client.accept`). A hub lives in this process, so a second
+server behind a load balancer would need a shared bus (Postgres
+`LISTEN`/`NOTIFY`, Redis) before nudges reach everyone.
+
+**Not for** something that must arrive (a message, a payment), or two people
+editing the same record at once: live screens show the last save, they do not
+merge, so check a version or an `updated_at` on save if that matters.
+
+### Underneath: app/core/sse.py
+
 `app/core/sse.py` is server-sent events by hand: the format is a few lines of
 text. `sse.event` turns a line break in the data into the next `data:` line, so
 data can never start a field of its own.
 
 A `Hub` fans a message out to its clients. Each has a queue of 16, and a message
 that does not fit is dropped rather than waited for, so a stalled browser costs
-itself an update and costs the sender nothing. It takes eight clients, past
-which the route answers 503.
+itself an update and costs the sender nothing. A client that lost one is sent
+one `changed` once its queue has emptied. The log tail's hub takes eight
+clients, and the change stream's 256 per scope; past that the route answers
+503.
 
 **A hub is per scope.** What a page hears must never cross instances, so state that holds instance data is keyed by scope: `sse.Hubs` makes one `Hub` per key on first use (`app.state.log_hubs` is one per scope), and a page joins the hub of its own scope.
 
@@ -1395,7 +1453,7 @@ obvious:
   answered by an API key, and the stream ends within 15 seconds of the session
   being revoked, or of ownership moving. An error there ends it too.
 
-The one stream in the template is `GET /api/owner/logs/stream`, the Logs
+Besides `GET /api/changes`, the template has one stream: `GET /api/owner/logs/stream`, the Logs
 screen's live tail. It sends a `changed` nudge, not entries, and `logs.js` runs
 its ordinary refresh: sending the entries would need a second filter, decryption
 and paging path over the same files. The nudge comes from the log writer's
