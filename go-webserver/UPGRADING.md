@@ -8,7 +8,7 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 Three upgrades; the contract stays 4.
 
 **Upgrade `user-data-copy`: copy one account's data to another (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`).**
-Needs: nothing; it is core. Its files part needs `files`, its themes part `appearance`, its shortcuts part `shortcuts`.
+Needs: nothing; it is core (its files, themes and shortcuts parts come and go with those features).
 Marks: `"user_data_copy"`, `RegisterUserData`, `CopyUserData`, `EventUserDataCopied`, `copyFiles`
 Files: `server/models/user_data.go` (new), `server/models/user_data_files.go` (new, whole-file feature:files),
 `server/routes/user_data.go` (new), `server/routes/user_data_test.go` (new),
@@ -93,7 +93,7 @@ starts empty.
   check each part's counts are what the app's records say.
 
 **Upgrade `view-links-and-mirrors`: read-only links to an account, and one account's data kept copied into another (capabilities `view_links`, `user_data_mirror`).**
-Needs: `user-data-copy` first. Both are core; the files part of a mirror needs `files`.
+Needs: `user-data-copy`. Both are core (the files part of a mirror comes and goes with the files feature).
 Marks: `"view_links"`, `"user_data_mirror"`, `ViewLinkID`, `RedeemViewLink`, `ViewLinkMayCall`, `MirrorPart`, `SyncAllMirrors`, `EventMirrorCreated`
 Files: `server/models/view_link.go` (new), `server/models/mirror.go` (new),
 `server/models/mirror_files.go` (new, whole-file feature:files), `server/routes/view_links.go` (new),
@@ -234,7 +234,7 @@ copied into another, so one account can gather several people's data.
   minute.
 
 **Upgrade `live-screens`: screens refresh themselves when the server says what changed (`GET /api/changes`, `changes.js`).**
-Needs: nothing; it is core. The Jobs screen's use of it needs `jobs`.
+Needs: nothing; it is core (the Jobs screen's use of it comes and goes with the jobs feature).
 Marks: `changes.New(`, `Changes.watch(`, `StillSignedIn`, `TellEveryone`, `OnChange`
 Files: `server/changes/changes.go` (new), `server/changes/changes_test.go` (new),
 `server/routes/changes.go` (new), `static/js/changes.js` (new), `server/stream/stream.go`,

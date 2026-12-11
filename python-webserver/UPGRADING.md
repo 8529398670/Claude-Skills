@@ -8,7 +8,7 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 Three upgrades; the contract stays 4.
 
 **Upgrade `user-data-copy`: copy one account's data to another (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`).**
-Needs: nothing; it is core. Its files part needs `files`, its themes part `appearance`, its shortcuts part `shortcuts`.
+Needs: nothing; it is core (its files, themes and shortcuts parts come and go with those features).
 Marks: `"user_data_copy"`, `register_user_data`, `copy_user_data`, `EVENT_USER_DATA_COPIED`, `copy_files`
 Files: `app/models/user_data.py` (new), `app/models/user_data_files.py` (new, whole-file feature:files),
 `app/routes/user_data.py` (new), `app/tests/test_user_data.py` (new),
@@ -91,7 +91,7 @@ starts empty.
   what the app's records say.
 
 **Upgrade `view-links-and-mirrors`: read-only links to an account, and one account's data kept copied into another (capabilities `view_links`, `user_data_mirror`).**
-Needs: `user-data-copy` first. Both are core; the files part of a mirror needs `files`.
+Needs: `user-data-copy`. Both are core (the files part of a mirror comes and goes with the files feature).
 Marks: `"view_links"`, `"user_data_mirror"`, `view_link_id`, `redeem_view_link`, `view_link_may_call`, `MirrorPart`, `sync_all_mirrors`, `EVENT_MIRROR_CREATED`
 Files: `app/models/view_links.py` (new), `app/models/mirrors.py` (new),
 `app/models/mirror_files.py` (new, whole-file feature:files), `app/routes/view_links.py` (new),
@@ -203,7 +203,7 @@ copied into another, so one account can gather several people's data
   another, change a record, and see it follow within a minute.
 
 **Upgrade `live-screens`: screens refresh themselves when the server says what changed (`GET /api/changes`, `changes.js`).**
-Needs: nothing; it is core. The Jobs screen's use of it needs `jobs`.
+Needs: nothing; it is core (the Jobs screen's use of it comes and goes with the jobs feature).
 Marks: `changes.Notifier(`, `Changes.watch(`, `still_signed_in`, `tell_everyone_from_thread`, `on_change`
 Files: `app/core/changes.py` (new), `app/routes/changes.py` (new), `app/tests/test_changes.py` (new),
 `static/js/changes.js` (new), `app/core/sse.py`, `app/core/security.py`, `app/core/jobs.py`,
