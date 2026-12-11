@@ -183,6 +183,19 @@ copied into another, so one account can gather several people's data
   original and never mirrors a copy onward; a part only lists, writes and
   deletes. Something written outside the database is taken back with
   `sync.undo(fn)`; something removed outside it goes in `sync.after(fn)`.
+- **Data people share** (a household, a team, a board) is not one person's:
+  register it with `register_user_data_not_copied("households", "shared by the
+  household's members: add the person to the household instead")`, and
+  mirrors list it with that reason. When the app attaches a person's files
+  to such a record (photos of a household's items), the template's files part
+  would copy them as the other account's personal files: skip them in both
+  `copy_files` and `FilesMirror.list` (for example skip a file whose
+  `household_id` is set).
+- **The app's own screens.** A view link's session is a viewer, and the
+  server refuses every write, but a screen that decides its buttons by the
+  app's own roles (a household owner, a board editor) still shows them.
+  Hide them when `me.viewing` is set, or mark them `data-write`, so a view
+  shows no buttons that only answer 403.
 - **Test:** `python -m unittest app.tests.test_view_links app.tests.test_mirrors app.tests.test_portal_contract app.tests.test_jobs`
   passes (plus `app.tests.test_mirror_files` with `files`). Then make a view
   link on the Account screen, open it in a private window, and check the
