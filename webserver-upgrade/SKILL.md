@@ -125,6 +125,11 @@ An app scaffolded before stamps existed needs one.
 7. **Apply:** `apply <app>`. It refuses while any conflict marker or any mark of a
    left-out upgrade remains. It writes the left-out upgrades to `skipped:` in the
    stamp, so they are not offered again.
+   It also refuses while a script in `static/js/` calls a `Dom.` helper that the
+   staged `dom.js` does not define. A required step can bring a script that needs
+   a helper from an upgrade the user turned down (the `instances` page calls
+   `Dom.swap` from `steady-scroll` and `Dom.onPress` from `busy-buttons`): copy
+   just that helper from the template's `dom.js` into the staged one.
 8. **Finish the dependencies and test:**
    - Go: `go mod tidy`, `scripts/api_docs.sh` (it rewrites the route table and
      the API docs), `go build ./...`, `go test ./...`.

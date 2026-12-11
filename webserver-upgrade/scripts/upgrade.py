@@ -1308,6 +1308,41 @@ def command_render(arguments: argparse.Namespace) -> None:
     print(f"Wrote {len(files)} file(s) to {out}, the template at {short(commit)}.")
 
 
+DOM_CALL = re.compile(rb"\bDom\.([A-Za-z_]\w*)\s*\(")
+
+
+def missing_dom_helpers(app: Path, staged_root: Path, actions: list[dict]) -> list[str]:
+    """Dom.name( calls in static/js that static/js/dom.js would not define after the apply.
+
+    A required step can bring a script that calls a helper from an upgrade the
+    user turned down (instances.js calls Dom.swap from steady-scroll). That fails
+    only in the browser, so apply checks for it.
+    """
+    deleted = {r["path"] for r in actions if r["kind"] == "delete"}
+    written = {r["path"] for r in actions if r["kind"] in WRITES and r["kind"] != "delete"}
+    def text(path: str) -> bytes | None:
+        if path in deleted:
+            return None
+        if path in written and (staged_root / path).exists():
+            return (staged_root / path).read_bytes()
+        full = app / path
+        return full.read_bytes() if full.exists() else None
+    paths = {p.relative_to(app).as_posix() for p in (app / "static" / "js").glob("*.js")} if (app / "static" / "js").is_dir() else set()
+    paths |= {p for p in written if p.startswith("static/js/") and p.endswith(".js") and "/" not in p[len("static/js/"):]}
+    dom = text("static/js/dom.js")
+    if dom is None:
+        return []
+    defined = set(re.findall(rb"^\s*(?:async\s+)?([A-Za-z_]\w*)\s*\(", dom, flags=re.MULTILINE))
+    missing = []
+    for path in sorted(paths):
+        body = text(path)
+        if body is None:
+            continue
+        for name in sorted(set(DOM_CALL.findall(body)) - defined):
+            missing.append(f"Dom.{name.decode()} in {path}")
+    return missing
+
+
 def command_apply(arguments: argparse.Namespace) -> None:
     app = app_dir(arguments.app)
     identity = identify(app)
@@ -1334,6 +1369,10 @@ def command_apply(arguments: argparse.Namespace) -> None:
     if remaining:
         listed = ", ".join(f"{mark} in {path}" for path, mark in remaining)
         raise Refused(f"Left-out upgrades are still in the staged files: {listed}")
+    absent = missing_dom_helpers(app, staging / "files", plan["actions"])
+    if absent:
+        raise Refused("Scripts call Dom helpers that static/js/dom.js does not define: " + ", ".join(absent)
+                      + ". Copy each helper from the template's dom.js into the staged dom.js (a required step can need a helper from an upgrade that was left out).")
 
     journal = state / "journal" / time.strftime("%Y%m%d-%H%M%S")
     (journal / "files").mkdir(parents=True)
