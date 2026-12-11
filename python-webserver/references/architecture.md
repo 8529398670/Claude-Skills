@@ -912,8 +912,8 @@ carry it. A key from before this field, or one a person made themselves, has non
 
 ### The portal's own account, and what a key may know about itself
 
-ProjectPortal never holds the owner's key. **Connect** on the owner's API keys
-screen (or `manage portal-connect`) makes a *service account* (`kind:
+ProjectPortal never holds the owner's key. **Connect** on the owner's Account
+screen, in control or an instance (or `manage portal-connect`) makes a *service account* (`kind:
 "service"`) and gives it an admin key that may make keys and never sign-in
 links (`app/models/portal.py`, `app/routes/portal.py`). A service account is an admin, so the ladder
 already keeps every admin but the owner off it. What makes it a service

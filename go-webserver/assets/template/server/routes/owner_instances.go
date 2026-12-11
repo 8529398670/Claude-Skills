@@ -126,7 +126,7 @@ func ( handlers *Handlers ) createInstance( c fiber.Ctx , in *createInstanceRequ
 	}
 	// >>> feature:two_factor
 	if handlers.cfg().Instances.OwnerTwoFactorRequired && len( handlers.Instances.List() ) > 0 && handlers.controlOwnerTwoFactorOn( c ) == false {
-		err = refuse( fiber.StatusForbidden , "turn two-factor sign-in on for your account before making a second instance" ).coded( apidoc.CodeTwoFactorNeeded )
+		err = refuse( fiber.StatusForbidden , "turn two-factor sign-in on for your account before making a second instance" + handlers.twoFactorOffHint() ).coded( apidoc.CodeTwoFactorNeeded )
 		return
 	}
 	// <<< feature:two_factor

@@ -56,6 +56,14 @@ class OwnerInstancesTest(RoutesTestCase):
         self.set_config(instances=replace(self.holder.get().instances, owner_two_factor_required=True))
         status, reply = self.send(claire, "/api/owner/instances", name="North")
         self.assertEqual((status, reply.get("code")), (403, "two_factor_needed"), reply)
+        self.assertNotIn("Settings", str(reply), reply)
+        # With two-factor switched off the owner cannot turn it on, so the
+        # refusal says where to switch it on.
+        self.set_config(two_factor_enabled=False)
+        status, reply = self.send(claire, "/api/owner/instances", name="North")
+        self.assertEqual(status, 403, reply)
+        self.assertIn("switch two_factor on in Settings", str(reply), reply)
+        self.set_config(two_factor_enabled=True)
         self.set_config(instances=replace(self.holder.get().instances, owner_two_factor_required=False))
         self.check_a_second_instance(claire)
 

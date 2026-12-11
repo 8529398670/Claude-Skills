@@ -2,6 +2,7 @@ package routes
 
 import (
 	json "encoding/json"
+	fmt "fmt"
 	http "net/http"
 	strings "strings"
 	testing "testing"
@@ -83,7 +84,11 @@ func TestASecondInstanceNeedsTheOwnersTwoFactor( t *testing.T ) {
 	claire , _ := controlOwner( t , fixture )
 	// >>> feature:two_factor
 	fixture.cfg.Instances.OwnerTwoFactorRequired = true
-	if status , reply := send( t , claire , "/api/owner/instances" , fiber.Map{ "name": "North" } ); status != fiber.StatusForbidden || reply[ "code" ] != "two_factor_needed" { t.Fatalf( "%d %v" , status , reply ) }
+	if status , reply := send( t , claire , "/api/owner/instances" , fiber.Map{ "name": "North" } ); status != fiber.StatusForbidden || reply[ "code" ] != "two_factor_needed" || strings.Contains( fmt.Sprint( reply ) , "Settings" ) { t.Fatalf( "%d %v" , status , reply ) }
+	// With two-factor switched off the owner cannot turn it on, so the refusal says where to switch it on.
+	fixture.cfg.TwoFactorEnabled = false
+	if status , reply := send( t , claire , "/api/owner/instances" , fiber.Map{ "name": "North" } ); status != fiber.StatusForbidden || !strings.Contains( fmt.Sprint( reply ) , "switch two_factor on in Settings" ) { t.Fatalf( "two-factor off: %d %v" , status , reply ) }
+	fixture.cfg.TwoFactorEnabled = true
 	fixture.cfg.Instances.OwnerTwoFactorRequired = false
 	// <<< feature:two_factor
 	status , reply := send( t , claire , "/api/owner/instances" , fiber.Map{ "name": "North" , "admin_name": "Nadia" } )

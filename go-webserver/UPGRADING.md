@@ -3,6 +3,36 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 044fdd9
+
+Fixes only; the contract stays 4.
+
+**Fix: the ProjectPortal card is reachable in control.**
+Marks: `Account screen, not the all-keys view`
+Files: `static/index.html`, `static/js/portal.js`
+
+- The card (`id="portal-card"`) sat in the all-keys view, which app.js hides
+  in control, so the owner could not use Connect there and had to run
+  `manage portal-connect --instance c`. Move the whole `<section
+  id="portal-card">` block, unchanged, out of `data-view="all-keys"` to the
+  end of the Account screen, just before its closing `<!-- <<< feature:api_keys -->`
+  (after the `api-keys-panel` card). portal.js still shows it to the owner
+  only; nothing else changes, and inside an instance it works as before.
+- Update the card's comment and portal.js's header comment ("on the Account
+  screen").
+
+**Fix: a two_factor_needed refusal says to switch two_factor on first.**
+Marks: `twoFactorOffHint`
+Files: `static/index.html`, `static/js/portal.js`, `server/routes/portal.go`, `server/routes/owner_instances.go`, `server/routes/owner_instances_test.go`
+
+- With `auth.two_factor` off the two-factor panel is hidden, yet
+  `instances.owner_two_factor_required` still refuses Connect in control and
+  a second instance. Both refusals now append `handlers.twoFactorOffHint()` (in `server/routes/portal.go`, inside `feature:two_factor`), which adds
+  "; two-factor sign-in is off on this server, so switch two_factor on in
+  Settings first" when two-factor is off, and nothing when it is on. Code
+  and status are unchanged.
+- Test: `go test ./server/routes/ -run TestASecondInstanceNeedsTheOwnersTwoFactor`.
+
 ## After 0c7946d
 
 These land in every app that has `instances` (every app on contract v4). The

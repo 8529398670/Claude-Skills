@@ -51,7 +51,7 @@ project.
   outrank the account that owns it. It cannot mint keys unless the owner, from
   a browser session, lets one of the owner's own admin keys do so ("Key
   minting" on the API keys card), or the key of a service account
-  (ProjectPortal's own, made by **Connect** on the API keys screen or
+  (ProjectPortal's own, made by **Connect** on the Account screen (in control too) or
   `manage portal-connect`); every key it mints records it, is capped at its
   account's role, and is revoked with it, down the whole chain. Any key can
   rotate its own secret. An admin
@@ -1067,8 +1067,8 @@ python-webserver skills carry the same text, and ProjectPortal's
 made in both templates at once, and the version goes up.
 
 The portal still never holds the owner's key. It works through a **service
-account** of its own: the owner makes it with **Connect** on the API keys
-screen, or with `manage portal-connect`. That keeps the owner's account out of
+account** of its own: the owner makes it with **Connect** on the Account
+screen (in control or an instance), or with `manage portal-connect`. That keeps the owner's account out of
 automation, and the logs say "ProjectPortal did this". Revoking the account's
 keys cuts the portal off and takes everything it made with it. The owner may
 let that service account make one-time login links for the owner

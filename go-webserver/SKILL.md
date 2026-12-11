@@ -50,7 +50,7 @@ project.
   two -- sent as `Authorization: Bearer <key>`. A key can never outrank the
   account that owns it. It cannot mint keys unless the owner switched that on
   for one of the owner's own admin keys, or for the key of a service account
-  (ProjectPortal's own, made by **Connect** on the API keys screen or
+  (ProjectPortal's own, made by **Connect** on the Account screen (in control too) or
   `manage portal-connect`); such a key makes keys for other accounts that
   record it and die with it. Any key can rotate its own secret. An admin key can create accounts, set when they expire, and
   hand out login and invite links. A key makes a login link for
@@ -1086,8 +1086,8 @@ python-webserver skills carry the same text, and ProjectPortal's
 made in both templates at once, and the version goes up.
 
 The portal still never holds the owner's key. It works through a **service
-account** of its own: the owner makes it with **Connect** on the API keys
-screen, or with `manage portal-connect`. That keeps the owner's account out of
+account** of its own: the owner makes it with **Connect** on the Account
+screen (in control or an instance), or with `manage portal-connect`. That keeps the owner's account out of
 automation, and the logs say "ProjectPortal did this". Revoking the account's
 keys cuts the portal off and takes everything it made with it. The owner may
 let that service account make one-time login links for the owner
