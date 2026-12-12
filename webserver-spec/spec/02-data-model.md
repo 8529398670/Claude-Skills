@@ -310,10 +310,11 @@ starts at its first address; a range of one address is that address). `target`,
 renaming an address renames its past.
 
 **`view_links`** (core), key: link id. `id`, `user_id`, `label`,
-`secret_hash` (sha256), `max_uses` (0 unlimited), `uses`, `created_by`,
+`secret_hash` (sha256), `max_uses` (0 unlimited), `uses`, `show_banner`
+and `auto_open` (absent: false, AUTH-77, AUTH-78), `created_by`,
 `created_at`, `expires_at` (zero or absent: never), `last_used_at` *(opt)*,
 `revoked_at` *(opt)*. A session a view link made carries `view_link_id`
-(AUTH-62..68).
+(AUTH-62..68, AUTH-77, AUTH-78).
 
 **`mirrors`** (core), key: mirror id (sequence). `id`, `from_user_id`,
 `to_user_id`, `two_way`, `on_name_clash`, `created_by`, `created_at`,

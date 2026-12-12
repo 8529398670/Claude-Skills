@@ -137,9 +137,10 @@ shows for a setting is `09-config.md`.
   sentence (`app.view_only_body`). A viewer still sees its own API keys and
   files, as plain text, without the create forms.
 - **UI-65** A browser opened through a view link (`viewing` in `/api/me`,
-  AUTH-66) shows instead the viewing banner: "Viewing <name>'s account (read
-  only)", the link's label, and a Stop viewing button that signs out. `App`
-  sets `data-viewing` on `<html>`, and the stylesheet hides every card marked
+  AUTH-66) hides the view-only banner. If the link has `show_banner`
+  (AUTH-77) it shows instead the viewing banner: "Viewing <name>'s account
+  (read only)", the link's label, and a Stop viewing button that signs out;
+  otherwise no banner. Either way `App` sets `data-viewing` on `<html>`, and the stylesheet hides every card marked
   `data-sign-in` (login link, password, PIN, two-factor, API keys, sessions,
   view links), which the server refuses to such a session anyway.
 - **UI-19** The role picker on the Users screen offers user, viewer and admin, in that order,

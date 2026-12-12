@@ -3,6 +3,40 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After f209326
+
+One upgrade; the contract stays 4.
+
+**Upgrade `view-link-options`: a view link's banner is a choice, and a link can open without a click (`show_banner`, `auto_open`).**
+Needs: `view-links-and-mirrors`.
+Marks: `ErrViewLinkNeedsConfirm`, `ShowBanner`, `"view_links.auto_open_label"`
+Files: `server/models/view_link.go`, `server/routes/view_links.go`, `server/routes/account.go`,
+`server/routes/view_links_test.go`, `static/js/app.js`, `static/js/api.js`, `static/js/view_links.js`,
+`config/language.yaml`, the generated docs
+
+The viewing banner was always shown, and every view link asked the visitor
+to press Open view (spec AUTH-77, AUTH-78, UI-65).
+
+- `view_link.go`: `ShowBanner` and `AutoOpen` on `ViewLink`,
+  `ViewLinkRequest` and `ViewLinkInfo` (and `Info()`); `IssueViewLink`
+  refuses `AutoOpen` with a use limit (`ErrViewLinkAutoOpen`);
+  `RedeemViewLink` takes `auto bool` and returns `ErrViewLinkNeedsConfirm`
+  before `Uses++` when the link lacks `AutoOpen`. Records stored before read
+  both as false, so **existing links lose their banner**: say so to the user.
+- `view_links.go`: `viewRequest.Auto`; `redeemViewLink` answers 409 to
+  `ErrViewLinkNeedsConfirm`, and its `@route` gains the sentence and
+  `errors=(409,)`; `issueViewLink` answers 400 to `ErrViewLinkAutoOpen` and
+  logs both choices.
+- `account.go`: `meViewing.ShowBanner`; `Label` is filled only when the
+  link has `ShowBanner`.
+- Frontend: take the template's `renderViewConfirm` (now async, tries
+  `Api.openView( credential , true )` first unless signed in to an own
+  account), `showViewing` (banner only for `show_banner`), `labelAccount` (no role while viewing), `Api.openView`,
+  `ViewLinks.body`/`fields`/`options`/`row`, and the `view_links:` strings
+  `show_banner_*`, `auto_open_*`, `option_*`, plus the corrected
+  `revoke_confirm`. Run `scripts/api_docs.sh`.
+- **Test:** `go test ./server/routes -run ViewLink` passes.
+
 ## After 9548fd5
 
 Three upgrades; the contract stays 4.

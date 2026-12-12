@@ -3,6 +3,38 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After f209326
+
+One upgrade; the contract stays 4.
+
+**Upgrade `view-link-options`: a view link's banner is a choice, and a link can open without a click (`show_banner`, `auto_open`).**
+Needs: `view-links-and-mirrors`.
+Marks: `ViewLinkNeedsConfirmError`, `AutoOpenNeedsUnlimitedError`, `"view_links.auto_open_label"`
+Files: `app/models/view_links.py`, `app/routes/view_links.py`, `app/routes/account.py`,
+`app/tests/test_view_links.py`, `static/js/app.js`, `static/js/api.js`, `static/js/view_links.js`,
+`config/language.yaml`, the generated docs
+
+The viewing banner was always shown, and every view link asked the visitor
+to press Open view (spec AUTH-77, AUTH-78, UI-65).
+
+- `view_links.py` (model): `show_banner` and `auto_open` on `ViewLink`
+  (`to_record`, `from_record`, `info`); `issue_view_link` takes both and
+  raises `AutoOpenNeedsUnlimitedError` for `auto_open` with a use limit;
+  `redeem_view_link(..., auto=False)` raises `ViewLinkNeedsConfirmError`
+  before `uses += 1` when the link lacks `auto_open`. Records stored before
+  read both as false, so **existing links lose their banner**: say so to the
+  user.
+- `view_links.py` (routes): `ShowBanner`/`AutoOpen` on `CreateViewLink`,
+  `AdminCreateViewLink` and the `ViewLink` reply; `OpenViewLink.auto`;
+  `open_view_link` answers 409 to `ViewLinkNeedsConfirmError`, and its
+  `@route` gains the sentence and `errors=(409,)`; `_issue` answers 400 to
+  `AutoOpenNeedsUnlimitedError` and logs both choices.
+- `account.py`: `MeViewing.show_banner`; `label` is filled only when the
+  link has `show_banner`.
+- Frontend: as the go-webserver entry of the same name (the files are
+  identical). Run `scripts/api_docs.sh`.
+- **Test:** `python -m unittest app.tests.test_view_links` passes.
+
 ## After 9548fd5
 
 Three upgrades; the contract stays 4.

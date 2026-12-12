@@ -186,18 +186,20 @@ and no sign-in of their own: "look at what Alice sees".
   none (409). `/api/me` lists `view_links` always.
 - **AUTH-63** Options, the same at every door: `label` (at most 80
   characters), `max_uses` (absent or 0 unlimited, else 1-1000),
-  `expires_in_minutes` (absent 7 days, 0 never, at most 365 days); anything
-  else is 400 `invalid`. An account may hold any number of links. The reply
+  `expires_in_minutes` (absent 7 days, 0 never, at most 365 days),
+  `show_banner` and `auto_open` (booleans, absent false; AUTH-77, AUTH-78);
+  anything else is 400 `invalid`. An account may hold any number of links. The reply
   is `{view_path: "/view/<credential>", link}`, shown once; a link is listed
-  as `{id, user_id, label, max_uses, uses, created_by, created_at, expires_at,
-  last_used_at, revoked_at, live}`, newest first. Revoked and expired links
+  as `{id, user_id, label, max_uses, uses, show_banner, auto_open, created_by,
+  created_at, expires_at, last_used_at, revoked_at, live}`, newest first. Revoked and expired links
   stay listed 30 days, then `purge` drops them.
 - **AUTH-64** The credential is AUTH-1's shape, its secret random and stored
   as sha256 (AUTH-3). `GET /view/{credential...}` only serves `index.html`
   with `Referrer-Policy: no-referrer` and spends nothing (as AUTH-16); the
   page asks to confirm, warns that a signed-in visitor will be signed out of
   their own account, then POSTs `{credential}` to `POST /api/view` (public,
-  same-origin, AUTH-46).
+  same-origin, AUTH-46). A link made with `auto_open` skips the question
+  (AUTH-78).
 - **AUTH-65** Redeeming runs in one write transaction: the link exists, the
   secret matches, it is not revoked, expired or used up, and the account is
   enabled and a person; then `uses++`, `last_used_at`, and a new session
@@ -212,7 +214,8 @@ and no sign-in of their own: "look at what Alice sees".
   `/api/account/view-links*`, `/api/account/two-factor*`,
   `/api/account/password*`, `/api/account/pin*`, `/api/keys*` (and their
   `/api/bulk/` forms). It may sign out. `/api/me` carries
-  `viewing: {link_id, label}` and no `login_link`.
+  `viewing: {link_id, label, show_banner}` and no `login_link`; `label` is
+  empty unless the link has `show_banner` (AUTH-77).
 - **AUTH-67** Revoking a link ends every session it made, at once; its
   expiry ends them on their next request. A link that is used up opens no
   more views, and those it opened stay until it is revoked or expires.
@@ -220,6 +223,18 @@ and no sign-in of their own: "look at what Alice sees".
   deleting the account deletes them; disabling it stops every view.
 - **AUTH-68** A view link's sessions are the account's sessions: they show on
   its devices list, and ending all its other sessions ends them.
+- **AUTH-77** `show_banner` decides whether the page says it is a view
+  (UI-65). Off, the default, nothing on the page says so (the sidebar names
+  the account without its role) and `/api/me` gives no label; the session is read-only all the same (AUTH-66), and opening a
+  login link in the browser replaces it (AUTH-10).
+- **AUTH-78** `auto_open` lets the page open the view without the button.
+  It needs `max_uses` 0, else 400 `auto_open needs unlimited uses`: the
+  button exists so a link preview cannot spend a visit, and an unlimited
+  link has none to spend. The GET still spends nothing; the page POSTs
+  `{credential, auto: true}`, and for a link without `auto_open` the server
+  answers 409 inside the redeem transaction, before `uses++`, so nothing is
+  spent and the page shows the question. A visitor signed in to their own
+  account (not viewing) is always asked (AUTH-64's warning).
 
 ### Mirrors (capability `user_data_mirror`)
 

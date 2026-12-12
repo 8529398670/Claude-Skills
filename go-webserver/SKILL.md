@@ -1360,11 +1360,17 @@ POST /api/admin/users/{id}/view-links/{link_id}/revoke   -> { "link": { ... }, "
   (`/api/account/view-links`, browser session only).
 - Defaults: any number of visits, 7 days; `expires_in_minutes: 0` never
   expires. An account may hold many. The path is shown once.
-- Opening `/view/<credential>` asks to confirm, then the browser holds a
+- Two choices per link, both off by default: `show_banner` (the visitor
+  sees a "Viewing ... (read only)" banner with Stop viewing; off, nothing
+  says it is a view) and `auto_open` (the page opens the view with no
+  button press; needs `max_uses: 0`, else 400).
+- Opening `/view/<credential>` asks to confirm (unless `auto_open`, and no
+  one is signed in to their own account there), then the browser holds a
   session for that account capped at `viewer`: it reads what the person
   sees, changes nothing, and cannot read their sessions, keys, links,
   password, PIN or two-factor (403 `view_only`). No two-factor code is asked.
-  `/api/me` carries `viewing`, and the page shows a "Viewing" banner.
+  `/api/me` carries `viewing`, and the page shows a "Viewing" banner only
+  for a `show_banner` link.
 - Revoking ends its views at once; expiry ends them on their next request;
   revoking all of an account's credentials revokes its view links.
 

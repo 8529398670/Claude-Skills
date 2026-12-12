@@ -23,7 +23,7 @@ class ViewLinks(RoutesTestCase):
 
     def test_a_view_link_shows_the_account_read_only(self) -> None:
         alice = self.sign_in(self.user.id)
-        status, made = self.send(alice, "/api/account/view-links", label="for Mum")
+        status, made = self.send(alice, "/api/account/view-links", label="for Mum", show_banner=True)
         self.assertEqual(status, 200, made)
         view_path = made["view_path"]
         self.assertTrue(view_path.startswith("/view/"), made)
@@ -111,3 +111,35 @@ class ViewLinks(RoutesTestCase):
         credentials.revoke_all_credentials(self.store, self.user.id, False)
         self.assertFalse(self.signed_in(viewer), "a view outlived revoking everything")
         self.assertEqual(self.open_view(made["view_path"])[1], 400, "the link still opens")
+
+    def test_a_view_link_opens_on_its_own_only_when_made_to(self) -> None:
+        """A link shows its banner and opens without a click only when made
+        to (AUTH-77, AUTH-78). An automatic open of any other link spends
+        nothing."""
+        alice = self.sign_in(self.user.id)
+
+        # The plain link: no banner, and the page must ask.
+        _, made = self.send(alice, "/api/account/view-links", label="plain")
+        plain = made["view_path"].removeprefix("/view/")
+        self.assertEqual((made["link"]["show_banner"], made["link"]["auto_open"]), (False, False), made)
+        status, reply = self.call("POST", "/api/view", body={"credential": plain, "auto": True}, client=self.browser())
+        self.assertEqual(status, 409, reply)
+        _, listed = self.get(alice, "/api/account/view-links")
+        self.assertEqual(listed["links"][0]["uses"], 0, "the refused open spent a use")
+        viewer, status = self.open_view(made["view_path"])
+        self.assertEqual(status, 200)
+        _, me = self.get(viewer, "/api/me")
+        self.assertEqual((me["viewing"]["show_banner"], me["viewing"]["label"]), (False, ""), "a link without a banner told the visitor")
+
+        # Opening on its own needs unlimited uses.
+        status, reply = self.send(alice, "/api/account/view-links", auto_open=True, max_uses=3)
+        self.assertEqual(status, 400, reply)
+
+        # The link made for both opens with auto, and says so.
+        status, made = self.send(alice, "/api/account/view-links", label="both", show_banner=True, auto_open=True)
+        self.assertEqual(status, 200, made)
+        visitor = self.browser()
+        status, reply = self.call("POST", "/api/view", body={"credential": made["view_path"].removeprefix("/view/"), "auto": True}, client=visitor)
+        self.assertEqual(status, 200, reply)
+        _, me = self.get(visitor, "/api/me")
+        self.assertEqual((me["role"], me["viewing"]["show_banner"], me["viewing"]["label"]), (users.ROLE_VIEWER, True, "both"), me)
