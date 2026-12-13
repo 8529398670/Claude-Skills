@@ -501,11 +501,16 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
 
 - **PORTAL-1** ProjectPortal manages each app from outside through a **service
   account** of its own, never the owner's key (see `04-api-keys-mcp.md` for keys,
-  ceilings and key-born credentials). This section is the wire format: field
-  names and codes are exact, and a change is made in both templates at once and
-  raises the version.
+  ceilings and key-born credentials). That keeps the owner's account out of
+  automation, the logs say "ProjectPortal did this", and revoking the account's
+  keys cuts the portal off and takes everything it made with it. This section is
+  the binding wire format, and ProjectPortal's `CROSS_PROJECT.md` relies on it:
+  field names and codes are exact, and a change is made in both templates and
+  here at once and raises the version.
 - **PORTAL-2** `GET /api/me` answers `"contract": 4`. A client MUST treat a
   missing or lower number as an older app and use only what that version had.
+  A v3 portal ignores the fields v4 added, and its key keeps working after the
+  app moves to instances, while legacy credentials are on (`14-instances.md`).
 - **PORTAL-3** `/api/me` lists `capabilities`, a JSON array of strings. Each is
   present only while that part is on; a client MUST turn a part on only when it
   is listed and MUST NOT depend on the order:
@@ -527,13 +532,17 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `user_data_copy` | always | `POST /api/admin/users/{user_id}/copy-from` (AUTH-55 to AUTH-61) |
   | `view_links` | always | `/api/admin/users/{user_id}/view-links` (AUTH-62 to AUTH-68) |
   | `user_data_mirror` | always | `/api/admin/mirrors` (AUTH-69 to AUTH-76) |
+  | `instances` | always | isolated instances: `scope` and `instance` on `/api/me`, and control keys (`14-instances.md`) |
+  | `instance_admin_sign_in` | `auth.api_keys` and `auth.portal` on | the service account a control key made in an instance may reissue its instance admins' login links (KEY-38, `14-instances.md`) |
 
 - **PORTAL-4** What `/api/me` says about the caller, beyond AUTH and 04:
   `owner` (bool, the same as `is_owner`); `kind` (`person` or `service`);
   `skill` and `skill_commit` (the template and commit the app was scaffolded or
   last upgraded from, from `.skill-origin.yaml`; left out when unknown). For an
   API key only, `key` is `{id, name, role, may_mint_keys, may_sign_in,
-  expires_at}`, with `expires_at` left out when the key never expires.
+  expires_at}`, with `expires_at` left out when the key never expires. With
+  instances, `scope`, `instance`, `kind: "owner"` and the `instance_admin` role
+  are as in `14-instances.md`.
 - **PORTAL-5** Every 4xx answers `{"error": "<sentence>", "code": "<code>"}`,
   plus `field` on a 400 about one field. A client shows `error` and branches on
   `code`. The code list is closed (`05-http.md` holds the table; a new code is a
@@ -559,6 +568,8 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `POST /api/owner/portal/disconnect` | the owner's session | PORTAL-8 |
   | `POST /api/owner/portal/owner-sign-in` | the owner's session | PORTAL-10 |
   | `POST /api/portal/owner-login-link` | a service account's admin key only | PORTAL-10 |
+  | `GET`, `POST /api/owner/instances`; `POST /api/owner/instances/{iid}/rename`, `/admins` | a control key, or the owner's control session | `14-instances.md` (control keys, `portal_key`) |
+  | `POST /api/admin/users/{user_id}/copy-from`, `/view-links`, `/api/admin/mirrors` | admin, with the ladder | AUTH-55 to AUTH-76 |
 
 - **PORTAL-7** The ladder applies: account routes are `role=ADMIN` and check
   who may act on whom (nobody on the owner; only the owner on another admin; a
@@ -597,7 +608,8 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   signed in. A person's key, an account that is not a service account, an
   account the owner has not allowed, and a disabled one all get `403` code
   `forbidden`. Two-factor still asks the owner for a code. It is a way in as the
-  owner and is never an MCP tool. A service account is otherwise never signed
+  owner and is never an MCP tool. It is off until the owner switches it on,
+  because whoever takes over the portal then gets the same way in. A service account is otherwise never signed
   into.
 - **PORTAL-11** Shared theme (`user_theme`): `POST
   /api/admin/users/{user_id}/theme` with `{"theme": Theme}` (the `Theme` schema,
@@ -720,18 +732,114 @@ docker/run.sh
 - Running from a checkout, and what `login.sh` chooses between: "Running from a
   checkout (scripts/run.sh, scripts/login.sh)".
 - The portable binary and what is compiled in: "Portable binaries
-  (scripts/build.sh)"; assets from disk or embedded:
-  `references/architecture.md` "Where assets come from: disk or embedded".
-- The single binary is also the CLI: `architecture.md` "The single binary is
-  also the CLI" (Go), "One entry point" (Python).
-- The control socket, why it has no token, why the container's is on tmpfs, and
-  how to add an operation: `architecture.md` "The control socket" and its
-  subsections (Go); why Python has none: "Why there is no control socket"
-  (Python `architecture.md`).
+  (scripts/build.sh)"; where assets come from, the single binary as the CLI,
+  and the control socket are below.
 - Proxy and tunnel settings that `docker.bind_address` and `server.trusted_proxies`
-  depend on: `references/deploy-cloudflare.md`.
-- The portal contract's origin and the owner-sign-in trade-off: SKILL.md "Portal
-  contract" (both skills carry the same text); the account ladder: `architecture.md`
-  "The owner, and deleting accounts" and SKILL.md "Don't narrow account routes to
-  the owner"; the service account: `architecture.md` "The portal's own account,
-  and what a key may know about itself".
+  depend on: `../guides/deploy-cloudflare.md`.
+- The portal contract's origin and the owner-sign-in trade-off: PORTAL-1 and
+  PORTAL-10 above (each skill's SKILL.md "Portal contract" is a pointer here);
+  the account ladder: AUTH-25 to AUTH-30 in `03-auth.md` and SKILL.md "Don't
+  narrow account routes to the owner".
+
+- **Where assets come from: disk or embedded (OPS-21, UI-46).** The server decides
+  at startup whether the frontend is read from disk or from the copy compiled
+  into the binary, and logs which it chose, for example
+  `[assets] static=disk /srv/app/static language=embedded`. That one line answers
+  "why isn't my edit showing up" faster than any amount of debugging, which is why
+  it is printed on every start. The rule is *disk wins* rather than a flag or a
+  build tag, because the two situations it distinguishes are never ambiguous in
+  practice. A source checkout has `static/` next to the code, and someone is
+  editing it: reading from disk is what makes the always-revalidate serving
+  policy useful (edit, refresh, done, and live reload shows the save without the
+  refresh). A binary copied somewhere on its own has no `static/`, so it uses what
+  is inside it. The static tree and the language file are decided independently,
+  so dropping a `language.yaml` next to a shipped binary rewords the UI without
+  rebuilding anything, while the frontend stays embedded: that is the supported
+  way to translate or soften a deployment's copy without a toolchain. Where the
+  static tree is read from disk it MUST NOT follow a symlink out of that tree:
+  a link in `static/` to `config/secret.key` would otherwise serve the secret key
+  to any visitor. A symlink that stays inside is fine. Static content should still
+  be writable only by whoever deploys the app: the confinement is a backstop, not
+  a licence to let untrusted users write there.
+- **The single binary is also the CLI (CLI-1, CLI-8).** `manage`, `config`,
+  `health` and `version` are dispatched before the server starts, and the
+  container image runs the same program (`docker exec <name> ... manage ...`):
+  one implementation, one entry point, no drift. A portable binary that could not
+  mint a login link would strand anyone who lost their session on a machine with
+  no toolchain and no container runtime; `manage reissue-login` is what makes
+  "one file that just runs" self-sufficient. With one entry point the server and
+  every tool read the same `config.yaml` the same way, and there is no second
+  place (a command line, an env file) where a setting could quietly differ.
+- **One door for every rule (CLI-8).** One process holds the secret key and
+  applies the model layer's rules. Disabling an account revokes its sessions and
+  pending login links the same way whether the change came from the admin UI, the
+  CLI, or a cron job, because all three run the same code. A second process
+  opening the database directly with its own rules would mean a second copy of
+  the key in memory, a second implementation to keep in step, and no single place
+  to audit. A cron job, importer or sidecar on the same host should therefore go
+  through the models and never raw queries against the records, which would bypass
+  both the rules and the sealing. Accounts and API keys both go through it, which
+  is what lets a deploy script mint a key for a CI system before anyone has signed
+  in.
+- **The `--instance` flag of the account commands (CLI-9).** `--instance <iid>`,
+  or `--instance c` for the owner's own account, can be left out while there is
+  exactly one active instance.
+- **Why the control socket exists, and why it has no token (CLI-15 to CLI-17).**
+  A stack whose database admits one process makes the server own the database
+  and every other process ask it to act, over a unix socket. `manage` takes
+  whichever route is available, the socket when a server is running and the
+  database file when none is, so the same command works on a live deployment and
+  on a fresh install with nothing started, and prints which route it used on
+  stderr. There is deliberately no password, token or handshake: outside the
+  container the socket lives in the app directory (mode 0700), next to the
+  database, and only the user that owns `secret.key` can reach it. Any process
+  that can open the socket can already read the key and the database directly, so
+  a credential would guard nothing while adding one more secret to store and
+  rotate. The filesystem permission is the authentication. That is also why the
+  socket must never be moved somewhere world-readable and is never bound to a
+  TCP address: the argument depends on the socket being as hard to reach as the
+  database file, and a network listener would need a real credential, a second
+  copy of the auth checks and an audit story, which is the cost the socket exists
+  to avoid.
+- **Why the container's socket is on tmpfs (CLI-18).** The container's data
+  directory is normally shared from the host, and such a mount may be unable to
+  hold a socket (colima's refuses the bind with "operation not permitted"). The
+  image pins the socket to `/tmp/control` on the container's tmpfs, which
+  `docker exec` shares, so `manage` finds the socket with nothing extra to type.
+  `/tmp` is open to every user, so the socket never sits in it directly: the
+  server makes `/tmp/control` mode 0700 and refuses to start unless it is a real
+  directory, owned by this user, that nobody else can enter. That leaves the
+  container's own user and root, who can read the key and the database already,
+  so the no-token argument holds. It is also tighter than a socket in a shared
+  folder, because a tmpfs is private to its container and nothing outside can
+  reach it short of `docker exec`. The cost is that a separate `docker run` gets
+  a tmpfs of its own and cannot see a running server.
+- **Adding an operation (CLI-19, CLI-20).** Add the endpoint on the server side
+  and the matching method on the client; if a CLI command needs it, add it to the
+  interface both routes implement, so the compiler requires the socket
+  implementation and the direct-database one together, which is what stops the
+  two routes from drifting apart.
+- **Socket path limits (CLI-16).** A unix socket path is capped by the kernel at
+  104 bytes on macOS and the BSDs and 108 on Linux. A deep `server.app_dir`
+  overflows it, and the kernel's own error is a bare "invalid argument", so the
+  server checks the length first and fails with a message naming the limit and
+  the fix. On Windows the socket works (AF_UNIX is supported) but the 0600 chmod
+  is a no-op and the directory ACL is what protects it.
+- **The portal's own account (PORTAL-12).** ProjectPortal never holds the owner's
+  key. A service account is an admin, so the ladder already keeps every admin but
+  the owner off it; what makes it a service account is one rule, checked where
+  every way in starts: it is never signed into. It cannot be made by hand either:
+  create-user refuses `kind: "service"`. A key can learn about itself before it
+  tries anything: `/api/me` answers `key` (role, `may_mint_keys`, `may_sign_in`,
+  `expires_at`), `owner` and `kind`, and every refusal carries a `code`, so the
+  portal branches on a code rather than on words. A key rotates its own secret,
+  so the id, grants, lineage and expiry stay the same, what it made keeps
+  working, and a leaked key that rotates still dies on schedule.
+
+- **TLS (OPS-31).** Put nginx, Caddy or Traefik in front and let it hold the
+  certificate.
+- **`server.secure_cookies` (AUTH-7)** stays `true` whenever a proxy is serving
+  HTTPS; set it to `false` only for a plain-`http://localhost` run. Getting this
+  wrong is the single most common cause of "login does nothing": a `Secure` cookie
+  is silently dropped over plain http, so the sign-in appears to succeed and the
+  session never sticks.

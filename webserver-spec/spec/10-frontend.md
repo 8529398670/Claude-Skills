@@ -11,6 +11,8 @@ for byte, so this section describes one frontend and lists the differences in
 Implementation notes. What the page calls is the API (`05-http.md`); what it
 shows for a setting is `09-config.md`.
 
+How to build screens that keep these rules (hard rules in full, layout, helpers, themes): `../guides/frontend.md`.
+
 ## Rules
 
 ### The page and its screens
@@ -292,12 +294,13 @@ shows for a setting is `09-config.md`.
 - **UI-38** Table rows alternate in `--app-row-odd` and `--app-row-even`; no
   `.table-striped`, no hand-colored rows. Odd defaults to the card color; even
   to a mix of the second color into the card.
-- **UI-39** Built-in themes, with the Appearance feature on: `default`, `ocean`,
-  `forest`, `sepia`, `grape`, `cerise`, `pink`, `wsu`, `osu`, `midnight`,
+- **UI-39** Built-in themes, with the Appearance feature on: `default`, `mono`,
+  `ocean`, `forest`, `sepia`, `grape`, `cerise`, `pink`, `wsu`, `osu`, `midnight`,
   `slate`. With it off, only `default`, switched light/dark by the top-bar
-  button, remembered only in this browser. `default` takes its colors from
-  `Brand` (UI-55) so the page matches the tab icon; a page with no `brand.js`
-  falls back to a blue and teal. A theme added later carries `since`, one more
+  button, remembered only in this browser. `default` is a fixed blue and teal
+  (`#1f5fd6`, `#0b7a75`). `mono` (since 4) takes its colors from `Brand`
+  (`accent`, `second`, `second_dark`; UI-58) so the page matches the tab icon,
+  and exists only when `brand.js` defines `Brand`. A theme added later carries `since`, one more
   than the highest so far, and a saved list remembers the highest `since` it has
   seen so a newer built-in reaches people with their own list; changes to a
   built-in after release are listed in `builtInChanges` and applied once, only
@@ -476,7 +479,7 @@ shows for a setting is `09-config.md`.
   `const Brand = {name, initials, accent, look, ink, second, second_dark};` (JSON,
   with `<`, `>` and `&` escaped in Python), and
   `document.documentElement.setAttribute( "data-look" , Brand.look );`. `ink`
-  is the initials' color on the icon and `second` and `second_dark` the Default
+  is the initials' color on the icon and `second` and `second_dark` the Mono
   theme's second color in light and dark mode.
 - **UI-59** The web manifest is `{name, short_name}` both the app name,
   `start_url` `/`, `display` `standalone`, `theme_color` the accent,
@@ -573,7 +576,8 @@ removed with it.
 | `two_factor.js` | `TwoFactor` | The code step during sign-in and the two-factor card. `two_factor` |
 | `invites.js` | `Invites` | The invite links screen. `invite_links` |
 | `logs.js` | `Logs` | The Logs screen: day calendar, search, detail. `logs` |
-| `jobs.js` | `Jobs` | The Jobs screen, refreshed every 3000 ms while shown. `jobs` |
+| `jobs.js` | `Jobs` | The Jobs screen, kept current through `Changes.watch( "jobs" )` while shown. `jobs` |
+| `changes.js` | `Changes` | Live screens: `Changes.watch( topic , { screen , refresh , hold } )`, one stream per tab. |
 | `webhooks.js` | `Webhooks` | The Webhooks screen: endpoints and deliveries. `webhooks` |
 | `settings.js` | `Settings` | The Settings screen (`09-config.md`, CFG-37 onward). `settings` |
 | `instances.js` | `Instances` | The Instances screen, Open, and Back to Instances for the seat (`14-instances.md` INST-41). |
@@ -622,7 +626,7 @@ any API reply  X-App-Version != page's        Fresh.notice --> next screen chang
 | `.well-known` allowed | yes | yes |
 | Credential pages | `ServeIndex` and routes set `no-store, private`, `no-referrer` | `serve_login_page`, `serve_join_page`, `serve_docs_page` |
 | Brand | `server/brand/` (`brand.go`, `icon.go`, `handler.go`); own `static/icon.png` is decoded and rescaled for every size | `app/core/brand.py`, `app/core/brand_glyphs.py`, `app/routes/brand.py`; own `static/icon.png` is read from the static directory on disk and sent as is for every size (no imaging library): the browser scales it; `favicon.ico` holds that one picture; a non-PNG is ignored |
-| Initials (by design: Python draws the icon from built-in outlines of `A-Z0-9` with no imaging library; Go has a font for any script) | `app.initials` accepts one to three letters or digits of any script; derived initials are the first rune of each of the first two words, uppercased | `A-Z0-9` only (`[A-Za-z0-9]{1,3}`); a derived initial outside `A-Z` is written without its accent, a word starting with a letter with no such form is skipped |
+| Initials (by design: Python draws the icon from built-in outlines of `A-Z0-9` with no imaging library; Go has a font for any script; see each skill's `references/deviations.md`) | `app.initials` accepts one to three letters or digits of any script; derived initials are the first rune of each of the first two words, uppercased | `A-Z0-9` only (`[A-Za-z0-9]{1,3}`); a derived initial outside `A-Z` is written without its accent, a word starting with a letter with no such form is skipped |
 | Live reload | `server/livereload/livereload.go`; on in `auto` only when version is `dev` **and** the static files are on disk (`LiveReloads( version , static_dir )`); skips files whose name starts with `.` | `app/core/live_reload.py`; in `auto` on whenever version is `dev` (the static tree is always on disk); skips dot files and dot directories; the poll task starts on the first request |
 | Language | `server/language`; parse with `yaml.v3`, `Replace` also exists; embedded copy as fallback | `app/core/language.py`; `yaml.safe_load`; the bundled `config/language.yaml` as fallback |
 | `static/` and `language.yaml` | byte-identical in both templates (`diff -r`), so their text has to be true of both (`settings.apply_scripts_help` names the `scripts/` and `docker/` folders, not `scripts/build.sh`, which only Go has) | the same |
@@ -634,18 +638,68 @@ inside them differs in places (for example the keys named in the two rows above)
 
 ## Why
 
+The reasoning and how-to for each group is in `../guides/frontend.md`:
+
 - No build step, vendored libraries, the language contract, JS file conventions
-  and the hard rules: `references/frontend.md` "Hard rules", "No build step,
-  ever", "Adding a third-party library", "The language.yaml contract", "JS file
-  conventions".
+  and the hard rules: "Hard rules", "No build step, ever", "Adding a
+  third-party library", "The language.yaml contract", "JS file conventions".
 - Bootstrap use, the shell, desktop layout, nothing moves under the reader:
-  "Bootstrap", "The shell every page shares", "Nothing moves under the reader".
+  "Bootstrap", "The shell every page shares", "Desktop layout", "Nothing moves
+  under the reader".
 - Undo and redo: "Undo and redo".
 - Activity tracking: "Activity tracking and the Logs screen".
 - Long lists, error references, the Settings screen, themes: "Long lists",
   "Error references", "The Settings screen", "Themes".
-- Always-fresh assets and caching: the module comment of `static.go` and
-  `static_files.py`, and `references/architecture.md`.
 - Screens a viewer sees and the paths rule: "What every screen gets", "Sign-in
   screens".
-- Brand and the icon: `references/ui.md`.
+- Brand, tokens and the two looks: "The brand: one color and a monogram",
+  "Tokens: no one-off values", "The look: style1 or style2", "Before calling a
+  screen done".
+- Always-fresh assets and caching: the module comment of `static.go` and
+  `static_files.py`, and `05-http.md`, Why (static caching).
+
+- **A live screen is two lines (LIVE-8).** One where the change happens, after it
+  is saved (tell the topic, in the scope it happened in; never blocks), and one
+  on the screen, in its `init()`, where `refresh` is the function that already
+  loads the list. The Jobs screen is the worked example:
+
+  ```js
+  Changes.watch( "orders" , { screen: "orders" , refresh: () => this.refresh() } );
+  ```
+
+- **What `changes.js` does, so a screen does not have to (UI-28 inventory,
+  LIVE-8):**
+  - One event stream per tab, at `GET /api/changes?topics=jobs,orders`, carrying
+    every topic the tab watches. A browser allows about six connections per
+    server over HTTP/1.1, so a stream per screen would run out. The server sends
+    a page only the topics it asked for.
+  - A burst is one refresh: at most one per `waitMs` (1 s) per watcher, and the
+    last nudge always gets one. Two nudges arriving while a refresh is running
+    make one more refresh after it.
+  - `screen` is the watcher's `data-view`. While that screen is not showing,
+    nothing is read; it is marked, and refreshed when it is opened. Leave
+    `screen` out for something that is always on the page (a badge, a count).
+  - `hold: () => bool` holds a refresh off while it would get in the way: a row
+    being edited, an open form. It is tried again after `waitMs`.
+  - A hidden tab closes its stream after 30 seconds, and reopens it when shown.
+    Every connection starts with `event: changed`, which marks every watcher, so
+    whatever happened in between is read once.
+  - If the server refuses the stream (signed out, or over the per-scope limit),
+    it tries again a minute later. Until then every watcher counts as changed
+    when its screen is opened, which is how the screens behaved before.
+  - `watch` returns a function that stops watching, for a watcher that does not
+    live as long as the page.
+- **A key's list, and ending sessions from the page (AUTH-9, AUTH-13).** A key has
+  no device of its own, so nothing in its list is current and revoke-others signs
+  every browser out. Ending this device is refused with a 400, because ending it
+  here would leave the browser holding a dead cookie; log out does that properly.
+  Ending any other session is never undoable (it is the button for a lost phone),
+  so the page asks first and it stays done, like revoking a key. An admin can look
+  at someone's sessions from the Sessions button on the Users screen, where
+  `revoke-access` would end everything. Addresses go to the owner and to service
+  accounts (the owner's portal) only; the activity log keeps them from other
+  admins too.
+- **A link's state on the screens (AUTH-19, AUTH-21).** An account's live link
+  shows on its row in Users (uses so far, limit, expiry, last use) and on its own
+  Account screen, each with a Cancel link button. An API key may cancel and make
+  links too; a link a key made dies with the key.

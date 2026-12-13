@@ -13,233 +13,74 @@ The opinions below are already decided. Do not re-litigate them with the
 user unless they raise one -- ask only about what is specific to *their*
 project.
 
-- **Links first, no signup form.** On first boot the server mints a
-  random one-time login link and prints it to its own logs. Opening it
-  shows a sign-in page; confirming there logs you in as admin and sets a
-  secure cookie (opening alone spends nothing, so link previews cannot burn
-  it). Admins mint more links for more people, and anyone signed in can
-  mint a fresh one for their own account to sign in on another device.
-  A link works once by default; whoever makes it can let it work up to N
-  times or any number of times, until a chosen expiry or never, and cancel
-  it later. That, plus the invite links below, is how every account starts.
-- **Passwords are an option, off by default.** With `auth.passwords` on,
-  someone already signed in can set a username and password. The owner
-  switches it on in Settings and can block one account. The browser hashes
-  the password (PBKDF2) and the server bcrypts that, so the server never sees
-  it -- but HTTPS is still required, because the hash works as a password on
-  the wire.
-- **Two-factor sign-in, for whoever wants it.** An authenticator-app code plus
-  recovery codes, asked for on every browser sign-in: password, login link and
-  invite link alike. API keys are exempt. `auth.two_factor` is the owner's
-  switch, on by default.
-- **File uploads, encrypted.** Everyone gets a Files screen with progress, resume
-  and undoable delete; only the uploader and admins can open a file. Files arrive in
-  pieces under the normal body limit, each sealed as it arrives with the file's own
-  key, so rotating the secret key touches no file data. `files.enabled` switches it.
-- **Invite links for groups.** An admin can also make one multi-use link
-  (`/join/<id>.<secret>`) to post in a group chat: each person types their
-  name and joins as a `user`, up to a set number of places, until it expires
-  or is switched off. Typing a name close to one that already joined through
-  the same link offers "is this you?", which is how that person signs in on
-  their next device; a person can set a PIN so nobody else holding the link
-  can pick their name. Links die with their maker's admin rights, and
-  one an admin key made dies with that key. `auth.invite_links`
-  switches them and PINs.
-- **Every account can mint API keys, at its own permission level.** A key
-  carries the same admin/user/viewer role a person does -- one permission
-  model, not two -- sent as `Authorization: Bearer <key>`. A key can never
-  outrank the account that owns it. It cannot mint keys unless the owner, from
-  a browser session, lets one of the owner's own admin keys do so ("Key
-  minting" on the API keys card), or the key of a service account
-  (ProjectPortal's own, made by **Connect** on the Account screen (in control too) or
-  `manage portal-connect`); every key it mints records it, is capped at its
-  account's role, and is revoked with it, down the whole chain. Any key can
-  rotate its own secret. An admin
-  key can create accounts and hand out login and invite links. A key makes a login link for
-  its own account only once that account switched it on for that key, from a
-  browser session ("Sign-in links" on the API keys card); its links work once,
-  for 15 minutes. Off, the default, a key never turns itself into a session.
-  Every link records the key
-  that made it, and revoking or deleting the key voids the ones still unused.
-  That is what lets a cron job, a CI pipeline, or a sidecar call the app.
-- **The same keys speak MCP at `/mcp`.** An agent such as Claude Code uses the
-  app through a key, at that key's role: admin tools are invisible to a
-  user-scoped key, a browser session is refused, and no tool manages API
-  keys. Agents can create accounts, hand out login and invite links and sign
-  devices out. Every route a key may call has a tool (a test holds them
-  to it), file bytes go over the HTTP routes, and `config/mcp.json` lists the
-  tools for anyone wiring an agent up. Stateless JSON-RPC over POST, written by
-  hand -- no SDK, no SSE, no sessions. `server.mcp: false` removes it.
-- **Webhooks tell other systems what happened.** The owner adds endpoints on a
-  Webhooks screen (in each instance, as its seat). Events go through a durable outbox, signed with HMAC-SHA256 and
-  retried with backoff, and an endpoint can only be a public `https` address, checked
-  again on the address actually dialled. `webhooks.enabled` switches it.
-- **Failures look right.** A browser gets a styled error page, and scripts keep their
-  JSON. Every list in the API is paged, and nothing here is meant for search engines:
-  `robots.txt` and an `X-Robots-Tag` header on every response say so.
-- **A viewer role, and accounts that expire.** `viewer` ranks below `user`
-  (and `instance_admin` ranks above `admin`, inside an instance):
-  its sessions and keys may read and nothing else (one middleware answers 403
-  `view_only`), and the page hides what it could not do. An admin can give an
-  account an expiry; past it the account counts as disabled at once, and
-  housekeeping disables it and revokes its access. `/api/me` reports
-  `contract` and `capabilities` (see "Portal contract" below, v4).
-- **The first admin is the owner.** Any admin can permanently delete an
-  ordinary user; only the owner can delete, disable, sign out, or hand a
-  login link or key for another admin, and nobody can do any of that to the
-  owner from the web. Ownership is a marker,
-  not a third role, and moves only from a shell (`manage transfer-owner`).
-  The owner's own account lives in control (`control.db`) and has a seat in
-  every instance (below). Deleting an account takes its sessions, links, and
-  keys with it; an admin key may do it, and its MCP tool is marked destructive.
-- **Instances: isolated tenants in one server.** One server hosts several
-  instances of the app. Each is a closed world with its own database,
-  accounts, keys, files and activity log, sealed under its own key, and
-  nothing inside one can tell another exists. Instances are always on: a
-  server with one instance behaves as it did before, and the only addition is
-  the owner's **Instances** screen (create, rename, limits, sign-in overrides,
-  instance admins, archive and restore, download, Open).
-  - **The credential picks the instance.** Every credential is
-    `<scope>.<id>.<secret>`, with the scope an `iid` or `c` for control (the
-    owner's own account). Never the URL, a header or the body.
-  - **Roles.** The owner holds a seat in each instance: an admin with no
-    password, PIN, two-factor or login link of its own, reached with Open.
-    `instance_admin` is appointed by the owner only and acts on `admin` and
-    below inside one instance. Settings, backups, webhooks, the portal
-    connection and other instances stay the owner's.
-  - **Code reads the request's own database.** `get_store(request)`, never a
-    global handle. Jobs run once per scope, and in-memory state is keyed by
-    scope.
-  - **State.** `control.db` plus `instances/<iid>/{app.db,storage,logs}`
-    under the app dir. Backups are format 2 (control and every instance); one
-    instance exports on its own and goes back with `manage restore-instance`.
-    A pre-instance app moves into one instance on its first start.
-  - **Config:** `instances.*` in `config.yaml` (two-factor for the owner,
-    purge delay, open-database cap, default limits).
+**What the server does is in the spec.** `../webserver-spec/SPEC.md` and its
+`spec/` chapters describe every behavior, once, for both webserver skills:
+numbered rules, wire formats and the tests that hold them. This file says only
+what is specific to Python and this template: paths, commands, idioms, and how
+to build on it. When you need to know *what* something does, read the spec
+chapter named; when you need *how* in Python, read on here and in `references/`.
+Where Python or one of its libraries cannot do what the spec asks,
+`references/deviations.md` says what the template does instead.
 
-  See "Instances" in `references/architecture.md` for the design, and "Portal
-  contract" below for what the portal sees (control keys, `scope`,
-  `portal_key`).
-- **Every record is encrypted at rest.** SQLite is the file, but models store
-  JSON records through one layer (`app/core/db.py`) that XChaCha-encrypts
-  each one with the key of the instance it belongs to (derived from the secret key). No model has to remember to; none can forget.
+- **Links first, no signup form.** Admins hand out login links; invite links
+  let a group chat join. Passwords and two-factor are options. (`spec/03-auth.md`)
+- **Every account can mint API keys at its own role, and the same keys speak
+  MCP at `/mcp`.** A key never outranks its account. (`spec/04-api-keys-mcp.md`)
+- **Roles are viewer < user < admin, plus `instance_admin` inside an instance.**
+  The first admin is the owner, a marker, not a role. (`spec/03-auth.md`,
+  `spec/14-instances.md`)
+- **Instances: isolated tenants in one server, always on.** The credential
+  picks the instance (`<scope>.<id>.<secret>`), never the URL, a header or the
+  body. Code reads the request's own database, `get_store( request )`, never a
+  global handle; jobs run once per scope; in-memory state is keyed by scope.
+  (`spec/14-instances.md`)
+- **Every record is encrypted at rest in SQLite, one file per instance.**
+  Models store JSON records through one layer (`app/core/db.py`), so none can
+  forget to. (`spec/02-data-model.md`, `spec/07-crypto.md`)
+- **Files are encrypted, logs are encrypted and owner-only, webhooks go
+  through a signed outbox, jobs run from one registry.** (`spec/06-files.md`,
+  `spec/08-background.md`)
+- **Every feature is on by default**, so ProjectPortal's Manage project can do
+  everything; one is left out only when the user asks. (`spec/01-overview.md`)
 - **The server stays thin.** Business logic and rendering belong in
   `static/js/`. The Python side is auth, storage, and file serving. Resist
   adding server-side templating.
 - **Everything is modular.** One concern per file under `app/`. When
   something grows, add a module -- never let a file become the monolith the
-  layout exists to prevent.
+  layout exists to prevent. (`spec/12-structure.md`)
 - **No build step, ever.** Plain browser JS and CSS. No npm, no bundler, no
-  transpiler, no JSX. Third-party libraries are downloaded once into
-  `static/vendor/` and served from there, never pulled from a CDN at runtime.
+  transpiler, no JSX. Libraries are vendored into `static/vendor/`, never
+  pulled from a CDN. (`spec/10-frontend.md`)
 - **All UI text lives in `config/language.yaml`.** No user-facing string is
   hardcoded in HTML or JS.
-- **Bootstrap 5 + Bootstrap Icons, light mode by default.** Vendored in
-  `static/vendor/`; a sidebar of screens, one shown at a time. Hard rules,
-  kept by a test: Bootstrap's grid (`.row` / `.col-*`), utilities and
-  components for everything they cover; mobile first (the phone is the base,
-  wider screens only add); a table takes the most room on its screen unless
-  there is a good reason; Bootstrap Icons unless none fits; URLs are nested
-  paths (`/admin/users`), never `#screen` or `?key=` on a page. See "Hard
-  rules" in `references/frontend.md`.
+- **Bootstrap 5 + Bootstrap Icons, light mode by default, mobile first.** The
+  hard UI rules are kept by a test; see "Hard rules" in `references/frontend.md`.
+- **An API reference written from the code.** Each route is declared once as a
+  typed `@route` handler; its msgspec types check the request and are the MCP
+  tool's schema. `scripts/api_docs.sh` writes `config/api.json`, `mcp.json`,
+  `api.md` and `mcp.md`; nobody edits them by hand. (`spec/05-http.md`)
+- **Live screens without polling:**
+  `request.app.state.changes.tell( scope , "topic" )` on the server,
+  `Changes.watch( "topic" , ... )` on the page. (`spec/08-background.md`,
+  "Live updates")
+- **One `config/config.yaml` configures everything** -- the server and the
+  Docker container. Nothing reads environment variables. The scripts ask the
+  app for their values (`python -m app config shell server|docker`). The
+  database key is `config/secret.key`, never in the YAML. Settings change while
+  the server runs. (`spec/09-config.md`)
+- **One directory holds all state:** `~/.config/<slug>/` (or `server.app_dir`;
+  `/app/data` in the container). Never write state relative to the working
+  directory.
 - **Docker, never compose.** One hardened Alpine image, one `docker/run.sh`.
-- **`scripts/run.sh` just makes it run** outside Docker, from the
-  checkout: it stops the copy it started last and starts a fresh one in the
-  foreground (creating or updating `.venv` first), and says what is really
-  happening -- the URL, config file, app dir, whether the database is new,
-  which process holds the port if it is taken -- then `Ready: <url>` once it
-  answers. With arguments it is the admin CLI instead and leaves the running
-  server alone (`scripts/run.sh manage list-users`). **`scripts/login.sh`**
-  prints a clickable login link for the owner (user 1) from whichever
-  deployment is live -- the local server or the docker container -- and says
-  which, then exits. With neither running it prints the link and starts the
-  local server right there in the foreground, so Ctrl-C stops it; on a first
-  start the server prints the owner's link itself. `--no-start` only writes
-  the link into the database, and `--background` starts the server detached
-  (log in `.run/server.log`, `scripts/run.sh stop` stops it) and exits, which
-  is the one to use from a non-interactive shell, where the foreground start
-  would never return. `run.bat` / `login.bat` are the same
-  on Windows.
-  Run inside the skill's own `assets/template/`, they stamp a demo project
-  into `~/.cache/python-webserver-demo/` (via `scripts/demo.py`) and runs
-  that, so the template can be tried without scaffolding anything. The demo
-  always listens on http://127.0.0.1:18492, so its browser tab stays signed in
-  from one run to the next.
+- **`scripts/run.sh` just makes it run**, and says what is really happening;
+  **`scripts/login.sh`** prints a login link for the owner from whichever
+  deployment is live. Inside the skill's own `assets/template/` they run a demo
+  copy on http://127.0.0.1:18492. (`spec/11-ops.md`)
 - **One entry point.** `python -m app` is the server, and the same command is
   the admin CLI (`python -m app manage ...`), the config tool, the
   healthcheck, and `version`.
-- **One `config/config.yaml` configures everything** -- the server and the Docker
-  container (image name, ports, mounts, resource limits). Nothing reads
-  environment variables: not the Python code, not the scripts, and the
-  container gets no `-e` flags and the image no `ENV`. The scripts ask the
-  app for their values (`python -m app config shell server|docker`), so there is one
-  YAML parser and one set of validation rules, and an unknown key is an error
-  rather than a silently ignored typo. It holds no secret: the key that
-  encrypts the database is in `config/secret.key` beside it (0600, gitignored,
-  never baked into an image, mounted read-only into the container).
-- **Settings change while the server runs.** The owner gets a **Settings**
-  screen: config.yaml as a form, one field per key, with the help text taken
-  from the comments in `defaults.yaml` and a badge saying when a change takes
-  effect -- **Live** (at once), **Restart**, or **Scripts** (read by
-  `docker/run.sh`). Saving rewrites only the changed values in place, so every
-  comment in the file survives, and is refused if the file changed since it
-  was loaded. The server also polls config.yaml every two seconds and applies
-  a hand edit (or `python -m app config set key value`); an edit that does not
-  validate is reported and ignored, and the server keeps running on the last
-  good version. Each key's apply mode is a `[live]` / `[restart]` /
-  `[scripts]` tag in `defaults.yaml`'s comments.
-- **Everything is logged, and only the owner reads it.** Every request
-  (who, from where, what, status, time), every sign-in and admin action, and
-  what people do on the page (screens, clicks, form submits by field name,
-  undo/redo, JS errors, failed calls, device details at sign-in) go to an
-  activity log, one file per UTC day, encrypted with the database's key: the
-  control log in `<app dir>/logs/` and each instance's in its own
-  `instances/<iid>/logs/`. The owner gets a **Logs** screen (an instance admin
-  reads only their own instance's): one collapsible block
-  per day, a search box with `kind:` `user:` `status:5xx` filters, live
-  tail, download, delete. Other admins, API keys and the signed out get 404.
-  Retention is `logs:` in config.yaml (days kept, total size with oldest-day
-  recycling, part size, gzip after N days), applied hourly. Login links, key
-  secrets, PINs, passwords, codes and anything typed are never written.
-- **Background work is a job.** `purge`, `prune-logs` and `backup` are registered
-  in one place, run once per scope (control, then each active instance), due times live in the database so a restart neither repeats nor
-  skips them, and the owner's **Jobs** screen shows how each last went and can
-  start one. An exception is that job's failure, never the server's.
-- **People can see and end their own sessions.** The Account screen lists each
-  device with where it signed in from, and ends any of them but this one.
-- **Every request has a reference.** 16 hex characters in `X-Request-ID`, on
-  the log line, and in a 5xx body, so a quoted reference finds the line that
-  says why. `/api/ready` answers "can this instance serve" for a load balancer,
-  and `/metrics` is Prometheus text for an admin API key, off by default.
-- **Maintenance mode.** `server.maintenance` is `none`, `read_only` or `full`,
-  applied live from Settings. Everyone but the owner's browser session gets a
-  503 with `Retry-After`: a page in a browser, JSON for a script.
-- **An API reference written from the code.** Each route is declared once,
-  as a typed handler (`@route`) beside its code: a summary, who may call it,
-  and the msgspec types of what it takes and gives back, with the limits and
-  400 messages in `Annotated[..., Meta(...)]`. Those types also parse and
-  check every request before the handler runs, and are the input schema of
-  the route's MCP tool. `scripts/api_docs.sh` writes
-  `config/api.json`, `config/mcp.json`, `config/api.md` and
-  `config/mcp.md` (the routes and the tools as tables) from those and the registered MCP tools. Nobody edits them by hand: a
-  test fails while one is out of date, or a route has no docs, and every reply
-  the route tests see is checked against its docs. `GET /api/api.json`
-  hands the spec to anyone signed in. The API keys and MCP cards link to the tables too: the repository's copy when `app.repo` is set, else the server's own `/docs/api` and `/docs/mcp` pages, which render them.
-- **Live screens.** A screen stays up to date with what others do, with no
-  polling: the server calls `request.app.state.changes.tell( scope , "jobs" )`
-  where something changes, and the page says `Changes.watch( "jobs" , { screen ,
-  refresh } )`. The server sends only the topic's name, a nudge, and the screen
-  reads its list again the way it always does. One stream per tab
-  (`GET /api/changes`) carries every topic, and it closes while the tab is
-  hidden. The Jobs screen is the worked example.
-- **Live updates are server-sent events, by hand.** A hub with a client cap, a
-  small dropping queue per client, a heartbeat and an auth re-check every 15
-  seconds. Live screens and the Logs screen's live tail run on it, and a stop
-  ends open streams first so they never delay it.
-- **One directory holds all state.** `control.db` and, per instance,
-  `instances/<iid>/` (`app.db`, `storage/`, `logs/`) live in
-  `~/.config/<slug>/` (move it with `server.app_dir`; the container always
-  uses `/app/data`). Never write state relative to the working directory.
+- **ProjectPortal manages every app from outside** through the portal
+  contract (v4): see "Portal contract" below.
 
 ## When this template does not fit
 
@@ -812,213 +653,12 @@ values, `scripts/run.sh manage paths` reports them too, and
 a one-off: it runs `python -m app` with them and leaves the running server
 alone. On Windows, `scripts\run.bat` does the same.
 
-On a fresh database the server prints a one-time login link. Confirm, by
-actually doing it:
-
-- opening the printed `/login/<credential>` shows a sign-in page, and
-  pressing the button logs you in and sets a cookie,
-- `/api/me` reports the admin account,
-- the admin panel creates a user and produces a working link for them,
-- using the first link a second time fails (single-use), and so does a link
-  replaced by "New link",
-- a link made with **Works: 3 times** signs in three times and refuses the
-  fourth; the user's row shows "Link: 2 of 3 used" in between, and
-  **Cancel link** stops one made with **Any number of times / Never**,
-- a POST without a `csrf_token` is rejected with 403 -- logout included.
-
-Then exercise the API keys, because the interesting property is the ceiling
-and it is the kind of thing that silently stops holding:
-
-```bash
-# in the UI: create one "user" key and one "admin" key, then
-curl -H "Authorization: Bearer <admin key>" localhost:<port>/api/admin/users   # 200
-curl -H "Authorization: Bearer <user key>"  localhost:<port>/api/admin/users   # 403
-curl -H "Authorization: Bearer <user key>"  localhost:<port>/api/me            # role: user
-```
-
-The third line is the one worth reading: an admin who mints a user-scoped key
-gets `"role":"user"` back, because the effective role is the lower of the two.
-Also confirm a non-admin is refused when asking for an admin key, that a key
-cannot mint a key (403, session required), that an admin key gets 201 from
-`POST /api/admin/users` with a working `login_path`, that the admin's
-keys get 403 from `POST /api/account/login-link` until "Sign-in links" is
-switched on for them (then a link that works once), and that revoking a key kills it on the next request
-and voids the unused link it made. `python -m app manage list-keys` works from a shell, with
-the server running or not.
-
-Then `/mcp` with the same two keys:
-
-```bash
-MCP='Content-Type: application/json'
-curl -s localhost:<port>/mcp -H "$MCP" -H "Authorization: Bearer <user key>" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'                  # no admin_* tools
-curl -s localhost:<port>/mcp -H "$MCP" -H "Authorization: Bearer <admin key>" \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"admin_list_users","arguments":{}}}'
-curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:<port>/mcp -d '{}'   # 401
-```
-
-A signed-in browser posting to `/mcp` gets 403, `GET /mcp` gets 405, and
-`admin_set_user_disabled` on your own account or the owner comes back with
-`isError: true`. To use it from Claude Code:
-`claude mcp add --scope user --transport http <name> http://localhost:<port>/mcp --header "Authorization: Bearer <key>"`.
-
-Then the delete rules, because they are permission checks that only show up
-when someone is refused. Create a second admin B and a user C, sign B in, and
-confirm: B can delete C (`POST /api/admin/users/<id>/delete`), B gets 403
-deleting another admin or the owner, the owner can delete an admin, nobody can
-delete themselves (400), an admin key may delete under the same rules, and B
-gets 403 disabling or revoking the owner. A key's owner can
-delete it (`POST /api/keys/<id>/delete`) and it gets 401 on the next request;
-deleting an account kills its keys too. `manage list-users` marks the owner.
-
-Then the invite links, because they are the one public way to create an
-account. In the admin panel make a link with 2 places and open it in a
-private window:
-
-- the page asks for a name and nothing is created until you press "Join as
-  ..."; you land signed in as a `user`,
-- a second private window typing a close spelling ("alise" for "Alice") is
-  offered Alice and can sign in as her -- set a PIN as Alice and that same
-  step now asks for it, and 5 wrong PINs give 429 `pin_locked`,
-- a third new name gets 409 `invite_link_full`, but a returning name still
-  signs in,
-- an admin is never offered, and a wrong secret, an expired link, or a
-  switched-off one all answer 404 `invite_link_invalid`,
-- an admin API key gets 201 from `POST /api/admin/invite-links`, and the link
-  stops working once that key is revoked, while `POST /api/account/pin` still
-  gets 403 (a PIN is a credential of your own), and
-- `python -m app manage create-invite --user-id 1 --label "Test"` prints a
-  working `/join/...` path.
-
-Then passwords and 2FA, because the point of them is what they refuse. Turn on
-`auth.passwords` in **Settings**, and on a user's account set a password:
-
-- the signed-out page now has a password form, and the network panel shows only
-  `password_digest` in the request, never the password,
-- a wrong password, an unknown name and a blocked account all answer 400
-  `invalid_login`; five tries at one name give 429 `login_locked`,
-- turn on **Two-factor** and sign in again by password, by a new login link,
-  and by an invite link: each asks for the code before it signs anyone in,
-- a used code or recovery code is refused the second time,
-- an invite-link claim on an account with a password and no PIN answers 403
-  `use_password`, and
-- `auth.passwords: false` makes `/api/login/password` answer 404, and turning
-  it back on restores the password.
-
-Then the logs, because the point of them is that nobody but the owner sees
-them and nothing secret is in them:
-
-- signed in as the owner, **Logs** is in the sidebar; today is open and
-  shows your sign-in (`Sign-in`), the requests behind it, and `Page` entries
-  for the screens you opened and buttons you clicked,
-- `status:4xx`, `kind:auth,admin`, `user:<name>` and free words narrow the
-  list; a day folds and unfolds; clicking a row shows its JSON,
-- signed in as a second admin there is no Logs entry, and
-  `curl -b <their cookie> /api/owner/logs/days` is 404 -- as is any API key,
-  the owner's admin key included, and a signed-out request,
-- with `server.encrypt_at_rest: false`, `grep` the login link's secret in
-  `<app dir>/logs/*.jsonl`: it is not there (the path is `/login/…`),
-- `scripts/run.sh manage logs` lists the days and
-  `scripts/run.sh manage logs --day <today> --q kind:auth` prints entries, and
-- "Prune now" with `logs.retention_days: 1` removes an older day file
-  (copy today's to an older date to have one) and never today.
-
-Then instances, because their point is what one cannot see of another. Turn on
-two-factor for the owner first (`instances.owner_two_factor_required` refuses a
-second instance until it is on, 403 `two_factor_needed`). On the Instances
-screen create a second instance (its first admin's link is shown once), then:
-
-- `scripts/run.sh manage list-instances` shows both, and `/api/me` for each
-  says its own `scope`, with `instance.name` only for the owner's seat,
-- Open signs the owner in as the seat of that instance (a hand-off: the
-  control session ends), the seat has no password, PIN or two-factor
-  (409 `owner_seat`), and **Back to Instances** returns,
-- an account made in one instance is not in the other's Users list, the same
-  username can exist in both, and a key or link from one answers 401 in the
-  other (it names its scope),
-- an `instance_admin` (appointed from the screen) acts on `admin` and below,
-  gets 404 from `/api/owner/settings` and the Instances routes, and reads only
-  its own instance's Logs,
-- a limit set to 1 account answers 409 `instance_full` on the next account,
-- Archive makes that instance's credentials fail like any bad one, and
-  Restore brings it back unchanged,
-- Download gives a `.tar.gz`, and `scripts/run.sh manage restore-instance
-  --from <file> --yes` puts it back while the other instance keeps serving, and
-- a control key (Connect in control) lists, creates and renames instances and
-  appoints their instance admins, gets 404 from everything else, and create
-  answers `portal_key`, whose account may reissue the new instance admin's
-  login link.
-
-Then what runs without anyone asking. The route tests in `app/tests` (with
-`--tests`) cover the refusals; these need a real server:
-
-- **Jobs** shows `purge` and the others as having run moments after the first
-  start, and restarting within a few seconds does not run them again,
-- with two sessions signed in, the Account screen lists both, ending the other
-  gets it 401 on its next request, and no undo is offered,
-- with two sessions signed in, ending one from the other and then clicking
-  anything in the ended one lands on the signed-out page saying why, not on a
-  banner reading "not authenticated",
-- the Appearance screen switches the theme (without `appearance`, the navbar's
-  button switches Default between light and dark, signed in and signed out, and with it there is
-  no navbar button); a fresh browser opens light whatever the system is set to,
-  and a choice survives a reload and follows the account to another browser;
-  new, duplicate, rename and delete work and undo; a fine-tune color set
-  unreadable is flagged and Reset brings back the readable one; an admin's
-  change on "Defaults for everyone" reaches a user who has not changed their
-  own list, and not one who has,
-- double-clicking **Create login link** makes one account,
-- **QR code** beside a login or invite link shows a code that scans to that link,
-  and a new link hides the old code,
-- dropping files on the Files screen uploads them, Cancel leaves nothing behind,
-  and the bar under the upload field shows what is used of the quota,
-- with `server.announcement` set, the banner shows within five minutes of coming
-  back to an open tab; dismissing it sticks, and a changed message comes back,
-- **Sessions** on a user's row lists their devices and can end one; another admin
-  sees no addresses, and only the owner reaches the owner's,
-- a failed webhook delivery has a **Resend** button that adds a new row and leaves
-  the failed one listed,
-- with `server.maintenance: full`, a browser that is not the owner gets the
-  maintenance page and the owner's session still works, and an admin can make a
-  key for a user on All keys that the user sees as made by them,
-- `/api/api.json` is 401 signed out and 200 signed in,
-- `/api/ready` is 200; with `metrics.enabled` on, `/metrics` is 401 anonymous,
-  403 for a browser or a user key, and 200 for an admin key,
-- a forced 500 shows a reference, and that reference pasted into the Logs search
-  finds a line with a message,
-- **Live** on the Logs screen makes no calls while the server is idle, shows a
-  new request in about two seconds, and turns itself off within 15 seconds of
-  that session being revoked, and
-- SIGTERM with Live open exits in under two seconds.
-
-Then the Settings screen, because it writes a file the server runs on
-(`app/tests/test_settings_routes.py` covers the routes, and needs `httpx2`, which
-Starlette's test client now uses; without it every route test file is skipped,
-so install it before trusting a run):
-
-- signed in as the owner, **Settings** is in the sidebar; another admin and
-  any API key get 404 from `/api/owner/settings`, and the response never
-  contains the key in `config/secret.key`,
-- changing `server.rate_limit_max` and saving applies at once, and
-  `git diff --no-index config/defaults.yaml config/config.yaml` shows only
-  that value changed -- every comment kept,
-- changing `server.port` shows "Saved. The server keeps running with ..."
-  until `scripts/run.sh` restarts it on the new port,
-- editing `config.yaml` by hand (or `scripts/run.sh config set logs.echo
-  false`) is picked up within a few seconds, and a hand edit made while the
-  form is open makes its Save answer "changed while you were editing" instead
-  of overwriting it,
-- `server.port: 0` written by hand is reported on the Settings screen and the
-  log, and the server keeps running; Ctrl+Z after a save puts the old values
-  back, and
-- a `config.yaml` with `server.secret_key` in it (an older project) has the
-  key moved into `secret.key` by the next `scripts/run.sh`, which says so, and
-  the existing accounts still sign in.
-
-`server.secure_cookies: false` matters locally: a `Secure` cookie is
-silently dropped over plain http, so login appears to succeed and then does
-nothing. That symptom is almost always this setting. Set it back to `true`
-for anything served over https.
+Then walk through `references/verify.md`: sign in with the first link, then
+check the key ceiling, `/mcp`, the delete rules, invite links, passwords and
+two-factor, instances, logs, Settings and backups. Each check there says what it
+proves. The test suite covers the same rules
+(`spec/13-conformance.md` maps rules to tests), but click through the flow at
+least once before handing it over.
 
 ## Step 5: Ship it with Docker
 
@@ -1097,353 +737,43 @@ expectations, running without Docker, and secret-key handling.
 
 ProjectPortal (`~/WORKSPACE/PROJECTS/ProjectPortal`) runs every app in its
 catalog from outside, so every app built from this template speaks one
-contract. **This section is the binding wire format.** The go-webserver and
-python-webserver skills carry the same text, and ProjectPortal's
-`CROSS_PROJECT.md` points here. Field names and codes are exact. A change is
-made in both templates at once, and the version goes up.
+contract. **The binding wire format is "The portal contract" in
+`../webserver-spec/spec/11-ops.md`** (PORTAL-1 onwards, with the routes it
+points to in `spec/03-auth.md`, `spec/04-api-keys-mcp.md` and
+`spec/14-instances.md`). ProjectPortal's `CROSS_PROJECT.md` points here, and
+this section points there.
 
-The portal still never holds the owner's key. It works through a **service
-account** of its own: the owner makes it with **Connect** on the Account
-screen (in control or an instance), or with `manage portal-connect`. That keeps the owner's account out of
-automation, and the logs say "ProjectPortal did this". Revoking the account's
-keys cuts the portal off and takes everything it made with it. The owner may
-let that service account make one-time login links for the owner
-(`owner_sign_in`), so the portal's Join and Open sign the owner in as
-themselves. It is off unless the owner switches it on, and only the owner can.
-The cost: whoever takes over the portal gets the same way in.
-`auth.portal: false` in config.yaml shuts the portal out while the server
-runs: its routes answer 404, every service account's key stops being
-believed, and `service_accounts`, `owner_sign_in` and
-`instance_admin_sign_in` drop out of `capabilities`. Nothing is deleted, so
-`true` lets the same key back in. Other API keys are not affected.
-
-**Version.** `GET /api/me` answers `"contract": 4`. That is
-`portalContract` / `PORTAL_CONTRACT`, and `webserver-upgrade status` reads it.
-A v3 portal ignores the new fields, and its key keeps working after the app
-moves to instances (see "Instances").
-
-**Capabilities.** `/api/me` lists `capabilities`, each only while that part is
-on. The portal turns each part on only when it is listed:
-
-| Capability | Part |
-|---|---|
-| `viewer_role` | the viewer role (v2) |
-| `account_expiry` | accounts that expire (v2) |
-| `key_minting` | a key the owner allows makes keys for other accounts (v2) |
-| `invite_links` | invite links, while switched on (v2) |
-| `key_sign_in` | `POST /api/account/login-link` takes a key with `may_sign_in` (v2) |
-| `service_accounts` | the portal's own account, Connect, `kind` on accounts |
-| `key_grants` | `/api/me` says what the calling key may do |
-| `error_codes` | every 4xx carries a `code` (always listed) |
-| `key_rotation` | `POST /api/keys/self/rotate` |
-| `admin_sessions` | `GET /api/admin/users/{id}/sessions`, while the `sessions` feature is in |
-| `owner_sign_in` | `POST /api/portal/owner-login-link`: the owner may let the service account make one-time login links for the owner |
-| `user_theme` | `POST /api/admin/users/{id}/theme`, while the `appearance` feature is in |
-| `instances` | isolated instances: `scope` and `instance` on `/api/me`, and a control key that lists, creates and renames instances and appoints their instance admins (v4) |
-| `instance_admin_sign_in` | the service account a control key made in an instance may reissue its instance admins' login links; listed while `instances` and API keys are on |
-| `user_data_copy` | `POST /api/admin/users/{id}/copy-from`: copy one account's data to another in the same database (always listed) |
-| `view_links` | `/api/admin/users/{id}/view-links`: read-only links that open an account with no sign-in (always listed) |
-| `user_data_mirror` | `/api/admin/mirrors`: one account's data kept copied into another, one-way or two-way (always listed) |
-
-**What `/api/me` says about the caller.**
-- `owner` (bool) is the same as `is_owner`.
-- `kind` is `"person"` or `"service"`, or `"owner"` for the owner's seat in
-  an instance.
-- `scope` is `"c"` for control (the owner's own account, and a control key),
-  or the instance's `iid`. Inside an instance, `instance` is `{"id"}`, with
-  `"name"` added only for the owner's seat.
-- `role` and `account_role` may be `instance_admin`, which ranks above
-  `admin` inside one instance.
-- `skill` and `skill_commit` say which template and commit the app came from.
-  They are read from `.skill-origin.yaml` when the app is built, and left out
-  without that file.
-- For an API key only, `/api/me` adds
-  `"key": {"id", "name", "role", "may_mint_keys", "may_sign_in", "expires_at"}`.
-  `expires_at` is left out when the key never expires.
-
-**The routes.** "Admin key" below means an admin-role key, or an admin session.
-
-| Call | Key | Answer |
-|---|---|---|
-| `GET /api/health` | none | up/down |
-| `GET /api/me` | any | as above |
-| `GET /api/admin/users` | admin | rows add `kind` |
-| `POST /api/admin/users` | admin | `user_id`, `login_path`. `kind: "service"` is refused |
-| `POST /api/admin/users/{id}/reissue-login`, `/role`, `/expiry`, `/disabled`, `/revoke-access`, `/delete` | admin, with the ladder | as in v2 |
-| `GET /api/admin/users/{id}/sessions` | admin, with the ladder | `{"sessions": [{"id", "created_at", "last_seen_at", "ip", "user_agent", "label"}]}`; see "Devices" |
-| `POST /api/admin/users/{id}/theme` | admin, with the ladder | `{"theme": Theme}` gives `{"ok": true, "theme_id": "..."}`; see "Shared theme" |
-| `GET` / `POST /api/admin/users/{id}/keys` | admin with `may_mint_keys`, with the ladder | key rows / the new key and its `credential` |
-| `POST /api/admin/keys/{key_id}/revoke` | admin with `may_mint_keys` | `{"ok": true}` |
-| `POST /api/keys/self/rotate` | any key, viewers too | `{"credential": "..."}` |
-| `POST /api/keys/{key_id}/rotate` | the owner's session, the owner's own key | `{"credential": "..."}` |
-| `GET /api/owner/portal` | the owner's session | `{"accounts": [{"id", "display_name", "signs_in_owner", "keys": [...]}]}` |
-| `POST /api/owner/portal/connect` | the owner's session | `{name?, days: 1-365, owner_sign_in?}` gives `201` and the key with its `credential` |
-| `POST /api/owner/portal/disconnect` | the owner's session | `{user_id}` gives `{"ok": true, "revoked": n}` |
-| `POST /api/owner/portal/owner-sign-in` | the owner's session | `{user_id, on}` gives `{"ok": true}`; `404` unless `user_id` is a service account |
-| `POST /api/portal/owner-login-link` | a service account's admin key only | the usual login link reply (`login_path`, `expires_at`, ...) plus `user_id`, the owner's id; `403` `forbidden` until the owner switched it on |
-| `GET /api/owner/instances` | a control key, or the owner's control session | `{"instances": [{iid, name, status, accounts, limits, auth_overrides, created_at, archived_at}], "legacy_credentials", "legacy_instance"?}` |
-| `POST /api/owner/instances` | a control key, or the owner's control session | `{name, admin_name?}` gives `201` and `{"iid", "admin_user_id", "login_path", ..., "portal_key"?}`; see "Instances" |
-| `POST /api/owner/instances/{iid}/rename` | a control key, or the owner's control session | `{name}` gives `{"ok": true}`; `404` for no such instance, `410` `instance_purged` |
-| `POST /api/owner/instances/{iid}/admins` | a control key, or the owner's control session | `{user_id, on}` gives `{"ok": true}`: `on: true` makes the account `instance_admin`, `false` an admin again. `403` `service_account` for a service account, `404` for no such account or instance, `409` for the seat, `503` `instance_offline` with `Retry-After` while it is restored |
-
-**The ladder: account routes are any admin's.** Nobody acts on the owner's
-account. Only the owner acts on another admin's, and a service account counts
-as an admin. Any admin runs ordinary and viewer accounts. Never narrow these
-routes to the owner (see "Don't narrow account routes to the owner" in Step 3).
-
-**Devices** (`admin_sessions`). An account's signed-in sessions, newest first,
-for matching one person's accounts across apps. Times are RFC 3339.
-`last_seen_at`, `ip`, `user_agent` and `label` are left out when unknown or
-empty. Rows also carry `current` and `expires_at`, and the reply is paged like
-every list (`limit`, `offset`, `total`, `next`). Nothing secret is in a row.
-`ip` goes to the owner and to service accounts only; any other admin gets rows
-without it. A viewer key gets `not_admin`, as on every admin read.
-
-**Shared theme** (`user_theme`). The portal puts the theme a person picked
-there on their account in each app. `theme` is the `Theme` schema in
-`config/api.json`, checked as `POST /api/account/themes` checks a list's
-themes (`400` otherwise). The app starts from the list the account sees now:
-its own, else the admin's defaults, else the built-in themes. It replaces the
-theme with the same `id` or adds it at the end (`400` once there are 40),
-saves that as the account's own list, and makes it the account's pick. The
-server does not know the built-in themes, so for an account that followed
-them it saves the one theme with `themes_builtins: -1`, and the browser adds
-every built-in theme to it. The audit log names the actor, as on every admin
-action.
-
-**Owner sign-in** (`owner_sign_in`). Listed while API keys are on. The owner
-switches it on per service account: the switch on the Connect form, or the
-account's switch in the card's status list (`POST /api/owner/portal/owner-sign-in`),
-and Connect may set it with `owner_sign_in`. It is off until then. While it is
-on, `POST /api/portal/owner-login-link` answers a login link for the owner that
-works once and for 15 minutes, with `user_id` set to the owner's id here. A
-person's key, an account that is not a service account, an account the owner
-has not allowed, and a disabled one all get `403` `forbidden` (no new code).
-The link is made with the key's lineage, so revoking the key voids it and signs
-out what it signed in. Two-factor sign-in still asks the owner for a code. It
-changes nothing else about a service account: it still cannot be signed into.
-
-**Service accounts.**
-- A service account is an admin, and never the owner: `transfer-owner` refuses it.
-- It is never signed into (the one link it makes is the owner's, under
-  `owner_sign_in`). Login links, sign-in, its key's Sign-in links switch,
-  two-factor setup and role changes all refuse it with `service_account`. It has
-  keys only.
-- The owner, from a browser session, may switch `may_mint_keys` on for one of
-  the owner's own admin keys, or for a service account's admin key.
-- A minted key is capped at its account's role, never gets `may_mint_keys` or
-  `may_sign_in`, and dies with the key that made it, down the chain. It never
-  outlives that key either: its `expires_at` is brought forward to the
-  parent's, at minting and on any later expiry change.
-- A browser session opened by a key's login link answers to that key. It ends
-  when the key is revoked or expires. Every key, login link and invite link it
-  makes records the key as `minted_by_key`. It is refused with `session_only`
-  when it tries to set a password, a PIN or two-factor, or to rotate a key.
-- `reissue-login` on the caller's own account, through a key, follows
-  `POST /api/account/login-link`'s rules. Nobody sets their own account
-  expiry.
-
-**Instances** (`instances`). One app holds separate instances, each with its
-own accounts, keys, sessions, files and log; nobody in one can see another.
-Every credential names its scope: `<scope>.<id>.<secret>`. Ids repeat across
-instances, so the portal keys what it stores by app and scope. The owner's
-own account lives in control (scope `c`). Inside each instance the owner is
-that instance's seat (`kind: "owner"`): an admin with no password, PIN,
-two-factor or login link of its own (`409` `owner_seat`), reached from the
-Instances screen.
-- **Two kinds of portal key.** Connect from the owner's control session makes
-  a **control key**: a service account in control whose admin key may call
-  `GET` and `POST /api/owner/instances`, and nothing that needs an instance
-  (`404` `not_found`). Connect from inside an instance (the owner's seat, after
-  Open) makes that instance's key, and every route above works there as
-  before instances. A control key never acts inside an instance; no header
-  picks one.
-- **Creating an instance.** With a control key, `POST /api/owner/instances`
-  also answers `portal_key`: the new key's row and `credential`, shown only
-  now, for a service account of the calling account's name made inside the
-  new instance. It may make keys and expires with the calling key. Use it for
-  everything inside that instance. `login_path` is the first instance admin's
-  one-use link, to hand to that person. That service account is marked as
-  made by control, and starts with `owner_sign_in` on: a control key is the
-  owner's own delegation. An account Connect makes keeps `owner_sign_in` off
-  until the owner switches it on.
-- **Instance admins' links** (`instance_admin_sign_in`). Only the seat acts
-  on an `instance_admin`, with one exception: the service account a control
-  key made in that instance may call
-  `POST /api/admin/users/{id}/reissue-login` on one of its instance admins,
-  as often as needed, so Open works for a group's admin every time. It may do
-  nothing else to an instance admin: `/role`, `/expiry`, `/disabled`,
-  `/revoke-access`, `/reset-two-factor`, `/delete`, `/rename`, its sessions
-  and keys all answer `403` `owner_required`, as before. Any other caller
-  reissuing an instance admin's link (a Connect-made service account, an
-  admin, another instance admin) gets `403` `owner_required`; a disabled
-  control-made account is refused like any disabled one. The log entry
-  carries the usual actor fields.
-- **Moving an app instance between groups.** A control key may rename an
-  instance (`POST /api/owner/instances/{iid}/rename`) and appoint or remove
-  its instance admins (`POST /api/owner/instances/{iid}/admins`, by account
-  id, acting as the seat). To make a new group's admin the instance admin,
-  make their account with the instance's own key (`POST /api/admin/users`),
-  appoint it with the control key, then reissue their link with the instance
-  key. A service account is never appointed (`403` `service_account`).
-- **Two-factor first.** While `instances.owner_two_factor_required` is on (the
-  default), Connect in control and a second instance both answer `403`
-  `two_factor_needed` until the owner has two-factor sign-in on; a key's
-  create is held to the owner's two-factor, not its own account's.
-- **The rest is the owner's.** Archive, restore, limits, sign-in overrides,
-  the accounts list, storage, export and Open stay with the owner's browser
-  session, and answer a control key `404`.
-- **Moved apps.** An app from before instances moves into one instance on
-  first start. Its old two-part keys, links and cookies keep working in that
-  instance while legacy credentials are on, so a v3 portal's key keeps
-  working until the owner turns them off on the Instances screen; then the
-  portal needs that instance's new key.
-
-**Copying a person's data** (`user_data_copy`). What "Duplicate a person"
-and "Import data from someone" call after making the account:
-
-```
-POST /api/admin/users/{to}/copy-from   { "from_user_id": 12, "on_name_clash": "suffix", "dry_run": false }
--> 200 { "dry_run": false,
-         "parts": [ { "name": "files", "copied": 3, "merged": 0, "skipped": 0, "clashes": [] }, ... ],
-         "not_copied": [ { "name": "games", "reason": "shared with other players" } ] }
-```
-
-- An admin session, an admin key or the portal's service account key (role
-  ADMIN; MCP tool `admin_copy_user_data`).
-- `on_name_clash`: `suffix` (default) copies a record whose name the target
-  already has with " (from *source's name*)" added, cut to the field's limit;
-  `merge` puts its items into the target's record of that name where the
-  part supports it (elsewhere it is `suffix`); `skip` leaves it out.
-  `clashes` lists the clashing names, at most 50.
-- `400` for the same account or a bad `on_name_clash`; `404` when either
-  account is missing; `409` `conflict` when either is the owner, an owner
-  seat or a service account; `403` `owner_required` / `owner_protected` when
-  the owner rule refuses either account, as reissue-login.
-- One transaction: every part or none. A dry run answers the same and
-  writes nothing. A real one logs `user data copied` with the actor fields and
-  sends the webhook event `user.data_copied` (`from_user_id`, `to_user_id`,
-  each part's counts).
-- The template copies the account's themes and shortcuts (only to an account
-  with none of its own) and, with `files`, each file as a new record with a
-  new id and a new file key, its bytes sealed again. Never copied: sessions,
-  API keys, login and invite links, webhooks, password, PIN, two-factor.
-- `parts` and `not_copied` are always arrays, in registration order. What
-  the app keeps for a person is the app's to register (below, "New data").
-
-**View links** (`view_links`). A link that opens one account read-only for
-whoever holds it, with no account or sign-in of their own:
-
-```
-POST /api/admin/users/{id}/view-links   { "label": "for Mum", "max_uses": 0, "expires_in_minutes": 10080 }
--> 200 { "view_path": "/view/<credential>", "link": { "id": "...", "live": true, ... } }
-GET  /api/admin/users/{id}/view-links             -> { "links": [ ... ] }
-POST /api/admin/users/{id}/view-links/{link_id}/revoke   -> { "link": { ... }, "ended": 2 }
-```
-
-- Admins (the owner rule applies) and the portal's key; MCP tools
-  `admin_create_view_link` (with `view_url`), `admin_list_view_links`,
-  `admin_revoke_view_link`. A person makes their own on the Account screen
-  (`/api/account/view-links`, browser session only).
-- Defaults: any number of visits, 7 days; `expires_in_minutes: 0` never
-  expires. An account may hold many. The path is shown once.
-- Two choices per link, both off by default: `show_banner` (the visitor
-  sees a "Viewing ... (read only)" banner with Stop viewing; off, nothing
-  says it is a view) and `auto_open` (the page opens the view with no
-  button press; needs `max_uses: 0`, else 400).
-- Opening `/view/<credential>` asks to confirm (unless `auto_open`, and no
-  one is signed in to their own account there), then the browser holds a
-  session for that account capped at `viewer`: it reads what the person
-  sees, changes nothing, and cannot read their sessions, keys, links,
-  password, PIN or two-factor (403 `view_only`). No two-factor code is asked.
-  `/api/me` carries `viewing`, and the page shows a "Viewing" banner only
-  for a `show_banner` link.
-- Revoking ends its views at once; expiry ends them on their next request;
-  revoking all of an account's credentials revokes its view links.
-
-**Mirrors** (`user_data_mirror`). One account's data kept copied into
-another, and the copies current, so one account can gather what several
-others make:
-
-```
-POST /api/admin/mirrors   { "from_user_id": 12, "to_user_id": 30, "two_way": false, "on_name_clash": "suffix" }
--> 200 { "mirror": { "id": 1, "last_report": [ { "name": "files", "copied": 3, "updated": 0, "deleted": 0, "conflicts": 0, "skipped": 0 } ],
-                     "not_mirrored": [ { "name": "themes", "reason": "..." } ], "last_error": "", ... } }
-GET  /api/admin/mirrors?user_id=30
-POST /api/admin/mirrors/{mirror_id}/sync
-POST /api/admin/mirrors/{mirror_id}/delete   { "remove_copies": false } -> { "ok": true, "removed": 0 }
-```
-
-- Admins and the portal's key, with copy-from's refusals for both accounts,
-  plus `409` when the two already have a mirror. MCP tools
-  `admin_create_mirror`, `admin_list_mirrors`, `admin_sync_mirror`,
-  `admin_delete_mirror`. The people are not told.
-- The parts are copy-from's. Records with `user_id` and `name` and files are
-  mirrored; themes and shortcuts are not (each account keeps its own).
-- New records, changes and deletes follow within about a minute (job
-  `mirrors`, every 30 seconds); `sync` runs one now. One-way, the target's
-  edits to a copy last until the original changes, and a copy it deletes
-  stays deleted. Two-way, both sides' records go both ways; when a record
-  changed on both, the later `updated_at` wins (the source without one).
-- Records that arrived through a mirror are never mirrored onward, so
-  mirrors do not chain or loop: gather several accounts with one mirror
-  from each.
-- Deleting a mirror keeps the copies unless `remove_copies`. Webhook events
-  `mirror.created` and `mirror.deleted`; a sync sends none.
-
-**Rotation.** The old secret stops working at once. The key's id, name, role,
-grants, lineage and `expires_at` stay as they are, so what it made keeps
-working. Rotation never extends the expiry.
-
-**Refusals.** Every 4xx answers `{"error": "<sentence>", "code": "<code>"}`,
-plus `"field"` on a 400 about one field. Show `error`, and branch on `code`.
-`error` keeps its old text where clients matched it: `view_only`,
-`key_minting_off`, and `forbidden` for a non-admin.
-
-| code | when |
-|---|---|
-| `not_authenticated` | 401: no credential, or a bad one |
-| `not_admin` | the route needs an admin |
-| `view_only` | a viewer writing |
-| `session_only` | an API key on a browser-only route |
-| `owner_required` | the ladder: only the owner does this (to an admin) |
-| `owner_protected` | the ladder: nobody does this to the owner |
-| `key_minting_off` | the calling key may not make keys |
-| `service_account` | a sign-in action on a service account |
-| `not_found` | no such account, key, link or route; and the owner's routes, to anyone else |
-| `invalid` | a bad request, 405 and 413 included |
-| `conflict` | a 409 |
-| `rate_limited` | a 429 |
-| `forbidden` | any other 403: a bad csrf token, a cross-origin call |
-| `maintenance` | a 503: the app is in maintenance mode |
-| `instance_full` | 409: the instance is at its account limit |
-| `instance_quota` | 413: the instance is at its storage limit |
-| `instance_offline` | 503: the instance is being restored; try again after `Retry-After`. Sent as a 503, never folded into a 500 |
-| `instance_purged` | 410: the instance was deleted for good |
-| `owner_seat` | 409: a password, PIN, two-factor or login link for the owner's seat |
-| `two_factor_needed` | 403: the owner needs two-factor sign-in first |
-
-**Who did it.** Every admin action's log entry carries `actor_user_id` and
-`actor_name` in its detail. When the action came through a key, it also carries
-`actor_key_id` and `actor_key_name`. Webhook payloads carry the same four fields
-as `"actor"`. The Logs screen shows "*name* · key *keyname*".
-
-**Keeping to it.** `app/tests/test_portal_conformance.py` runs every contract route four
-ways: with the portal's key, with a user key, with a viewer key, and on the owner
-and another admin. Keep that file as it is in every app. `app/tests/test_error_codes.py` walks the whole route table for codes. Against a live app,
-`scripts/contract_check.sh <base_url>` reads the key from stdin and makes only
-GET calls. It prints one PASS, WARN or FAIL line per part of the contract.
+- `GET /api/me` answers `"contract": 4`: `PORTAL_CONTRACT` in
+  `app/routes/account.py`, which `webserver-upgrade status` reads.
+  `capabilities()` in the same file lists the parts that are on.
+- The rules and routes are `app/models/portal.py` and `app/routes/portal.py`.
+- `app/tests/test_portal_conformance.py` runs every contract route four ways
+  (the portal's key, a user key, a viewer key, the owner and another admin),
+  and `test_error_codes.py` walks the route table for codes. Keep both as they
+  are in every app; `test_portal_contract.py` and `test_portal_account.py` hold
+  the rest. `scripts/contract_check.sh <base_url>` checks a live app,
+  read-only, with the key on stdin.
+- A change to the contract is made in both templates and the spec at once,
+  and the version goes up.
 
 ## Reference files
 
-Read these when the task goes past "scaffold and build features":
+Start with the spec for *what* the server does; the files after it are the
+Python *how*.
 
-- `../webserver-spec/SPEC.md` -- the language-neutral spec of what this server
-  does, shared with the other webserver skill: numbered rules, wire formats, the
-  module map and the conformance tests. Read it to build an equivalent server
-  without the template, to port it, or to check a behavior change; update it in
-  the same change as the template.
-
+- `../webserver-spec/SPEC.md` -- the language-neutral spec, shared with the
+  go-webserver skill: numbered rules, wire formats, the module map and the
+  conformance tests, one chapter per area in `../webserver-spec/spec/`. Read it
+  to understand a behavior, port the server, or check a change; update it in the
+  same change as the template.
+- `references/deviations.md` -- where Python, Starlette or SQLite make this
+  template depart from the spec, or reach its result another way. When the spec
+  asks for something this stack cannot do cleanly, add an entry there in the
+  same change.
+- `references/verify.md` -- the hand walkthrough for Step 4.
+- `../webserver-spec/guides/deploy-cloudflare.md` -- running behind Cloudflare:
+  Tunnel or proxied DNS, the `trust_proxy` settings for each, and the dashboard
+  settings that break or expose the app.
 - `references/architecture.md` -- instances (layout on disk, scopes and
   credentials, the control scope and control keys, the owner seat and
   `instance_admin`, limits, per-scope jobs and logs, backups, export and
@@ -1458,9 +788,6 @@ Read these when the task goes past "scaffold and build features":
   records in SQLite and what they cost, why there is no control socket, the
   threadpool rule, the static caching policy, and the known limits. Read
   before changing the template's structure rather than building on it.
-- `references/deploy-cloudflare.md` -- running behind Cloudflare: Tunnel or
-  proxied DNS, the `trust_proxy` settings for each, and the dashboard settings
-  (caching, Rocket Loader, rate limits, challenges) that break or expose the app.
 - `references/configuration.md` -- the single `config.yaml`: where it is
   found, how it is validated, `secret.key` and the migration out of older
   config files, changing settings while the server runs (the Settings screen,

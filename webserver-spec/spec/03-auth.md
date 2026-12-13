@@ -93,8 +93,9 @@ in, are `04-api-keys-mcp.md`.
   Redeeming one still answers 400 `invalid login link` (AUTH-5); the server does
   not tell a used link from an unknown one.
 - **AUTH-19** Anyone signed in by browser may mint a link for their own account
-  (`POST /api/account/login-link`) and cancel it. This route MUST refuse API keys
-  and has no MCP tool.
+  (`POST /api/account/login-link`) and cancel it. Making the link MUST refuse API
+  keys, except one the account has given `may_sign_in` (KEY-18); the MCP tool
+  `create_my_login_link` is that door, and `cancel_my_login_link` cancels it.
 - **AUTH-20** First-run bootstrap: when no enabled admin exists at startup, the
   server creates an admin (who becomes owner) and prints a one-time login link
   for it to its own log. It never fires while an enabled admin exists.
@@ -475,11 +476,210 @@ POST /api/login/password
 
 ## Why
 
-- Two-step login links, no forgot-password flow: `references/architecture.md`
-  "Auth model: links first".
-- Reusable links as standing credentials: "Reusable login links".
-- Browser-side password hashing and its limits: "Passwords: an option the owner switches on".
-- One funnel for 2FA: "Two-factor sign-in".
-- Owner as a marker, not a role: "The owner, and deleting accounts".
-- Leaked invite link cost, PINs: "Invite links: one link for a group".
-- `<id>.<secret>` shape: "Why credentials are shaped `<id>.<secret>`".
+- **No forgot-password flow (AUTH-14, AUTH-19, AUTH-20).** "Forgot password" is
+  not a flow of its own. It is replaced by "an admin mints a new link" (or a
+  reissue from a shell). That is a real trade: less code, no reset-flow attack
+  surface, at the cost of needing an admin or shell access when someone loses
+  their session. A project needing genuine self-service recovery -- email round
+  trip, say -- has to add it; it is not part of the base model. Setting a
+  password does not change this: a forgotten one is replaced by signing in with
+  a new link.
+- **Sessions have no denylist (AUTH-6, AUTH-11).** The cookie holds an opaque
+  reference, never the user id or role. Revoking a session is deleting a row --
+  no denylist, no token to outlive its welcome.
+- **A link made for yourself is a reissue (AUTH-19).** Anyone already signed in
+  can mint a fresh link for their own account from the account screen ("Sign in
+  on another device"), which is how a second device gets in without an admin.
+  It is a reissue pointed at yourself, so it behaves exactly like one. The link
+  becomes an ordinary browser session, so a key that could make one would reach
+  everything kept from keys (the API keys card, the owner's screens); that is
+  why it is off for every key until the account switches it on (KEY-18).
+- **"Live link" (AUTH-21).** A live link is one that would still let someone in:
+  unused, or reusable with uses left, and unexpired. A reusable link that has
+  been used is still live, so every operation in the table ends it. Used-up and
+  expired links are left for `purge` (AUTH-18).
+- **Reissue, revoke, disable, delete (AUTH-21).** Reissuing is for a lost
+  cookie. When someone else may hold an account's credentials, revoke access
+  first, then reissue -- reissuing alone leaves a stolen session signed in.
+  Disable is for someone who may come back; delete is for an account that
+  should not exist at all.
+- **The first link is in the logs (AUTH-20).** The first-run bootstrap prints
+  the initial admin link to the server's own logs, so a fresh deploy is usable
+  without a separate setup step. Until that link is used, anyone who can read
+  those logs can claim the first admin account -- and log access is often wider
+  than deployment access (a log shipper, a shared dashboard, a support
+  engineer). Use the link promptly, or keep the logs private until you have; it
+  also expires after `auth.login_token_ttl_seconds`. It only fires when no
+  enabled admin exists, so restarts do not keep minting admins.
+- **The first link is a path, not a URL (AUTH-20).** Behind a proxy the server sees
+  an internal address, and a confidently wrong URL is worse than an obviously
+  partial one, so it prints a path: prepend the real scheme and host. The link is
+  shown once and is not recoverable.
+- **Reusable links are standing credentials (AUTH-15).** A reusable link is a
+  standing credential, the way a password is: anyone who holds it is that person
+  until it runs out, expires or is cancelled. Prefer a use count or an expiry
+  over "any number of times, never", and cancel or reissue as soon as it may
+  have gone somewhere it should not. bcrypt is still paid once per sign-in,
+  never per request, and `/api/login` is on the sign-in rate budget, so reuse
+  does not open a cheap way to burn CPU.
+- **Why the salt is the same for everyone (AUTH-40).** The install salt is
+  random, not secret, and comes from the public `GET /api/login/options`; it is
+  the same for everyone because a per-user salt would need a lookup that says
+  which usernames exist.
+- **What browser-side hashing buys, and what it does not (AUTH-40, AUTH-41).**
+  The server never sees a password: the browser derives a digest, and that
+  digest is what travels and what bcrypt hashes. A leaked database cannot be
+  replayed: it holds a bcrypt of the digest, not the digest. Hashing only in the
+  browser would not give this -- whatever the browser sends is the password as
+  far as the server is concerned, so the server has to hash it again. A
+  compromised server, or a stray log, cannot expose a password someone reuses
+  elsewhere; that is the whole benefit over sending the password over TLS and
+  hashing on the server. **It is no substitute for HTTPS:** the digest works as
+  a password on the wire, so anyone reading the traffic could replay it, or
+  change the page that computes it. WebCrypto only exists on HTTPS and
+  localhost, so on plain http the form refuses (`insecure_context`) rather than
+  send anything. **Password rules live in the browser**, because the server
+  cannot see the password: skipping the 12-character minimum only weakens your
+  own account, and the server checks only that a digest has the right shape.
+- **Guesses are limited per typed name (AUTH-44).** Wrong guesses are limited
+  per name typed (not per account, so a lockout does not say which names are
+  real) and per address. Links keep working through a lockout, so nobody can
+  lock the owner out by guessing.
+- **Setting a password does not ask for the old one (AUTH-43).** That is also how
+  a forgotten one is replaced after signing in with a link, and a session can
+  already mint itself a link.
+- **Revoke access removes the password (AUTH-21).** "Nothing issued before this
+  moment can act as the account" has to stay true.
+- **An invite link must not walk around a password (AUTH-37).** Anyone holding
+  the link can pick any name on it, so a claim on an account with a usable
+  password and no PIN answers `use_password`. An account with a PIN keeps that
+  path.
+- **Every browser sign-in goes through 2FA (AUTH-12, AUTH-50).** It covers login
+  links, invite links and passwords: otherwise any login link, including one an
+  admin mints, would get around it. API keys are exempt: they are not
+  interactive, and they cannot create credentials anyway. All ways end in one
+  function, inside the transaction that spent the first factor, so a way of
+  signing in cannot forget to ask. The first factor is already spent: a login
+  link used here has lost that use even if the code never comes (a one-time link
+  is gone; a reusable one counts it).
+- **The TOTP secret is sealed on its own (AUTH-48, AUTH-49).** It has to be
+  readable, so unlike every other credential it cannot be hashed. It is
+  encrypted on its own with the secret key, on top of whatever the record gets,
+  because `server.encrypt_at_rest` can be off. Turning 2FA off, or changing a
+  password, needs a valid code, so a stolen session cannot remove it.
+  Recovery codes are 80 random bits, so they are sha256'd like the other random
+  secrets. Someone with neither phone nor recovery codes gets a reset by an
+  admin, and the shell is the way back for anyone, the owner included.
+- **Revoke access leaves 2FA alone (AUTH-52).** It is not a way in; reset it as
+  a separate step if it is what went wrong. With `auth.two_factor` off, nobody
+  is asked and the secrets stay.
+- **Why an owner exists (AUTH-25).** The owner exists for a single decision the
+  admin role cannot settle by itself -- who may permanently delete an admin.
+  Without it, any admin can delete any other, and whoever acts first wins.
+- **The act-on rule covers login links (AUTH-26).** A login link is a way in, so
+  before this rule reached reissue, any admin could sign in as the owner. Acting
+  on yourself goes by each route: you cannot disable, revoke or delete yourself,
+  and your own login link and keys are yours. An app route that changes another
+  account should apply the same rule.
+- **Admins can sign in as anyone below them, so it is made visible (AUTH-26).**
+  An admin can sign in as anyone below them, by resetting their two-factor and
+  reissuing their link. That is how links work, so the link and the session it
+  makes record the admin (`issued_by`), and the account's own log says "signed
+  in with a link issued by" them. An app that keeps secrets in a session's reach
+  (a keyring, say) should say so to its users and log each read.
+- **Becoming admin ends sessions (AUTH-28).** Whoever holds an invite link can
+  sign in as an account that joined through it, so a session already open may
+  not be the person promoted. The admin keys' narrowing and the invite links the
+  account made come back if the account is made an admin again.
+- **A marker, not a role (AUTH-25).** The owner is one id in `meta`, not a third
+  role beside admin and user. Roles are also what API keys carry and what the
+  effective-role rule compares, so a third one would spread into key scoping,
+  role validation, and every role check -- for something only a few account
+  routes care about. Everywhere else the owner is an ordinary admin.
+- **Ownership moves only from a shell (AUTH-29).** There is no web route for that
+  on purpose: a compromised admin session must not be able to promote itself
+  past the other admins.
+- **The CLI may revoke the owner (AUTH-30).** When it is the owner's own
+  credentials that leaked, someone with shell access has to be able to clean up.
+  The web route refuses.
+- **Ids are never reused (AUTH-22).** A deleted account's id cannot come back as
+  a different person, and any stale reference to it stays a dangling id rather
+  than a wrong one.
+- **Deleting through an admin key is destructive (AUTH-26).** `POST
+  /api/admin/users/{user_id}/delete` takes keys like disable and revoke access,
+  under the same owner rules. It cannot be undone, so its MCP tool
+  (`admin_delete_user`) is marked destructive and a client asks before calling
+  it; disable is the reversible version.
+- **How a group joins (AUTH-34, AUTH-36).** A name close to one that already
+  joined through the link is offered back ("is one of these you?"); picking it
+  signs in as that account, which is how the same person gets in on their next
+  device with no admin involved. The page shows this step even with no matches,
+  because a typo would otherwise use up a place. A PIN closes the obvious hole
+  in that: anyone holding the link can pick anyone who joined through it, so a
+  person can set a PIN and it is then asked for. It is not a password: nothing
+  but the invite-link claim checks it.
+- **Switching a link off is not switching off its accounts (AUTH-38).** Neither
+  disabling the link nor deleting it touches the accounts it made or their
+  sessions; disable or revoke those per account as usual.
+- **What a leaked invite link costs (AUTH-31 to AUTH-36).** Anyone holding it can
+  join, up to the places left, and can sign in as any account it created that
+  has no PIN. That is the trade for "one link in a group chat". Keep the places
+  and the lifetime close to the group's real size, switch a link off once
+  everyone is in, and tell people to set a PIN if the chat is large or public.
+- **An invite link can be edited, unlike an API key (AUTH-38).** An expired link
+  can be extended and a switched-off one switched back on, because a link owns
+  the accounts that joined through it and is how they sign back in on a new
+  device, so a replacement would lock them out. Switching back on asks first,
+  since the same link works again for anyone holding it. Places cannot drop
+  below the people already in. Neither edit helps a link whose maker has lost
+  their admin rights.
+- **Why credentials are shaped `<id>.<secret>` (AUTH-1, AUTH-3).** Storing only a
+  hash of a credential is standard -- it means a stolen database cannot be
+  replayed. But a *salted* hash like bcrypt cannot be looked up: you would have
+  to fetch every candidate row and bcrypt-compare each one, which hands anyone a
+  trivial way to pin the CPU with garbage tokens. Splitting the credential fixes
+  that: the id is the storage key, so lookup is one fetch, and exactly one hash
+  comparison follows. The two halves then use different hashes on purpose. Login
+  links use bcrypt: they are checked once per sign-in through a link (a reusable
+  link is still one check per sign-in, never per request, and sign-ins have
+  their own rate budget), so bcrypt's deliberate slowness costs a single request
+  and buys real resistance. Sessions, API keys and invite links use sha256:
+  sessions and keys are checked on every authenticated request, and an invite
+  link's secret is 24 random bytes, not a person's choice. Against a long random
+  secret there is nothing to brute force, so a fast hash is correct -- bcrypt
+  there would just be a self-inflicted latency tax. Comparisons are constant-time
+  (AUTH-4), so the check does not leak, via timing, how many leading characters
+  matched.
+- **A session in use extends itself (AUTH-9).** The same write that records last
+  seen moves the end to `auth.session_ttl_seconds` from now, so only an idle
+  session ends at that age. Someone without a password would otherwise have to
+  ask an admin for a new link every two weeks. `auth.session_max_age_seconds` is
+  the limit, counted from signing in, so a stolen cookie cannot be kept alive
+  forever. The cookie has its own expiry, so the response to a request that
+  extended the session sends it again; a route that sets the cookie itself
+  (logging out, switching account) wins. Set the two equal for a session that
+  ends at a fixed age: a short limit costs an admin's time, because someone whose
+  session ends needs a new link.
+- **Last seen is not written by a stream (AUTH-9).** A stream re-checking its
+  session is not the person being there, so only a real request moves last seen.
+- **Session records are best effort (AUTH-13).** The address and browser are
+  written just after the session is made, because every way of signing in ends
+  there and the transaction that makes it has no request to read; failing to
+  write them never fails the sign-in, they are optional so an older session
+  still loads, and the address is the one from sign-in and is not updated.
+  Session lists name only the fields they mean to show, so the secret's hash and
+  the CSRF token cannot reach a response through a change to the record. A key
+  has no device of its own, so nothing in its list is current and ending the
+  other sessions signs every browser out.
+- **This device cannot be ended from the list (AUTH-13).** It is refused with a
+  400, because ending it here would leave the browser holding a dead cookie;
+  signing out does that properly. Ending a session is never undoable: it is the
+  button for a lost phone, so it asks first and stays done, like revoking a key.
+- **An admin's view of sessions follows the ladder (AUTH-13, AUTH-26).** An admin
+  can look at someone's sessions and end one device from the Sessions button on
+  the Users screen, where revoke access would end everything. An admin key works
+  too, and it is how ProjectPortal reads an account's devices to match people
+  across apps. Addresses go to the owner and to service accounts (the owner's
+  portal) only; the activity log keeps them from other admins too.
+- **Turning invite links off.** Someone who only ever signed in through an invite
+  link needs a login link while `auth.invite_links` is off.

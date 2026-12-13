@@ -323,13 +323,64 @@ one piece ahead, which the retry overwrites.
 
 ## Why
 
-- Pieces under the global limit, per-file keys, the piece-bound additional
-  data, the on-disk layout, why admin keys cannot open files, and why a
-  download is always an attachment: `references/architecture.md` "File uploads"
-  (subsections "A file arrives in pieces", "Encryption: one key per file",
-  "Who can reach what", "On disk and cleaning up", "Sending a file from a
-  script").
-- Soft delete and its 10-minute window: "Soft delete and restore".
-- Why uploads sit outside `storage/`: a half-sent file is not worth a backup
+- **Why pieces (FILE-1, FILE-5).** A piece is 768 KiB, under the 1 MiB
+  `server.body_limit_bytes`, so no route needs a bigger limit than any other.
+  That is the reason for the shape. One big request would mean raising the limit
+  for every route, public sign-in included, or streaming bodies, which takes the
+  limit away from every route. A multipart body also spills to the temp
+  directory, which may be small and would hold the file in the clear. Both
+  templates speak this same protocol. A client resumes by doing what the server
+  says (FILE-8): the server keeps the count and a client never trusts its own.
+- **A piece's body is the file (FILE-6, FILE-26).** Its CSRF token therefore
+  comes in a header, and API keys are exempt, as everywhere. Pieces have their
+  own rate budget because on the general budget an upload would both crawl and
+  use up what the page needs.
+- **Why a key per file (FILE-12).** Each file has a random key, and only that key
+  is sealed with the secret key, in the record. So a rotation or a restore onto a
+  new key rewrites one field and no file data; neither `rotate-key` nor restore
+  has any code for files. Sealing files with the secret key directly would have
+  meant rewriting all of `storage/` on every rotation, at twice the disk.
+- **Files are always sealed (FILE-12).** With `encrypt_at_rest` on or off, as TOTP
+  secrets are. The name and type are in the record, so they follow
+  `encrypt_at_rest`.
+- **Why the piece-bound additional data (FILE-13, FILE-15).** Every piece but the
+  last is the same size, so offsets are arithmetic and the file on disk is
+  nothing but sealed pieces. A piece moved, swapped with another file's or cut
+  off the end fails to open, and a download decrypts one piece at a time, so
+  memory stays flat and a piece that fails to open ends the connection short
+  rather than sending anything unverified.
+- **Why an admin key lists but does not open (FILE-18).** A leaked key must not be
+  a way to carry off every account's files. An admin opening someone else's file
+  is written to the activity log.
+- **Why a download is an attachment (FILE-27).** The type an uploader declares is
+  shown and never served, so an uploaded page cannot run as this site. Do not add
+  an inline preview without serving it from another origin.
+- **Why the quota check is in the creating transaction (FILE-22).** It counts
+  uploads still arriving, so parallel uploads cannot pass it. A deleted file
+  stops counting; restoring one checks again.
+- **Why the sweep removes records first (FILE-24).** A crash then leaves a stray
+  for the next run rather than a record pointing at nothing. That is also why
+  deleting an account needs no code for files.
+- **No MCP tool for the piece route (FILE-17, FILE-30).** MCP messages are JSON,
+  so the bytes go over HTTP to the `chunk_url` the start tool returns.
+- **A script that uploads a file (FILE-30).** `base`, `key` and `file` are the
+  server's address, an API key and the file:
+
+  ```bash
+  base=https://app.example.com key=<id>.<secret> file=report.pdf
+  size=$(wc -c < "$file")
+  started=$(curl -sf -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+    -d "{\"name\":\"$file\",\"size\":$size}" "$base/api/files")
+  id=$(jq -r .id <<<"$started"); chunk=$(jq -r .chunk_bytes <<<"$started"); chunks=$(jq -r .chunks <<<"$started")
+  for ((index = 0; index < chunks; index++)); do
+    dd if="$file" bs="$chunk" skip="$index" count=1 2>/dev/null |
+      curl -sf -o /dev/null -H "Authorization: Bearer $key" -H 'Content-Type: application/octet-stream' \
+        --data-binary @- "$base/api/files/$id/chunks/$index"
+  done
+  curl -sf -H "Authorization: Bearer $key" -H 'Content-Type: application/json' -d '{}' "$base/api/files/$id/finish"
+  ```
+
+- Soft delete and its 10-minute window: `02-data-model.md` (DATA-14 and following).
+- **Why uploads sit outside `storage/`.** A half-sent file is not worth a backup
   and is still changing while one runs; finished files never change, which
   suits a backup copying them while the server runs.

@@ -584,9 +584,77 @@ start the 2-second watcher.
 - The secret key in its own file, migration and rotation: "The secret key".
 - Live changes, the tags, and the in-place editor: "Changing settings while the
   server runs", "When a change takes effect", "How the file is edited"; and
-  `references/architecture.md` "Live configuration".
+  "Why the Settings screen is the owner's alone" and "One place applies a change"
+  below.
 - Why paths are file-only, why the container locks `docker.*`: "In containers".
 - One directory under `~/.config`: "The app dir" and "Why one directory, and why
-  ~/.config"; `references/architecture.md` "Where state lives".
+  ~/.config"; and "Where state lives" below.
 - Adding a key (tag it, add it to the live copy, mark a path file-only):
   "Adding a setting".
+
+- **One place applies a change (CFG-16 to CFG-22).** `config.yaml` changes under
+  a running server through the owner's Settings screen, a hand edit, or
+  `config set`, and every one of those goes through one function: parse the
+  whole file over the defaults, validate it, then swap in the new configuration
+  or change nothing. The watcher that notices hand edits applies a change only
+  once two checks agree on the content, and an invalid file is reported and
+  ignored, never half applied.
+- **Why a change is live (CFG-16, CFG-17).** The rule is about readers, not
+  writers: anything that reads a setting per request reads the holder once per
+  request and uses that copy throughout, never a configuration captured at
+  startup. That covers the sign-in guard (cookie lifetime and the Secure flag,
+  whether API keys are believed), the handlers, the rate limiter and its trusted
+  proxies, the security headers, `/mcp` (always routed, answering 404 while
+  switched off), and the activity log's settings. What is built once (the
+  listener, the database, the body-size limit) reads the boot configuration, and
+  its keys are tagged `[restart]`. The live configuration copies the boot one and
+  overwrites only the `[live]` fields, and a test fails if a tag and the copy
+  disagree.
+- **Why the Settings screen is the owner's alone (CFG-25).** For the same reason
+  as the activity log: the file decides who can sign in how (`auth.api_keys`,
+  cookie security, proxy trust), so it is the most privileged thing in the app.
+  The secret key is never part of it, not in the file and not in the schema the
+  screen is built from. Inside the container, `docker:` (and Go's `build:`) are
+  read-only there: they decide what `docker/run.sh` mounts and hands to the
+  container's user on the host, so a compromised container must not choose
+  them. Every save is in the activity log with each key's old and new value.
+- **Where state lives (CFG-48).** Everything the app persists (database, uploaded
+  files and the activity log) lives in one directory, `~/.config/<slug>/` by
+  default and `/app/data` in a container. Everything it can be told lives in one
+  `config.yaml`, with the key that encrypts the database in `secret.key` beside
+  it, and nothing reads environment variables. With instances that one directory
+  holds `control.db`, a directory per instance and the container-wide files
+  beside them. The two rules this exists to protect, one backup unit and one
+  file that holds every setting, are easy to break by accident, so read the
+  app-dir rules before adding a setting or writing a file anywhere.
+- **No environment variables (CFG-1, OVR-5).** A deliberate trade. Environment
+  overrides are convenient for a one-off run, but a setting that can come from the
+  environment, a file, or a default has to be hunted for in three places -- and a
+  deploy script that sets `-e TRUST_PROXY=true` quietly disagrees with a
+  `config.yaml` that says `false`. With one source there is nothing to reconcile:
+  what the file says is what runs.
+- **State anchored to the user, not the working directory (CFG-48).** A portable
+  binary gets moved around, and a checkout gets moved, cloned twice, or run from
+  another directory. State next to the binary or the code would then leave two
+  half-populated databases and look like the data had vanished. Anchoring state to
+  the user means the app finds the same data wherever it is launched from. (The
+  Docker deployment does use `./data` on the host, as the mount source named
+  explicitly in `docker.data_dir`, which is a different thing from the app
+  guessing.)
+- **One directory instead of XDG's split.** Strict XDG would put config in
+  `~/.config`, the database in `~/.local/share`, and caches elsewhere. That split
+  earns its keep for large applications; here the entire state is a database and
+  some uploads. One directory to back up -- and one to delete when uninstalling --
+  is worth more than the taxonomy. `XDG_CONFIG_HOME` is not consulted: the
+  location of the one config file should not depend on a variable. The only
+  environment anything consults is the operating system's idea of the home
+  directory, which is how every program finds it.
+- **Why `[restart]` keys are restart-only (CFG-13).** Something is built from them
+  once: the listener, the database, the control socket, the cookie name every
+  browser holds.
+- **Settings screen widgets (CFG-37).** A bool is a switch, an int a number field,
+  a list a textarea with one item per line. A 409 `settings_changed` shows a
+  "Reload from file" prompt; a 400 `invalid_settings` puts each problem under its
+  field; Undo posts the old values, expecting the `version` the save produced.
+- **`server.proxy_header`.** Cloudflare overwrites `CF-Connecting-IP` with the
+  visitor's address; behind nginx or Caddy, use `X-Forwarded-For` instead.

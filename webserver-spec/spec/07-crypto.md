@@ -283,13 +283,94 @@ Records involved: every bucket (re-sealed), `users`, `webhooks`, `files`
 
 ## Why
 
-- Which primitive where, and why unused ones ship: `go-webserver/references/architecture.md`
-  "Which crypto is used where, and why".
-- The key-loss cost and where the key sits: "At-rest encryption and the secret
-  key tradeoff". What a sealed value is bound to, purposes, old-way reading:
-  "What a sealed value is bound to". Python: `python-webserver/references/architecture.md`
-  "Encrypted records in SQLite" and the same two headings.
-- Why `<id>.<secret>`, and sha256 for random secrets but bcrypt for chosen ones:
-  "Why credentials are shaped `<id>.<secret>`".
-- Why rotation stages first and then flips one marker: `server/rotate/rotate.go`
-  package comment.
+- **Why `<id>.<secret>`, and sha256 for random secrets but bcrypt for chosen
+  ones (CRYPTO-5, CRYPTO-6):** `03-auth.md`, "Why credentials are shaped
+  `<id>.<secret>`". Comparisons are constant-time (CRYPTO-7) so the check does not
+  leak, via timing, how many leading characters matched.
+- **Two deliberate rules (CRYPTO-1, CRYPTO-4).** Random bytes come straight from
+  the operating system's CSPRNG: a hand-rolled generator layered over a CSPRNG
+  cannot be stronger than the CSPRNG, only harder to review. Anything on an auth
+  path returns an error rather than swallowing it: a decrypt that quietly
+  returns `""` turns a tampered cookie into an empty-but-successful value, which
+  is how a subtle bug becomes an auth bypass.
+- **Why one module holds the primitives.** Nothing else in the project uses a
+  crypto primitive directly, which is what makes "how does this app handle
+  secrets" a one-file question.
+- **Why the unused primitives ship (CRYPTO-35).** The login flow needs no key
+  exchange at all: a session cookie is an opaque database reference. They are
+  there for what apps built on the template do grow: handing a browser or a peer
+  service a public key, or end-to-end encrypting message payloads. Pairing Kyber
+  with X25519 gives the usual hybrid, where an attacker recording traffic now
+  against a future quantum computer still has to break both.
+- **What cookie encryption does and does not do (CRYPTO-20, AUTH-6).** It is not
+  what makes a session unforgeable; the database lookup is. It means the cookie
+  is opaque to anyone reading a browser profile or a proxy log, and that a
+  tampered cookie fails to open before it ever reaches the lookup. It does not
+  stop replay: a copied cookie is still a working bearer credential until the
+  session ends. What ends it is logging out, the session expiring, the account
+  being disabled, or revoke access, each of which deletes the server-side row the
+  cookie points at.
+- **The cost of at-rest encryption (DATA-26).** Lose the key and the database is
+  unreadable. There is no recovery. State this plainly to whoever deploys the
+  app. Turn it off (`server.encrypt_at_rest: false`) when operational simplicity
+  beats at-rest confidentiality: the data is not sensitive, or disk encryption
+  already covers it. Decide before there is data, because switching an existing
+  database either way makes its records unreadable until switched back. Sealing
+  happens in the store, so models never think about it and no future model can
+  forget to.
+- **Why the key is not in `config.yaml` (CRYPTO-9, CRYPTO-10).** That is what lets
+  `config.yaml` be edited while the server runs, and be writable inside the
+  container, without either path touching the key.
+- **Why a missing key stops the server (CRYPTO-11, CFG-45).** It refuses to start
+  with a malformed key, or a missing one once a database exists, rather than
+  continuing or generating a new one, because the alternative failure shows up
+  only later, when every record has already become unreadable. A wrong key then
+  fails loudly on the first read with a message that names the cause. Two
+  different keys stop it cold.
+- **Why a record is bound to its place (CRYPTO-15, CRYPTO-20).** A value sealed
+  for one purpose never opens as another: a cookie is not a log line. A record is
+  also sealed to where it sits, with the bucket and key as associated data.
+  Someone who can write the database file but has no `secret.key` (a backup, a
+  restore pipeline, shared storage) used to be able to copy the owner's `users`
+  record over another account's, and that account's cookie then passed the owner
+  check. Now a moved record fails to open. They can still delete records, or put
+  back an older copy of the same one.
+- **Databases and logs from before subkeys (CRYPTO-23).** A database sealed the
+  old way (no sealing marker) is brought up to date the first time this version
+  opens it, in one transaction, with the file before kept as
+  `app.db.before-reseal-<time>`. Re-keying reads either way and writes the new
+  way, so rotating the key and restoring an old backup do the same. Log lines
+  written before subkeys still read, with `secret.key` itself; the next rotation
+  re-seals them (CRYPTO-26).
+- **Why rotation stages first and then flips one marker (CRYPTO-28).** The key
+  does four jobs, and each needs something different: records are re-encrypted,
+  the two-factor secrets (sealed a second time inside the user record) are
+  re-encrypted always, every log line is rewritten, and session cookies, sealed
+  with the key and held by browsers, simply stop working. The data and
+  `secret.key` cannot change at the same instant, so everything is staged and
+  proved first while the live files stay as they are. Failing there changes
+  nothing. Then one marker file decides it, and the rest is renames that
+  anything can repeat: the next `manage` command or server start finishes the job
+  before it reads the key. So at every moment there is one way forward, and the
+  key and the data end up matching. The server has to be stopped, because it
+  holds the old key in memory and would go on writing with it.
+- **`secret.key` beside the database is a trade (CFG-43).** Where the app made its
+  own `config.yaml` in `~/.config/<slug>/` (a portable binary, or a run outside
+  Docker), `secret.key` sits beside the database, so at-rest encryption protects a
+  database that leaks *on its own* -- a stray copy, a backup that captured only the
+  database file -- but not someone who takes the whole directory. Docker keeps them
+  apart: `secret.key` stays in the project's `config/` and is mounted separately
+  from the data directory, so a leaked backup of `./data` is not enough to read it.
+  Outside Docker the same separation comes from keeping `config/` in the project,
+  or setting `server.app_dir` somewhere other than the directory holding it.
+- **After a real leak, rotating is the first step, not the only one (CRYPTO-26).**
+  The leaked key no longer reads what is on disk from now on, but nothing it
+  protected changes. If the database leaked with it, assume the contents are
+  known: two-factor secrets, password hashes and everything else. So also revoke
+  API keys and sessions (`manage revoke-access`), have people reset two-factor, and
+  treat every backup and copy made under the old key as still readable by whoever
+  holds it.
+- **The retired key (CRYPTO-28).** The old key stays as
+  `secret.key.retired-<time>` (mode 0600) beside the new one, because backups made
+  before the rotation need it. Delete it once those backups no longer matter, and
+  do not store it with them.

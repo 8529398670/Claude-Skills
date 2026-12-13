@@ -37,7 +37,8 @@ screen.
   log is `<app dir>/logs/`.
 - **INST-4** An instance id (`iid`) is 12 base64url characters, from 9 random
   bytes (`[A-Za-z0-9_-]{12}`, 72 bits). It MUST
-  NOT be sequential, derived from a name, or reused. The single letter `c` is
+  NOT be sequential, derived from a name, or reused (a deleted instance keeps
+  its registry row, so its id stays taken). The single letter `c` is
   reserved for control.
 - **INST-5** Record ids inside an instance come from that database's own
   sequences. The same id existing in two instances is expected, and safe,
@@ -73,7 +74,11 @@ screen.
   webhook delivery, app jobs) MUST run once per active instance, with that
   instance's `Store` passed in. A failure or panic in one instance's run is
   caught and logged, and MUST NOT stop the others. Control has its own
-  housekeeping run (expired sessions, tokens, keys).
+  housekeeping run (expired sessions, tokens, keys). The job registry's own
+  records (JOB-3) live in `control.db`. Webhooks are per instance: endpoints
+  and deliveries are in the instance's own database, with their secrets sealed
+  under its root key (INST-11). Managing them is the owner's, as the seat
+  (INST-28).
 - **INST-10** In-memory state that holds instance data (caches, live-update
   hubs, websocket rooms, guess limiters) MUST be keyed by scope. Per-IP rate
   limits stay container-wide.
@@ -118,6 +123,7 @@ screen.
   credentials were used in the last 30 days, and offers to turn them off.
   Each accepted legacy session, key or link counts once in that window,
   however often it was used (`meta.legacy_uses`, one day per credential).
+  Ending legacy credentials clears the count.
 
 ### Password sign-in
 
@@ -232,8 +238,9 @@ screen.
 ### The registry and the owner's Instances screen
 
 - **INST-31** A registry row is `{iid, name, status, created_at, archived_at,
-  limits, auth_overrides}`. `status` is `active`, `archived` or `offline`.
-  The registry is loaded into memory at start. It is changed only by a
+  limits, auth_overrides}`. `status` is `active`, `archived`, `offline` (being
+  restored, INST-38) or `purged` (its files are gone, INST-34). The registry
+  is loaded into memory at start. It is changed only by a
   `control.db` transaction, followed by an in-memory swap.
 - **INST-32** Limits and overrides:
   - `limits` are `max_accounts`, `storage_bytes` and `requests_per_minute`.
@@ -267,7 +274,7 @@ screen.
     an instance, the reply carries `portal_key`: an admin key, allowed to make
     keys, for a service account of the same name made inside the new
     instance, expiring with the calling key. That account is marked
-    `made_by_control` and starts with `owner_sign_in` on (KEY-31), so the
+    `made_by_control` and starts with `signs_in_owner` on (KEY-38), so the
     portal may sign the owner, as the seat, into the instance, and may
     reissue its instance admins' login links (INST-26).
   - A control key never acts inside an instance.
@@ -276,8 +283,11 @@ screen.
     and stops its jobs.
   - Restoring within `instances.purge_after_days` (default 30) brings the
     instance back unchanged.
-  - After that, housekeeping deletes the instance directory. Backups made
-    earlier still hold it until they rotate out, and the screen says so.
+  - After that, housekeeping (the `instances` job, JOB-7) deletes the instance
+    directory and marks the row `purged`. Restoring or exporting it then
+    answers 410 `instance_purged`. The row stays, so the `iid` stays taken
+    (INST-4). Backups made earlier still hold it until they rotate out, and
+    the screen says so.
 - **INST-35** Creating an instance makes its database, its seat, and a login
   link for its first `instance_admin`, in that order. It returns
   `{iid, login_path}`.
@@ -295,8 +305,13 @@ screen.
 
 ### Backups, export, restore
 
-- **INST-36** A container backup holds `control.db` and every instance
-  directory, with `instances` (the list of `iid`s) added to the manifest.
+- **INST-36** A container backup is manifest `format` 2 (BAK-4): it holds
+  `control.db`, every instance directory (`instances/<iid>/app.db` and
+  `storage/`) and `config.yaml`, with `instances` (the list of `iid`s) added
+  to the manifest. Each database is copied consistently on its own; two
+  instances are not copied at the same instant, which nothing needs, because
+  no record refers across them. A format 1 backup, from before instances,
+  still restores, and the next start moves it into an instance (INST-40).
 - **INST-37** An instance export is a `.tar.gz` holding:
   - `manifest.json`, the backup manifest with `"instance": iid`
   - `instance.json`, the registry row

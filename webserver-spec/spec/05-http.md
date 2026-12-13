@@ -544,7 +544,7 @@ request
 | Middleware | `server/middleware/*`, order in `main.go` and `routes.Register` | `app/core/middleware.py`, order in `app/main.py` |
 | Chain order | request id, metrics, no-store, recover, headers, rate limit, request log, load actor, app version, **maintenance, view-only** | request id, metrics, no-store, app version, headers, body limit, rate limit, load actor, request log, **maintenance, view-only** (a viewer's write during maintenance gets 503 in both) |
 | Header precedence | headers set, then a route's `no-referrer`/`noindex` replace them | headers applied only where not already set (`setdefault`) |
-| Client address (by design for now: they differ only on a malformed `X-Forwarded-For`, and the default header, `CF-Connecting-IP`, holds one address) | fiber `c.IP()`: skips invalid entries, walks right to left | `client_ip`: stops at an invalid entry and returns the last trusted hop |
+| Client address (by design for now: they differ only on a malformed `X-Forwarded-For`, and the default header, `CF-Connecting-IP`, holds one address; see each skill's `references/deviations.md`) | fiber `c.IP()`: skips invalid entries, walks right to left | `client_ip`: stops at an invalid entry and returns the last trusted hop |
 | 429 `Retry-After` | seconds until the window resets (fiber limiter) | the whole window in seconds |
 | Gzip / ETag | level BestSpeed; ETag from FNV-64a | level 1; ETag from an 8-byte blake2b digest; `.yaml` served as `application/yaml` |
 | `/join/*` registration | only when `invite_links` is on, the page itself 404s styled | checked on every request, same styled 404 |
@@ -558,11 +558,63 @@ request
 
 ## Why
 
-All in `go-webserver/references/architecture.md`:
-
-- Why auth is a guard on the route, not a call in the handler: "Why auth is middleware, not a helper call".
-- CSRF and why keys skip it: "CSRF", "Why a key request skips the CSRF check".
-- Paging: "Paging lists". Bulk routes: "Bulk routes". The API reference and its generation: "The API reference".
-- Error pages: "Error pages". Maintenance: "Maintenance mode".
-- Static caching: "Static asset caching policy".
-- Health vs ready, monitoring: "Monitoring".
+- **Auth is a guard on the route, not a call in the handler (HTTP-1, HTTP-4).** A
+  handler that forgets a helper call is silently public, and nothing about
+  reading that handler tells you it is wrong. Here protection comes from the
+  route's declaration: no `role` and no `PUBLIC` is anyone signed in, so a route
+  is never public by forgetting something. The route table shows them all in one
+  place. Each route gets its own guards, never a path prefix's, so one route
+  cannot pass its rules on to another that happens to share its start.
+- **Everything is signed-in by default (HTTP-3).** API keys inherit the default
+  level for free, which is the point of giving them the same roles rather than
+  their own scopes: a route added at the default is reachable by any key, and one
+  gated on admin only by an admin-scoped key held by an admin.
+- **CSRF (HTTP-8).** `SameSite=Strict` already blocks the common cross-site POST,
+  but it is a promise the browser makes: older browsers, odd cross-scheme cases,
+  and non-browser clients do not all honour it. So state-changing endpoints also
+  check a per-session token that `/api/me` hands out and the client echoes in the
+  JSON body. It costs nothing and does not depend on the browser behaving. Why
+  keys skip it: `04-api-keys-mcp.md` Why.
+- **Paging is an offset, not a cursor (HTTP-20).** Most lists sort on a field that
+  is encrypted at rest, so each page reads the whole list anyway and a cursor
+  would save nothing. The natural cursor for a key or a session is also its record
+  id, which has no business in a URL. The cost is that a row deleted between two
+  pages shifts the next one by a row. The screens reload from the first page after
+  any change, so they never see that, but a script walking a list while it changes
+  can skip a row. Paging bounds the response, not the read. The MCP list tools are
+  the routes themselves, so they take the same arguments and answer the same
+  shape.
+- **What is not paged (HTTP-20).** Jobs, log days and invite-link name matches are
+  not paged, because each is bounded already; a day of the log has its own
+  `before` paging. The CLI, the internal callers and the model functions still see
+  every row.
+- **Bulk has no shared transaction (HTTP-21).** Each item writes as the single
+  route does, so what worked stays done. That is the trade for reusing the handler
+  unchanged; a change that has to be all or nothing is its own route, with its own
+  transaction.
+- **Why the server renders the error page (HTTP-19).** The app needs
+  `/api/language` before it can show a word, and that call is rate limited, so it
+  cannot be relied on while answering a 429. And the server-rendered page has
+  nothing to bootstrap, so a broken app can still show it. The CSP allows no
+  inline styles or scripts, so it links the stylesheets and `theme.js` the app
+  already serves, which the rate limiter exempts: it is light unless this browser
+  saved a dark choice. A 5xx shows the request id as a reference, and never the
+  cause. It is never cached, since the same address may work next time.
+- **Plain answers for everything that is not a page (HTTP-19, HTTP-24).** Anything
+  else keeps its plain answer, so the app's own calls always get JSON and a
+  missing stylesheet or script is a plain-text 404 that reads clearly in the
+  console; serving HTML for one would leave the browser reporting a confusing MIME
+  error instead of the real problem.
+- **The reference is open to any signed-in caller (HTTP-26).** `GET /api/api.json`
+  maps the admin surface, but nobody who cannot sign in has a use for it.
+- **Text assets revalidate on every load (HTTP-23).** The browser keeps its copy but
+  re-checks it every load: unchanged is a `304` with no body; changed is the new
+  file, gzipped. A deploy is live on the next load -- no content hashing, no
+  `?v=123`, no cache-busting build step to keep in sync -- and a repeat load
+  downloads only what changed. `private` keeps every proxy and CDN from storing
+  it (see the no-store rule for API replies). Images and binaries get a week and no
+  gzip: gzip does nothing for already-compressed formats, and nobody wants a photo
+  re-downloaded on every view. If this ever costs too much CPU (very large JS,
+  very high traffic), the fix is smaller static output, not caching the text
+  assets -- that would reintroduce exactly the staleness this avoids.
+- **Health, ready and metrics, and maintenance:** `08-background.md` Why.

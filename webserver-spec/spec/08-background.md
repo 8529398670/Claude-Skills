@@ -52,6 +52,7 @@ instance with that instance's `Store` (INST-7).
   |---|---|---|
   | `purge` | in this order: expires accounts past their expiry; removes expired sessions and login links, and view links revoked or expired more than 30 days ago; then dead API keys, dead invite links, expired two-factor challenges, and webhook rows (deleted endpoints past their undo window, deliveries finished more than 7 days ago) | always; each cleaner only with its feature |
   | `prune-logs` | LOG-23 | logs enabled when the process started |
+  | `instances` | deletes the files of instances archived past `instances.purge_after_days` and marks their rows `purged` (INST-34); note `purged <n>` | always |
   | `backup` | BAK-11 | feature `backups` |
   | `files` | FILE-24 | feature `files` (runs with the switch off) |
   | `webhooks` | HOOK-14, **every 60 seconds** | feature `webhooks` |
@@ -348,7 +349,7 @@ instance with that instance's `Store` (INST-7).
   differs reloads, as does a `changed` of null. The server looks at the
   modification time and size of the static files every 300 ms and ignores names
   starting with a dot. Closing the watcher answers waiting requests.
-- **LIVE-8** `server.live_reload` (restart): `auto` turns it on only for a
+- **LIVE-10** `server.live_reload` (restart): `auto` turns it on only for a
   development build (`version` is `dev`; Go also needs static files served from
   disk rather than embedded), `always`, or `never`. When off, the route does not
   exist and answers 404.
@@ -420,14 +421,16 @@ instance with that instance's `Store` (INST-7).
   Scheduled backups are the feature `backups` (`backups.enabled`, default
   false).
 - **BAK-2** A backup is one `.tar.gz` (gzip level 1) containing `manifest.json`,
-  `app.db`, `config.yaml`, the `storage/` tree, and `secret.key` only when asked
+  `control.db`, `instances/<iid>/app.db` and `instances/<iid>/storage/` for each
+  instance (INST-36), `config.yaml`, and `secret.key` only when asked
   (`include-key`). It MUST NOT contain `logs/`, `uploads/` or symbolic links.
 - **BAK-3** Names are `backup-YYYYMMDD-HHMMSS.tar.gz` (manual) and
   `auto-YYYYMMDD-HHMMSS.tar.gz` (scheduled), UTC. A backup is written to a
   temporary `.backup-*` file in the target directory, synced, then renamed; an
   existing target is refused, never overwritten. `-out` may be a file or a
   directory. The default directory is `<app dir>/backups`.
-- **BAK-4** The manifest is JSON with `format` (1), `app`, `created_at`,
+- **BAK-4** The manifest is JSON with `format` (2: a whole-container backup, INST-36; a
+  format 1 backup, from before instances, is still read), `app`, `created_at`,
   `schema_version`, `encrypt_at_rest`, `key_fingerprint` and `contains_key`. The
   fingerprint is the first 16 hex characters of SHA-256 of
   `key-fingerprint-v1:` followed by the key's hex.
@@ -442,8 +445,10 @@ instance with that instance's `Store` (INST-7).
 - **BAK-8** Restore unpacks into a `.restore-*` directory inside the app dir and
   validates every entry first: only the allowed names, no absolute paths, no
   `..`, no backslashes, only regular files and directories, no duplicates. The
-  manifest must have `format` 1, a `schema_version` not newer than this build,
-  and the archive must hold `app.db`. Its `encrypt_at_rest` MUST equal the
+  manifest must have `format` 1 or 2 (a newer one is refused, naming the
+  version that made it), a `schema_version` not newer than this build, and the
+  archive must hold `app.db` (format 1) or `control.db` (format 2) with the
+  database of every `iid` the manifest lists. Its `encrypt_at_rest` MUST equal the
   current `config.yaml`'s.
 - **BAK-9** The key is found by the manifest's fingerprint, trying in order:
   the key file named with `-key-file` / `--key-file`, the current
@@ -452,8 +457,12 @@ instance with that instance's `Store` (INST-7).
   one, or the records are sealed the older way, the records are re-keyed onto the
   current key. `secret.key` is never rewritten.
 - **BAK-10** After the restored database reads back, the swap is done by
-  renames, never deletes: `app.db` becomes `app.db.before-restore-<stamp>`,
-  `storage/` becomes `storage.before-restore-<stamp>`, and the archive's
+  renames, never deletes. For a format 2 backup `control.db` becomes
+  `control.db.before-restore-<stamp>` and `instances/` becomes
+  `instances.before-restore-<stamp>`; each instance's activity log is moved
+  into the instance put back, because a backup holds no logs. For a format 1
+  backup `app.db` becomes `app.db.before-restore-<stamp>` and `storage/`
+  becomes `storage.before-restore-<stamp>`. In both, the archive's
   `config.yaml` is kept as `config.yaml.from-backup-<stamp>`. A failed rename of
   the database rolls the rest back. The live `config.yaml` is never replaced.
 - **BAK-11** The job `backup` runs hourly, but only writes when due: when
@@ -528,7 +537,7 @@ stopped`; flush logger; close control socket and database.
 | Jobs | `server/jobs/jobs.go`, `housekeeping.go`, `files.go`; `server/models/job.go`; `server/routes/jobs.go` | `app/core/jobs.py`, `housekeeping.py`; `app/models/jobs.py`; `app/routes/jobs.py` |
 | Webhooks | `server/webhooks/webhooks.go`; `server/models/webhook.go`; `server/routes/webhooks.go`; vector `server/webhooks/webhook_cases.json` | `app/core/webhooks.py`; `app/models/webhooks.py`; `app/routes/webhooks.py`; vector `app/tests/webhook_cases.json` |
 | Sending | `http.Client` with a `Control` hook on the dialer (address check), `DisableKeepAlives`, reads up to 64 KiB of the answer | `http.client` with a guarded `_create_connection`, a `threading.Timer` deadline, never reads the answer |
-| Payload key order and `created_at` (by design: the signature covers the bytes as sent, so a receiver never needs them to match) | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
+| Payload key order and `created_at` (by design: the signature covers the bytes as sent, so a receiver never needs them to match; see each skill's `references/deviations.md`) | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
 | Log writer | `server/logs/writer.go`, `store.go`, `entry.go`, `redact.go`, `query.go`, `off.go`; `server/middleware/request_log.go`, `request_id.go`; `server/models/ip_name.go`; `server/routes/logs.go`, `audit.go` | `app/core/logs.py`, `request_log.py`, `request_id.py`; `app/models/ip_names.py`; `app/routes/logs.py` |
 | SSE hub | `server/stream/stream.go`; log stream in `server/routes/logs.go` (`streamLogs`) | `app/core/sse.py`; log stream in `app/routes/logs.py` |
 | Change stream | `server/changes/changes.go`; `server/routes/changes.go` (`streamChanges`); `Guard.StillSignedIn`; page side `static/js/changes.js` | `app/core/changes.py`; `app/routes/changes.py` (`stream_changes`); `security.still_signed_in`; page side `static/js/changes.js` |
@@ -541,16 +550,227 @@ stopped`; flush logger; close control socket and database.
 
 ## Why
 
-- The outbox and why delivery is at-least-once, signing, the retry curve and
-  the SSRF defence: `references/architecture.md` "Webhooks".
-- Jobs persisted in the database and the Run now rule: "Background jobs".
-- Why the log records actions and never bodies, redaction, ip-names and the
-  search syntax: "The activity log".
-- Streams as a nudge instead of data, the heartbeat access check, and reload:
-  "Live updates".
-- Why the owner's browser session is exempt and the check fails closed:
-  "Maintenance mode".
-- Why health, ready and metrics are separate, and metrics are key-only:
-  "Monitoring".
-- Why the stop order ends with the logger: the Python reference's "Stopping
-  cleanly".
+- **Due times come from the last start, not from when the process began
+  (JOB-2).** A job never run, or overdue, runs right after boot, so a server
+  restarted more often than a job's interval still runs it, and one that ran a
+  minute before a restart does not run twice. A loop that sleeps an interval
+  before its first run never runs on a server restarted that often.
+- **The start is written before the job runs (JOB-2, JOB-6).** A job that kills
+  the process has used its turn, so it cannot crash the server on every boot; it
+  shows as Interrupted. `running` is memory, never a stored flag, because a
+  stored one would stay true after a crash.
+- **`note` says what a run did (JOB-3).** "not due" and "wrote a backup" both end
+  with no error, and the owner needs to tell them apart. A run that did part of
+  its work returns a note and an error together. A purge step that fails does not
+  stop the next one.
+- **Runs never overlap (JOB-1, JOB-5),** whichever of the schedule and the owner
+  asked first. Run now answers 202 as the run starts, because a backup can
+  outlast a request.
+- **A job has to be safe to lose at any moment (JOB-8).** Nothing is cancelled:
+  shutdown waits up to five seconds for a run, then leaves it, because the
+  process can be killed at any time anyway.
+- **Jobs live in this process (JOB-2).** They stop with it, and there is no
+  queue: a run missed while the server was down happens once, on the next boot.
+  The job records are ordinary records, so they go into backups and a restored
+  database brings back when each job last ran.
+- **Why delivery is an outbox (HOOK-6).** A slow receiver never holds up a
+  request and a restart loses nothing. An emit asks for a run straight away;
+  when one is already going, a later run picks the row up, within about a minute.
+- **Delivery is at least once (HOOK-6, HOOK-15).** A crash between the send and
+  recording it sends it again, so a receiver dedupes on the payload's `id`. A
+  retry sends the same bytes with the same `X-Webhook-Delivery`, and a resend the
+  same bytes under a new one, so only the payload `id` is stable across both.
+- **Why no MCP tools and owner only (HOOK-2).** An endpoint sends what happens
+  here to somewhere else, so a leaked key must not be able to add one. An
+  `instance_admin` gets the same 404 an unknown route gets, because an endpoint
+  is outbound HTTP.
+- **Why the events are a fixed list (HOOK-3, HOOK-4).** Their names are a promise
+  to whoever receives them, which the activity log's free-text messages are not.
+  A change made through MCP fires too, and switching the log off changes
+  nothing. Sign-ins are left out on purpose: they are frequent, and nobody needs
+  them yet. To add an event, append it to the list and emit it where the thing
+  happens. An event not on a stored list still reaches `*` subscribers. Payloads
+  carry ids and names only, the same rule as a log entry's detail.
+- **What a receiver does (HOOK-8).** Check the signature against the raw bytes
+  before parsing, compare in constant time, and refuse an old `t`, so a captured
+  request cannot be replayed. The shared vector in `webhook_cases.json` has
+  worked examples.
+- **Why the signing secret is recoverable (HOOK-2, HOOK-9).** Unlike a key's, it
+  has to come back, because the server signs with it. So it is sealed with the
+  secret key on its own, the way a TOTP secret is (`07-crypto.md`), and carried
+  across a rotation and a restore. It is shown once, on creation.
+- **Why the address check is on the dialled address (HOOK-12, HOOK-13).** This is
+  the only code that calls an address someone typed, so it is where a
+  server-side request forgery would start. The check that counts is on the
+  address actually dialled, after DNS, so a name that resolves to something
+  public today and `169.254.169.254` tomorrow gets nowhere. The transport has no
+  proxy, so a proxy environment variable cannot route around it, and redirects
+  are not followed. TLS is wrapped around the checked connection, so certificate
+  and hostname checks still use the name in the URL. The blocked ranges cover
+  this machine, private networks, link-local (where cloud metadata lives) and
+  everything else that is not the public internet, and the same list is in both
+  templates. `webhooks.allow_private_targets` lifts all of this and allows plain
+  `http`, for a receiver on the same network.
+- **Editing an endpoint (HOOK-15).** The name, address and events can change, and
+  a new address gets the same check as a new endpoint's. Deliveries still waiting
+  go to the new address, because the sender reads the endpoint at each attempt:
+  that is what fixing a mistyped one needs. A new secret replaces the signing
+  secret at once, with no overlap and no way back. Each attempt is signed as it
+  is sent, so a receiver that refuses deliveries until it has the new secret gets
+  them on a retry.
+- **No URL in text that is kept (HOOK-17).** A delivery's error text never holds
+  the URL, which may carry a token. The audit log records an endpoint's name and
+  id only, for the same reason.
+- **What each kind of log entry records (LOG-6).**
+
+  | Kind | What it says |
+  |---|---|
+  | `request` | method, path, status, ms, bytes, referer |
+  | `error` | the handler's error text or exception (the client only ever sees "internal error" and the request id) |
+  | `auth` | signed in, link refused, joined through an invite, wrong PIN, password refused, wrong code, 2FA on or off, signed out, another session ended, PIN or password changed |
+  | `admin` | account, key and invite-link changes, log days deleted, prunes, jobs started by hand |
+  | `ui` | screens, clicks, form submits, undo and redo, JS errors, failed calls, device details |
+  | `system` | started, stopped, pruned, entries dropped, a job failing |
+
+  Every entry also carries the actor (account id, name, role, and whether it came
+  in by session, API key by its public id, or anonymously), the client address
+  (through the same proxy-trust rules as the rate limiter) and the user agent.
+  `request`, `error`, `auth` and `admin` entries carry the `request_id` too.
+- **`ui.at` (LOG-5, LOG-12).** A `ui` entry's time is the server's; the browser's
+  own clock is kept beside it as `ui.at`, so a page cannot backdate what it
+  reports.
+- **Why the log is files, not database records (LOG-2).** A log is append-only,
+  grows all day and is read a day at a time; as database records it would make
+  retention a scan and a decrypt of every record, and double the database file,
+  for something that is never joined against app data. With `encrypt_at_rest`
+  each line is sealed with the server's key, so the logs directory is as
+  unreadable as the database without `secret.key`. The reader takes either form
+  line by line, so flipping the setting never strands old days.
+- **Why a slow disk cannot slow a request (LOG-4).** A slow disk can lose log
+  lines; it can never slow a request. The writer, the readers and the pruner
+  share one lock, so a file is never compressed or deleted mid-write. A caller of
+  the logger never waits.
+- **Why only the owner reads the log (LOG-13).** The log holds everyone's
+  addresses and activity, including the other admins', which is the reason they
+  cannot read it, and a key is a credential that lives in files. Another admin or
+  any API key gets the 404 an unknown route gets, and so does the signed out.
+  `manage logs` reads the same files from a shell; they are append-only, so that
+  is safe with the server running.
+- **Names for addresses (LOG-19).** They are notes about people, which is why who
+  may see them follows who may read the log (LOG-13, INST-29). They are stored in
+  the database and added as the log is read, so the files never hold them and
+  renaming one renames its past. The most specific wins.
+- **Why the log stream carries a nudge (LIVE-6).** Sending entries would need a
+  second filter, decryption and paging path over the same files, so the page runs
+  its ordinary refresh. The nudge is limited to one a second because a quiet
+  server flushes after every entry, and an idle server sends nothing but pings.
+  The route is under `/api/owner/logs`, which the request log skips, so a stream
+  cannot feed itself.
+- **A stream is not a normal request (LIVE-3 to LIVE-5).** Middleware runs once,
+  at connect. The check runs on every heartbeat and ends the stream when it says
+  no, so a revoked session stops within 15 seconds; it runs after the request has
+  ended, so it works from what was copied at connect and never from the request.
+  A stream never finishes by itself, so closing the hub has to end it on
+  shutdown: forget that and every open page costs the whole drain timeout. The
+  writer of a stream is its own task, where a failure must be caught rather than
+  end the process.
+- **Why a nudge, not data (LIVE-2, LIVE-8).** On the wire a change is
+  `event: change` with `data: orders`, and nothing else. The page reads the list
+  again through the route it always uses, so access checks, paging, search and
+  decryption stay in one place, and a lost nudge costs nothing. That is also why
+  a nudge can go to every page in the scope: it says no more than "look again".
+  The route behind the topic still decides what each person may read. Each
+  client's queue holds 16 events and drops the rest, so an event that must arrive
+  needs another way to be caught up; a client that lost one gets a `changed` once
+  its queue empties, so it looks again at everything.
+- **Topics (LIVE-8).** A topic is a fixed word chosen in code, never an id or a
+  name, because it goes to everyone in the scope who watches it. To make one row
+  live rather than the whole list, the list is still the unit: re-reading a page
+  of rows is cheap, and the screen keeps what it shows consistent. A change is
+  told after it is saved, never blocks, and a topic that does not match the
+  pattern is logged and dropped.
+- **What live updates are not for (LIVE-8).** Something that must arrive (a
+  message, a payment): the page reads its state, it is never handed it. Or two
+  people editing the same record at once: live screens show the last save, they
+  do not merge, so check a version or an `updated_at` on save if that matters.
+- **Browser constraints on streams (LIVE-8).** `EventSource` cannot send an
+  `Authorization` header, so a stream is for browser sessions, and a script
+  holding a key asks the route it cares about instead. On HTTP/1.1 a browser
+  allows about six connections per server, so a page keeps one stream for all its
+  topics and closes it when its screen is not showing (`10-frontend.md`).
+- **Why maintenance has no `off` (MAINT-1).** The normal value is `none` rather
+  than `off` because YAML 1.1 readers take a bare `off` as false.
+- **Why the open list is what it is (MAINT-2, MAINT-4).** That list is what lets
+  the owner get back to the switch, so an owner who has signed out comes in
+  through a login link (`scripts/login.sh`). `/api/me` reports the mode and the
+  app shows a banner, so the owner cannot leave it on by accident. The owner's
+  API keys are refused like anyone's, as on every owner route. `/mcp` is shut in
+  both modes because one POST there can be a read or a write.
+- **What to tell the user about maintenance (MAINT-3).** `read_only` trusts GET
+  routes not to write: a route that changes something on a GET will keep doing
+  so, and bookkeeping such as a session's last-seen time carries on. A one-time
+  login link opened during `full` is spent: a person who is not the owner lands
+  on the maintenance page and needs a new link afterwards. Background jobs and
+  webhooks keep running, and `manage` is not affected.
+- **`/api/health` and `/api/ready` answer different questions (MON-1, MON-2).**
+  Health is what the container's healthcheck reads, and a failure gets the
+  container restarted, so it touches nothing: a slow query must not turn into an
+  outage. Ready is for a load balancer or a person deciding whether to send
+  traffic. It checks that the database answers, is at this build's schema
+  version, and can be read with this key, which reading the owner record proves.
+  It says nothing more because it is public, and gives up after two seconds.
+  Callers share one probe, so a slow database does not get a pile of reads on top
+  and a stuck disk costs one probe however often it is polled.
+- **Request ids (LOG-9, MON-5).** One sent by the caller is ignored: it would let
+  anyone choose what appears in the log. A 5xx puts the id in the body and the
+  page shows it, so what someone reads out goes straight into the Logs search.
+  With logs off, the same id is on the `[error]` line on stdout. That only helps
+  if the line says what went wrong, so every 5xx carries its real cause to the
+  log and never to the client.
+- **Metrics (MON-3, MON-4).** Without the feature, or without `auth.api_keys`,
+  `/metrics` is 404; signed out it is 401, and a browser session or a
+  user-scoped key gets 403. The prefix is the same for every app, so one
+  dashboard fits them all; tell them apart by the scrape's job label. Nothing is
+  labelled by path, because a path has as many values as anyone cares to
+  request, and a scraper keeps a series for each forever: keep that rule for any
+  metric you add. The counters live in memory and restart from zero with the
+  process, which Prometheus expects. They sit outside the rate limiter, so a
+  refused flood shows in them though it never reaches the log. A live stream
+  leaves the in-flight gauge as soon as it turns out to be one and is left out of
+  the histogram, since how long someone watches says nothing about the server.
+- **Why the stop order ends with the logger (JOB-9).** The streams close first
+  because an open one would otherwise cost the whole drain on every stop, and the
+  logger closes last so the `server stopped` entry and everything queued before
+  it reach the disk. The steps add up to more than a container runtime's default
+  stop timeout, hence `--stop-timeout 20` in `docker/run.sh` and 20 seconds
+  before `scripts/lib.sh` sends SIGKILL. A job cut off by the exit leaves only
+  its temporary file, which a later run clears.
+- **Why a backup restore renames and never deletes (BAK-10).** What was there is
+  still on disk if the restore was a mistake.
+- **Backups and the key (BAK-6).** `secret.key` stays out unless asked for,
+  because a backup that carries its key can be read by anyone who gets the file. A
+  backup without it is unreadable without the key, so keep a copy of `secret.key`
+  somewhere safe, apart from the backups; the manifest records the key's
+  fingerprint and the command prints it. Where `secret.key` sits beside the
+  database (`~/.config/<slug>/`), a plain copy of that folder carries the key.
+  Say this explicitly when setting backups up; it is the kind of thing discovered
+  at the worst possible time.
+- **What a backup holds (BAK-2).** The activity log is left out: it can be far
+  larger than everything else, and losing it loses history, not data. The
+  database is in, and it holds each live session's sign-in address and browser,
+  so a backup says who was signed in from where: treat backups as personal data
+  for as long as they are kept, whatever the log retention says. Backups hold
+  every file in full, so think about `backups.keep` before raising the file
+  limits. Scheduled backups sit on the same disk as the data, so copy them
+  somewhere else as well; the Jobs screen shows how the last one went.
+- **Private webhook targets (HOOK-12).** Leave the switch off unless whoever is the
+  owner should have that reach: with it on, the Webhooks screen can call anything
+  this server can, and turning it off again stops an endpoint that relied on it.
+- **The container's outbound network.** The container can reach the network, and
+  webhooks are the one thing in the template that uses it. Nothing else limits
+  where it can go, so if it should only reach a few addresses, enforce that on the
+  host or a firewall too.
+- **The metrics key (MON-3).** There is no read-only key, so whatever scrapes
+  `/metrics` holds admin-level access: it can do what an admin key can, short of
+  creating credentials. Make a key just for it, keep it where the scraper's other
+  secrets are, give it an expiry, and rotate it.

@@ -174,5 +174,113 @@ class SuiteTable(unittest.TestCase):
         self.assertEqual(unnamed, [], "Python test files not named in spec/13-conformance.md")
 
 
+SKILL_NAMES = ("go-webserver", "python-webserver")
+RULE_DEFINED = re.compile(r"\*\*([A-Z]{2,6})-(\d+)\*\*")
+RULE_NAMED = re.compile(r"\b([A-Z]{2,6})-(\d+)\b")
+SPEC_PATH = re.compile(r"webserver-spec/[\w./-]+\.md")
+
+
+def skill_docs() -> list[Path]:
+    """SKILL.md and references/*.md of both webserver skills."""
+    found = []
+    for name in SKILL_NAMES:
+        found.append(SKILLS / name / "SKILL.md")
+        found.extend(sorted((SKILLS / name / "references").glob("*.md")))
+    return found
+
+
+def defined_rules() -> set[str]:
+    rules = set()
+    for path in SPEC.glob("*.md"):
+        rules.update(f"{prefix}-{number}" for prefix, number in RULE_DEFINED.findall(path.read_text(encoding="utf-8")))
+    return rules
+
+
+RULE_BULLET = re.compile(r"^\s*- \*\*([A-Z]{2,6}-\d+)\*\*", re.MULTILINE)
+
+
+class RuleIds(unittest.TestCase):
+    """Each rule ID is defined once, so a pointer to it names one rule."""
+
+    def test_rule_ids_are_unique(self) -> None:
+        seen: dict[str, list[str]] = {}
+        for path in sorted(SPEC.glob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            for match in RULE_BULLET.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                seen.setdefault(match.group(1), []).append(f"{path.name}:{line}")
+        duplicates = {rule: places for rule, places in seen.items() if len(places) > 1}
+        self.assertEqual(duplicates, {}, "rule IDs defined more than once")
+
+
+class SkillDocs(unittest.TestCase):
+    """The skills point at the spec instead of repeating it; the pointers hold."""
+
+    def test_named_rules_exist(self) -> None:
+        rules = defined_rules()
+        prefixes = {rule.split("-")[0] for rule in rules}
+        for path in skill_docs():
+            text = path.read_text(encoding="utf-8")
+            unknown = sorted({
+                f"{prefix}-{number}" for prefix, number in RULE_NAMED.findall(text)
+                if prefix in prefixes and f"{prefix}-{number}" not in rules
+            })
+            with self.subTest(file=str(path.relative_to(SKILLS))):
+                self.assertEqual(unknown, [], "rule IDs named here that the spec does not define")
+
+    def test_spec_paths_exist(self) -> None:
+        for path in skill_docs():
+            gone = sorted({
+                name for name in SPEC_PATH.findall(path.read_text(encoding="utf-8"))
+                if (SKILLS / name).exists() is False
+            })
+            with self.subTest(file=str(path.relative_to(SKILLS))):
+                self.assertEqual(gone, [], "spec paths named here that do not exist")
+
+    def test_deviation_entries_are_complete(self) -> None:
+        for name in SKILL_NAMES:
+            path = SKILLS / name / "references" / "deviations.md"
+            with self.subTest(skill=name):
+                self.assertTrue(path.exists(), f"{name} has no references/deviations.md")
+                entries = re.split(r"^## ", path.read_text(encoding="utf-8"), flags=re.MULTILINE)[1:]
+                self.assertNotEqual(entries, [], f"{name}: deviations.md has no entries")
+                for entry in entries:
+                    title = entry.splitlines()[0]
+                    self.assertIn("- **Rule:**", entry, f"{name}: '{title}' names no rule")
+                    self.assertRegex(entry, r"- \*\*Kind:\*\* (Deviation|Adaptation)", f"{name}: '{title}' has no Kind")
+                    self.assertIn("- **What we do:**", entry, f"{name}: '{title}' says nothing")
+
+    def test_by_design_rows_point_to_deviations(self) -> None:
+        for path in sorted(SPEC.glob("*.md")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "by design" in line:
+                    with self.subTest(at=f"{path.name}:{number}"):
+                        self.assertIn("deviations.md", line, "a by-design difference names no deviations.md entry")
+
+
+def tree(root: Path) -> dict[str, bytes]:
+    return {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in root.rglob("*") if path.is_file() and path.name != ".DS_Store"
+    }
+
+
+class SharedCopies(unittest.TestCase):
+    """What both skills carry, they carry byte for byte."""
+
+    def test_static_is_identical(self) -> None:
+        go, python = tree(TEMPLATES["go"] / "static"), tree(TEMPLATES["python"] / "static")
+        self.assertEqual(sorted(set(go) ^ set(python)), [], "files in one template's static/ only")
+        self.assertEqual(sorted(name for name in go if go[name] != python.get(name)), [], "static/ files that differ")
+
+    def test_language_file_is_identical(self) -> None:
+        name = Path("config") / "language.yaml"
+        self.assertEqual((TEMPLATES["go"] / name).read_bytes(), (TEMPLATES["python"] / name).read_bytes())
+
+    def test_cloudflare_stub_is_identical(self) -> None:
+        name = Path("references") / "deploy-cloudflare.md"
+        self.assertEqual((SKILLS / "go-webserver" / name).read_bytes(), (SKILLS / "python-webserver" / name).read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -378,12 +378,49 @@ rules. `07-crypto.md` has the rotation order.
 
 ## Why
 
-- Soft delete and its window: `go-webserver/references/architecture.md` "Soft
-  delete and restore".
-- One directory of state, one backup unit: "Where state lives".
-- Migrations are positions in a list, copy first, generic records:
-  "Changing a stored record: migrations".
-- Sealing whole records in one place, the key-loss cost, and why a moved record
-  must not open: "At-rest encryption and the secret key tradeoff", "What a sealed
-  value is bound to". Python: `python-webserver/references/architecture.md`
-  "Encrypted records in SQLite".
+- **Revoke has no restore (DATA-18).** Revoking is the switch for a key that may
+  have leaked; an undo would quietly trust it again. Delete is tidying up, and
+  tidying up the wrong row is the mistake an undo is for.
+- **The CLI hard-deletes (DATA-18).** An operator at a shell has no Undo button,
+  so a soft delete there would only leave the row lying around.
+- **What a refused restore answers (DATA-16).** Past the window it is 409; a row
+  that is not deleted is 404; a key an admin deleted is the admin's to bring back,
+  not its owner's (403). Restoring a key keeps the live-key cap, checked in the
+  same transaction as the restore (409 when full). Deleting a row already deleted
+  is "not found".
+- **A new deletable record (DATA-14 to DATA-17).** It follows the same pattern: the
+  two fields on the record, mark and unmark in update-in-place, deleted rows
+  filtered out of its listing and loader, a restore route that refuses as
+  DATA-16 does, and the window checked in its purge.
+- **Undoing an edit uses compare-and-set.** The request carries the value it
+  expects to replace (`expect`), checked in the same transaction, and a mismatch
+  is 409 with the current value, so undoing a rename never overwrites one made in
+  another tab since.
+- **Records, not columns (DATA-3, DATA-26).** Encrypting individual columns would
+  make encryption something every model has to remember, and a forgotten one is a
+  plaintext leak nobody notices. Encrypting whole records in one place makes it
+  automatic: a new model is encrypted by construction, and no future model can
+  forget to.
+- **Losing the key loses the data (DATA-26).** The cost is real and worth stating
+  plainly to the user: lose the secret key and the database is unreadable. There
+  is no recovery. Turn sealing off (`server.encrypt_at_rest: false`) when
+  operational simplicity beats at-rest confidentiality -- the data is not
+  sensitive, or disk encryption already covers it.
+- **A moved record must not open (DATA-26).** A record is sealed to where it sits.
+  Someone who can write the database file but has no secret key (a backup, a
+  restore pipeline, shared storage) used to be able to copy the owner's `users`
+  record over another account's, and that account's cookie then passed the owner
+  check. Now a moved record fails to open. They can still delete records, or put
+  back an older copy of the same one.
+- **Old databases (DATA-30).** Re-sealing reads either way and writes the new
+  way, so rotating the key and restoring an old backup do the same. Log lines
+  written before subkeys still read, with the secret key itself; the next
+  rotation re-seals them.
+- **Keep migration steps quick (DATA-25).** There is one writer, and nothing else
+  runs until the steps finish, so a long migration is a long startup. A database
+  newer than the build is refused, rather than read by code that would not know
+  what the new shape means; so is a backup from one. To go back to an older
+  build, restore the `before-migration` copy.
+- **Where state lives (DATA-1, CFG-48).** Everything the app persists lives in one
+  directory, and everything it can be told in one `config.yaml`; the reasons are in
+  `09-config.md` Why.

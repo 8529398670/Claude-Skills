@@ -223,7 +223,7 @@ one tool call at a time is too slow or a route has no tool.
   (AUTH-69), under the same rules.
 - **KEY-30** `GET /api/owner/portal` lists service accounts with their live keys.
   All `/api/owner/portal*` routes are owner-only and SESSION_ONLY.
-- **KEY-31** The service account a control key makes inside a new instance
+- **KEY-38** The service account a control key makes inside a new instance
   (`portal_key`, INST-33) is marked `made_by_control` on its user record, and
   starts with `signs_in_owner` on: a control key is the owner's own
   delegation. Only that path sets the mark; Connect never does, and accounts
@@ -453,13 +453,126 @@ POST /mcp   {"jsonrpc":"2.0","id":1,"method":"tools/call",
 
 ## Why
 
-All in `go-webserver/references/architecture.md`:
-
-- Keys as the non-browser way in: "API keys: the same roles, for callers that are not browsers".
-- Role ceiling: "A key can never outrank its owner".
-- Why keys skip CSRF: "Why a key request skips the CSRF check".
-- Sign-in right, lineage, voiding what a key made: "Keys and the ways in they hand out", "The rest of the model".
-- Minting: "A key made for someone else".
-- Service accounts, the portal, what a key may know about itself: "The portal's own account, and what a key may know about itself".
-- MCP, the parity rule, `config/mcp.json`: "MCP: the API keys, for agents", "config/mcp.json, the MCP reference".
-- Agent keys, and why they are the one key a key makes for itself: "Agent keys: when one tool call at a time is not enough".
+- **One permission model, not two (KEY-6).** A key carries a role from the same
+  set users do, so an admin-scoped key can do exactly what an admin can do in
+  the UI, and a user-scoped key exactly what a non-admin can. There is no
+  separate scope language to invent, document, and keep in step with the role
+  checks as the app grows. The server resolves both doors into one actor, so a
+  route handler never knows which was used. A feature added under "any signed-in
+  user" is reachable by any key, and one gated on admin only by an admin-scoped
+  key held by an admin: there is nothing extra to declare per feature.
+- **A key can never outrank its owner (KEY-6, KEY-7).** The role on a key is a
+  request, and it is bounded twice: when it is minted, for every path (the HTTP
+  API, the control socket, the CLI) so none can forget the rule, and on every
+  request. The second check is not redundant. It is what makes demotion work: if
+  an admin mints an admin key and later becomes an ordinary user, the stored row
+  still says admin and every request that key makes is treated as a user.
+  `/api/me` reports the effective role as `role` and the account's as
+  `account_role`, for the same reason -- a client should not believe it has
+  permission the server will refuse to act on.
+- **Why a key request skips the CSRF check (KEY-25).** CSRF exists because a
+  cookie is *ambient*: the browser attaches it to requests some other site
+  caused. Nothing attaches an `Authorization` header on its own, so a forged
+  cross-site request carries no key and there is nothing to forge with.
+  Requiring a token would mean every script had to fetch one first, for no gain.
+- **A key's sign-in right is off by default (KEY-18).** The link becomes an
+  ordinary browser session, which can do everything kept from keys, so without
+  the switch a leaked key would turn itself into a session. A key's link works
+  once and for at most 15 minutes, whatever it asked for. Switching the right
+  off voids the key's unused links. Only the key's own account switches it on,
+  not an admin, not even the owner.
+- **Provenance keeps revoking meaningful (KEY-22).** Every login link and invite
+  link records the key that made it, and an invite link a key grows, switches on
+  or restores becomes that key's too. What an admin's key made carries the right
+  the admin had then, so it ends with that right: disabling the account, or
+  taking its admin role away, voids what every key it holds made.
+- **Shown once, and an expiry unless asked otherwise (KEY-1, KEY-9).** Only the
+  hash is stored, so a lost key is revoked or deleted and replaced, never
+  recovered. Expiry is bounded by default (`auth.api_key_ttl_seconds`, 90 days)
+  so a forgotten key stops being a live credential; a key with no expiry is
+  available but has to be asked for (`expires_in_days: 0`).
+- **Revoke keeps the row; delete removes it (KEY-11, KEY-12).** Both stop the key
+  on its next request. Revoking keeps the row, marked dead, so the listing still
+  answers "what existed last week"; the `purge` job drops it after 30 days.
+  Deleting removes the row now (and is undoable for a short window, DATA-16).
+- **A disabled account's keys are not destroyed (KEY-5).** They stop working
+  immediately, because the owner is re-checked on every request, but unlike
+  sessions re-enabling the account restores them. A session is a browser
+  artifact and costs nothing to recreate; tearing down every integration's
+  credential because someone was disabled for an afternoon is a footgun with no
+  security gain, given the check already refuses the request.
+- **`last_used_at` is written at most every 15 minutes (KEY-5).** "Is anything
+  still using this" is the question you ask before revoking, so it is worth
+  recording -- but the store has one writer at a time, and a write per
+  authenticated request would put every other handler behind it.
+- **The caps (KEY-10).** Any signed-in user can mint keys, so the number needs a
+  bound; revoking or deleting one frees a slot. The count and the insert share
+  one transaction -- counted in one and inserted in another, many concurrent
+  requests at 24 keys would all pass the check. Dead keys are kept 30 days for
+  the listing, but at most 100 rows per account: past that, minting a key drops
+  the oldest dead ones, so mint-revoke churn cannot grow the records (or the
+  per-request scans over them) without bound.
+- **Name and expiry edits (KEY-11).** A name is only a label, so any admin can
+  change one, on a dead key too. An expiry is stricter. It only moves on a live
+  key: an edit must not bring back an expired or revoked one, so a new key is
+  the way back. Changing someone else's follows the minting ladder: nobody
+  touches the owner's keys, and only the owner touches another admin's. Both need
+  a browser session, so a leaked key cannot extend itself.
+- **A key made for someone else (KEY-20, KEY-13).** An admin can make a key that
+  acts as another account, for setting up someone's integration for them
+  (`POST /api/admin/users/{user_id}/keys`). A key made this way *is* that person
+  to the server, so it follows the ladder deleting an account does: any admin
+  can make one for an ordinary user, only the owner for another admin, and nobody
+  for the owner over HTTP (a shell still can). The ordinary ceiling applies too.
+  The key records `created_by`, the person it acts as sees "Created by ..." in
+  their own list, and the audit entry and the `api_key.created` webhook both
+  carry it. A key from before this field, or one a person made themselves, has
+  none.
+- **The portal never holds the owner's key (KEY-27, KEY-28).** ProjectPortal gets
+  a *service account* with an admin key that may make keys and never sign-in
+  links. A service account is an admin, so the ladder already keeps every admin
+  but the owner off it. What makes it a service account is one rule, checked
+  where every way in starts: it is never signed into. Login links, sign-in,
+  sign-in links on its key, two-factor setup, becoming the owner and role changes
+  all refuse it (`service_account`), and create-user refuses `kind: "service"`,
+  so it cannot be made by hand either. The minting switch is the owner's alone.
+- **A key can learn about itself (KEY-14).** `/api/me` answers `key`, `owner` and
+  `kind`, and every refusal carries a `code`, so the portal branches on a code
+  rather than on words. A key rotates its own secret; the id, grants, lineage
+  and expiry stay the same, so what it made keeps working, and a leaked key that
+  rotates still dies on schedule. Every admin action logs, and every webhook
+  carries, the account and the key it came through.
+- **Why MCP needs no CSRF token (MCP-5, MCP-13).** With no ambient cookie
+  accepted there is nothing for another page to ride on, so there is no CSRF
+  token to ask for -- and a cross-origin `Origin` header is refused anyway,
+  which is the spec's DNS rebinding rule.
+- **Hidden tools are never mentioned (MCP-7).** `tools/list` leaves admin tools
+  out for a user-scoped key, and `tools/call` answers "unknown tool" for one, so
+  the key is never even told they exist.
+- **One set of rules (MCP-8).** A tool runs its route's own handler, after the
+  same checks on its arguments, so "you cannot disable yourself", the owner
+  protection and the quota hold through both doors and refuse in the same words.
+- **File bytes travel over HTTP (MCP-12).** An MCP message is JSON, and clients
+  cap its size, so `files_start_upload` reserves the file and answers the piece
+  address, the piece size and a `curl` recipe; the agent POSTs each piece with
+  the same `Authorization` header, then calls `files_finish_upload`.
+  `files_download_url` answers the address to GET. The same pattern fits any
+  other binary an app adds.
+- **Why the transport is stateless (MCP-1).** A tool call is then an ordinary
+  request -- authenticate, check, act, answer -- with no per-client state to hold
+  or leak between keys. It is written by hand rather than with an SDK, because
+  four methods do not justify a dependency.
+- **Not an OAuth authorization server (MCP-1).** claude.ai's remote connectors
+  and other clients that can only sign in through OAuth cannot use it; anything
+  that can set a header can. That follows from the skills' position on OAuth
+  (see "When this template does not fit" in SKILL.md).
+- **`config/mcp.json` is generated (MCP-17).** `scripts/api_docs.sh` rebuilds it
+  from the registered tools, and a test fails while the committed copy is stale,
+  so it can be linked from GitHub and still be right. It names no features:
+  scaffolding cuts a pruned feature's tools out by their route's `x-feature` in
+  `api.json`. The two templates write it byte for byte the same.
+- **Why agent keys exist (KEY-31).** An MCP client keeps its key out of the
+  agent's sight, so everything the agent does goes one tool call at a time, and a
+  route with no tool is out of reach. `mint_api_key` closes that gap, and
+  `initialize` says so in its `instructions`, with this server's addresses, so an
+  agent learns it before its first call.

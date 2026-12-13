@@ -304,14 +304,37 @@ Top level of the template:
 
 ## Why
 
-- Thin server, logic in the browser, so routes stay small:
-  `references/architecture.md` "Why the server holds so little app logic".
-- Where assets come from (disk or embedded): `architecture.md` "Where assets
-  come from: disk or embedded".
-- One door for every rule (web, MCP, CLI): `architecture.md` "The single binary
-  is also the CLI" (Go) and "One entry point" (Python).
-- New routes default to any signed-in user: `architecture.md` "Default
-  permission level for new features".
+- **Why the server holds so little app logic (STRUCT-1).** The goal is that the
+  server does auth, storage and file serving, not rendering pages or owning UI
+  state. The static server serves whatever is in `static/`, unmodified except for
+  gzip, and the routes expose the minimum JSON API to make the auth model usable
+  from a browser. How the admin panel looks lives in `static/js/`. When adding
+  features, put new server logic in new files under the routes folder (one
+  concern per file) and keep rendering in `static/`. The layout exists to prevent
+  a monolith; adding to the wrong file is how you get one anyway.
+- Where assets come from (disk or embedded), and the one door for every rule
+  (web, MCP, CLI): `11-ops.md`, Why.
+- **New routes default to any signed-in user (STRUCT-16).** Only two things are
+  admin-gated: managing accounts and minting login links. One thing is
+  owner-only: reading the activity log, which an instance's admins also read for
+  their own instance. When adding features (projects, documents, comments,
+  whatever the app is for), default to "any signed-in user" and add an admin check
+  only if the request specifically calls for it. Most small internal tools built
+  on this are for one team where everyone is a peer once they are let in at all.
+  Admin here means "can decide who gets in", not "can use more of the app".
+- **Referring to other users (HTTP-29).** If a feature needs to reference other
+  users, use `GET /api/team`. It is available to any signed-in user and returns
+  only id and display name, deliberately omitting the role and disabled status
+  that the admin endpoint exposes.
+- **API keys inherit this for free.** That is the point of giving them the same
+  roles rather than their own scopes: a feature added under "any signed-in user"
+  is reachable by any key, and one gated on admin is reachable only by an
+  admin-scoped key held by an admin. There is nothing extra to declare per
+  feature.
+- **The API reference is the same bytes in both templates (STRUCT-6, STRUCT-17).**
+  The Go and Python templates write `api.json`, `api.md` and `mcp.json` byte for
+  byte the same, which is why the files are generated from the code and
+  committed, never edited by hand.
 - Markers instead of templates for optional features, so the template stays
   runnable and testable on its own: SKILL.md "Step 1b" and "Step 3".
 - Where a new feature goes: SKILL.md "Step 3" (both skills).
