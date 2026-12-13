@@ -467,6 +467,7 @@ notes).
 | `auth.multi_use_login_token_ttl_seconds` | int | `604800` | live | core | Default lifetime of a login link usable more than once (7 days). |
 | `auth.api_keys` | bool | `true` | live | api_keys | Switch for API keys; false stops the Authorization header being believed and the key-minting routes (rows survive). |
 | `auth.api_key_ttl_seconds` | int | `7776000` | live | api_keys | Lifetime of a new key when the request names none (90 days). |
+| `auth.portal` | bool | `true` | live | api_keys | Switch for ProjectPortal (KEY-37); false shuts out every service account's key and the portal routes (rows survive). Off whenever `auth.api_keys` is off. |
 | `auth.passwords` | bool | `false` | live | passwords | Switch for password sign-in; needs HTTPS or localhost. |
 | `auth.two_factor` | bool | `true` | live | two_factor | Switch for TOTP sign-in on every browser sign-in; never for an API key. |
 | `auth.invite_links` | bool | `true` | live | invite_links | Switch for invite links and PINs; false answers 404 on `/join` and its routes. |

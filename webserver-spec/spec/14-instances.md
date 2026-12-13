@@ -191,8 +191,8 @@ screen.
     portal can open the app for a group's admin more than once. It may do
     nothing else to an `instance_admin` (403 `owner_required`), and no other
     admin or service account gets it. The entry is logged with the usual
-    actor fields. `/api/me` lists `instance_admin_sign_in` while API keys are
-    on.
+    actor fields. `/api/me` lists `instance_admin_sign_in` while API keys and
+    `auth.portal` are on.
   - An `instance_admin` acts on `admin` and below.
   - An `admin` acts on `user` and `viewer`, and MAY promote a `user` to
     `admin` (AUTH-27).
@@ -388,7 +388,7 @@ cookie: seal("<scope>.<id>.<secret>")
 else in an instance learns what the owner calls it. `role` and
 `account_role` may now be `instance_admin`, and `kind` may be `owner`.
 `capabilities` adds `"instances"`, and `"instance_admin_sign_in"` while API
-keys are on. `contract` is 4.
+keys and `auth.portal` are on. `contract` is 4.
 
 Owner routes, for the owner's control session unless marked:
 

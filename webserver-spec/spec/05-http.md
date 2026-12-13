@@ -251,7 +251,7 @@ section that owns it (the last table); how credentials are checked is
   `webhooks_enabled`, `logs_enabled`, `mcp_enabled`, `logs_ui_clicks`),
   `announcement`, `maintenance`, `version`, `description`, `repo`, `skill`,
   `skill_commit`, `show_about`, `contract` (the portal contract version,
-  currently 3), `capabilities` (HTTP-28), and the four reference addresses
+  currently 4), `capabilities` (HTTP-28), and the four reference addresses
   `openapi_url`, `mcp_url`, `api_doc_url`, `mcp_doc_url`: the file in
   `app.repo` when that is set, else `/api/api.json`, `/api/mcp.json`,
   `/docs/api`, `/docs/mcp`.
@@ -259,8 +259,8 @@ section that owns it (the last table); how credentials are checked is
   guessing from the version. In order: `viewer_role`, `account_expiry`,
   `key_minting`\*, `invite_links`\*\*, `key_sign_in`\*, `service_accounts`\*,
   `key_grants`\*, `error_codes`, `key_rotation`\*, `admin_sessions`\*\*\*,
-  `owner_sign_in`\*, `user_theme`\*\*\*\*, `user_data_copy`, `view_links`, and last `user_data_mirror`. \* needs `auth.api_keys`; \*\* needs
-  invite links; \*\*\* needs the sessions feature; \*\*\*\* needs appearance. The
+  `owner_sign_in`\*\*\*\*\*, `user_theme`\*\*\*\*, `user_data_copy`, `view_links`, and last `user_data_mirror`. \* needs `auth.api_keys`; \*\* needs
+  invite links; \*\*\* needs the sessions feature; \*\*\*\* needs appearance; \*\*\*\*\* needs `auth.api_keys` and `auth.portal`, and so does `service_accounts` (KEY-37). The
   last two swap places between the templates (see Implementation notes); a
   client MUST NOT depend on the order.
 - **HTTP-29** `GET /api/team` lists every active (not disabled) account to any

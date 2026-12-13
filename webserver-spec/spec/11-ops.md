@@ -504,7 +504,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   ceilings and key-born credentials). This section is the wire format: field
   names and codes are exact, and a change is made in both templates at once and
   raises the version.
-- **PORTAL-2** `GET /api/me` answers `"contract": 3`. A client MUST treat a
+- **PORTAL-2** `GET /api/me` answers `"contract": 4`. A client MUST treat a
   missing or lower number as an older app and use only what that version had.
 - **PORTAL-3** `/api/me` lists `capabilities`, a JSON array of strings. Each is
   present only while that part is on; a client MUST turn a part on only when it
@@ -517,12 +517,12 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `key_minting` | `auth.api_keys` on | a key the owner allows makes keys for other accounts |
   | `invite_links` | invite links on | invite links |
   | `key_sign_in` | `auth.api_keys` on | `POST /api/keys/{key_id}/sign-in` and the key's `may_sign_in` |
-  | `service_accounts` | `auth.api_keys` on | the portal's own account, Connect, `kind` on accounts |
+  | `service_accounts` | `auth.api_keys` and `auth.portal` on | the portal's own account, Connect, `kind` on accounts |
   | `key_grants` | `auth.api_keys` on | `/api/me` says what the calling key may do |
   | `error_codes` | always | every 4xx carries a `code` |
   | `key_rotation` | `auth.api_keys` on | `POST /api/keys/self/rotate` |
   | `admin_sessions` | feature `sessions` is in the project | `GET /api/admin/users/{user_id}/sessions` |
-  | `owner_sign_in` | `auth.api_keys` on | PORTAL-10 |
+  | `owner_sign_in` | `auth.api_keys` and `auth.portal` on | PORTAL-10 |
   | `user_theme` | feature `appearance` is in the project | `POST /api/admin/users/{user_id}/theme` |
   | `user_data_copy` | always | `POST /api/admin/users/{user_id}/copy-from` (AUTH-55 to AUTH-61) |
   | `view_links` | always | `/api/admin/users/{user_id}/view-links` (AUTH-62 to AUTH-68) |
@@ -572,7 +572,10 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   and its `credential`, shown once. `owner_sign_in` in the request, when
   present, sets the account's switch (PORTAL-10). The same operation is
   `manage portal-connect` (the shell is the owner's say-so), which fails when
-  `auth.api_keys` is off. Disconnect (`{user_id}`) revokes every live key of the
+  `auth.api_keys` or `auth.portal` is off. While `auth.portal` is off the
+  `/api/owner/portal*` routes and `POST /api/portal/owner-login-link` answer 404 and the
+  portal's keys are not believed (KEY-37); the Account screen hides the
+  Connect card unless `capabilities` lists `service_accounts`. Disconnect (`{user_id}`) revokes every live key of the
   service account, and so everything those keys made, answering `{"ok": true,
   "revoked": n}`; `404 "no such service account"` for an id that is not one. The
   account stays, with no way in, until Connect gives it a key. Both are audited

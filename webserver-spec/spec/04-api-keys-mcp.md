@@ -202,6 +202,18 @@ one tool call at a time is too slow or a route has no tool.
   on (otherwise 403). It returns a link that signs in the **owner**, once, for at
   most 15 minutes, made through that key, so revoking the key voids it. Two-factor
   still applies to the owner.
+- **KEY-37** `auth.portal` (default `true`, live) switches the portal off and
+  on without touching other keys. While it is `false`: a key whose account is
+  a service account is not believed (the request is anonymous, as for a
+  revoked key), checked on every request right after the key is loaded; every
+  `/api/owner/portal*` route and `POST /api/portal/owner-login-link` answer
+  `404 not_found`, exactly as an unregistered route; `manage portal-connect`
+  refuses with `ProjectPortal is switched off on this server (auth.portal:
+  false)`; and `/api/me` leaves out `service_accounts`, `owner_sign_in` and
+  `instance_admin_sign_in` (PORTAL-3). Nothing is deleted or revoked, so
+  `true` lets the same keys back in with nothing to paste again. The portal
+  is on only while both `auth.api_keys` and `auth.portal` are; a config file
+  without the key takes `true`.
 - **KEY-36** The portal's service account key (KEY-28), like any admin key or
   admin session, may copy one account's data to another
   (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`,
