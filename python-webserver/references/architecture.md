@@ -331,7 +331,9 @@ and redo").
 A new deletable record follows the same pattern: `deleted_at`/`deleted_by`
 on the record, `mark_deleted` / `unmark_deleted` in update_value, a filter
 in its listing and loader, a `/restore` route answering through
-`restore_refused`, and `deleted_long_ago` in its purge. Tests:
+`restore_refusal`, and `deleted_long_ago` in its purge: a function added to
+the list in `purge()` in `app/core/housekeeping.py`, like
+`webhooks.purge_webhooks`. Tests:
 `app/tests/test_soft_delete.py`.
 
 Server-backed undo of an *edit* uses compare-and-set instead: the request
@@ -538,11 +540,12 @@ anyone pressing refresh, needs two lines: one where the change happens, one on t
 screen. The Jobs screen is the worked example.
 
 ```python
-# Wherever the thing changes, after it is saved, on the event loop (a route):
+# Wherever the thing changes, after it is saved (a route, from any thread):
 request.app.state.changes.tell(scope_from(request) or "", "orders")
 
-# From a thread (a job, run_in_threadpool), hand it to the loop:
-notifier.tell_everyone_from_thread("jobs")   # main.py, registry.on_change
+# A job, for one instance it visited, or for every scope:
+notifier.tell(instance.iid, "orders")
+notifier.tell_everyone("jobs")               # main.py, registry.on_change
 ```
 
 ```js
@@ -558,8 +561,8 @@ A topic is a fixed word chosen in code, matching the pattern of LIVE-8, like
 `security.still_signed_in` re-checks the session every 15 seconds without counting
 as activity. Only the topics a page asked for reach it (`Client.accept`).
 
-The page side is `static/js/changes.js` (`Changes.watch`, `hold()`); Go's
-`references/architecture.md` has the list of what it does at length.
+The page side is `static/js/changes.js` (`Changes.watch`, `hold()`); "Live screens (changes.js)" in
+`../webserver-spec/guides/frontend.md` says what it does at length.
 
 ### Underneath: app/core/sse.py
 
@@ -887,8 +890,9 @@ buckets, which would bypass both the rules and the encryption.
 
 ## The threadpool rule
 
-Starlette handlers are async; SQLite and bcrypt are synchronous. An async
-handler that calls them directly blocks the event loop, and every other
+SQLite and bcrypt are synchronous. A plain-`def` route handler is run in a
+worker thread by the router, so it calls them directly. An `async def` handler
+(a stream, a raw body) that calls them directly blocks the event loop, and every other
 in-flight request waits -- for a bcrypt redemption, a noticeable fraction of a
 second.
 

@@ -229,7 +229,8 @@ How to build screens that keep these rules (hard rules in full, layout, helpers,
 - **UI-33** The server's own error pages (`error_page` group) are drawn by the
   server from the same file so they work when the app cannot load.
 - **UI-34** The top-level keys of `language.yaml` are these 32, in file order.
-  Both templates have exactly this set:
+  Both templates have exactly this set; an app adds one group of its own for
+  each screen it adds, after them:
 
   | Key | What it holds |
   |---|---|
@@ -629,7 +630,7 @@ any API reply  X-App-Version != page's        Fresh.notice --> next screen chang
 | Initials (by design: Python draws the icon from built-in outlines of `A-Z0-9` with no imaging library; Go has a font for any script; see each skill's `references/deviations.md`) | `app.initials` accepts one to three letters or digits of any script; derived initials are the first rune of each of the first two words, uppercased | `A-Z0-9` only (`[A-Za-z0-9]{1,3}`); a derived initial outside `A-Z` is written without its accent, a word starting with a letter with no such form is skipped |
 | Live reload | `server/livereload/livereload.go`; on in `auto` only when version is `dev` **and** the static files are on disk (`LiveReloads( version , static_dir )`); skips files whose name starts with `.` | `app/core/live_reload.py`; in `auto` on whenever version is `dev` (the static tree is always on disk); skips dot files and dot directories; the poll task starts on the first request |
 | Language | `server/language`; parse with `yaml.v3`, `Replace` also exists; embedded copy as fallback | `app/core/language.py`; `yaml.safe_load`; the bundled `config/language.yaml` as fallback |
-| `static/` and `language.yaml` | byte-identical in both templates (`diff -r`), so their text has to be true of both (`settings.apply_scripts_help` names the `scripts/` and `docker/` folders, not `scripts/build.sh`, which only Go has) | the same |
+| `static/` and `language.yaml` | one copy in `webserver-frontend/template/`, which both scaffolds copy into the app, so their text has to be true of both (`settings.apply_scripts_help` names the `scripts/` and `docker/` folders, not `scripts/build.sh`, which only Go has) | the same |
 | Frontend tests | `server/static/static_test.go`, `frontend_rules_test.go`, `theme_test.go` | `app/tests/test_static_files.py`, `test_frontend_rules.py`, `test_themes.py`, `test_theme_routes.py` |
 | Scripts | `scripts/check_themes.js` (Node) holds built-in themes to the contrast pairs | same file |
 

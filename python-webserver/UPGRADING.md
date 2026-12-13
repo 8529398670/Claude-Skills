@@ -1,7 +1,36 @@
 # Upgrading apps built with python-webserver
 
 Read by the `webserver-upgrade` skill. Add an entry whenever
-`assets/template/` changes.
+`assets/template/` changes. Changes to `static/` and `config/language.yaml` are
+in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
+
+## After 37994d2
+
+One upgrade; the contract stays 4.
+
+**Upgrade `tell-from-any-thread`: `changes.tell` and `tell_everyone` are safe from a worker thread.**
+Needs: nothing.
+Marks: `def handed_over(`
+Files: `app/core/changes.py`, `app/tests/test_changes.py`, `app/tests/test_jobs_routes.py`
+
+A plain-`def` route runs in a worker thread, and a job runs in one too. A
+`tell` from there put the nudge on an `asyncio.Queue` from the wrong thread,
+which is not safe and could leave it unsent until something else woke the
+loop. Go's `Tell` has always been safe from any goroutine.
+
+- `changes.py`: `Notifier.handed_over(tell, *arguments)` hands the call to
+  `self.loop` with `call_soon_threadsafe` when the caller is not on that loop
+  (dropping it when no loop is set or the loop is closed), and `tell` and
+  `tell_everyone` call it first. `tell_everyone_from_thread` is now just
+  `tell_everyone`, kept for existing callers. The module docstring says so.
+- `test_changes.py`: `test_a_thread_can_tell_its_scope`,
+  `test_on_the_loop_a_tell_arrives_at_once`.
+- `test_jobs_routes.py` `test_owner_only`: `names` starts with `"mirrors"` as
+  well, since the `mirrors` job is always registered (the test failed without
+  it).
+- Behavior: an app route or job that already called `tell` off the loop now
+  delivers its nudge promptly. Nothing else changes.
+- **Test:** `python -m unittest app.tests.test_changes app.tests.test_jobs_routes` passes.
 
 ## After ccc7351
 

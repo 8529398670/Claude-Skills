@@ -208,6 +208,9 @@ features this project started from. Commit it. The `webserver-upgrade` skill use
 it to bring later template changes into the project.
 
 When you change `assets/template/`, add an entry to `UPGRADING.md` in this skill.
+`static/` and `config/language.yaml` are not in it: both skills share them from
+`../webserver-frontend/template/`, which `scaffold.py` copies in after the template.
+Change them there, and add the entry to `../webserver-frontend/UPGRADING.md`.
 
 `--features` is `all` (the default from Step 1b), the list the user left after naming what to leave out, comma-separated, or `none`. It sets
 those switches in `config/defaults.yaml`, so `config.yaml`, the example, and a fresh
@@ -405,11 +408,12 @@ but stay consistent with the patterns already there:
   `security.ControlAllowed`; a route the app adds answers a control credential
   404 until it is listed there, which is correct for anything that needs
   instance data. See "Instances" in `references/architecture.md`.
-- **New endpoints** get a new file in `server/routes/`, registered in
-  `routes.go`. Put them behind `handlers.Guard.RequireLogin` (or
-  `RequireAdmin`) by adding them to the right group -- protection comes
-  from where a route is registered, so it cannot be silently forgotten.
-  Keep the catch-all static route last; it matches everything after it.
+- **New endpoints** get a new file in `server/routes/`, with each route
+  declared by its `// @route(...)` comment and `scripts/api_docs.sh` run
+  afterwards. Protection comes from the declaration (see "A new route"): no
+  `role=` and no `access=PUBLIC` is anyone signed in, so it cannot be silently
+  forgotten, and each route gets its own guards. The static catch-all stays
+  last; it matches everything after it.
 - **Default new features to "any signed-in user."** Admin status in this
   template means "can decide who gets in," not "can use more features."
   Only gate something on admin if the user specifically asks. If a feature
@@ -465,6 +469,17 @@ but stay consistent with the patterns already there:
   archive, move, label, disable. The generator refuses it on a GET, a route
   with no `{id}`, a stream, a raw body and a tool with `call=`. See
   `server/apidoc/bulk.go`.
+- **A feature the owner can switch off** (OVR-10) gets a `[live]` `enabled`
+  key (see "New settings"), a guard in `featureGuards()`
+  (`server/routes/routes.go`) shaped like `RequireFiles` in `files.go` (404
+  while off, read per request), `feature="name"` on its routes, and a
+  `name_enabled` field on `/api/me` (`account.go`) that the screen's script
+  checks before showing itself, as `files.js` does.
+- **Route tests**, when the app has tests, use the fixture in
+  `server/routes/fixture_test.go`: `newAuthFixture( t )` is a server with an
+  instance and its accounts, `fixture.signIn( t , id )` a signed-in browser
+  (`.do`, `.post`), and `fixture.withKey(...)` a call with an API key. Run
+  them with `go test ./...`.
 - **Guards come from the declaration, never from where a route is written.**
   `role=`, `access=` and `feature=` decide them (see "A new route"), each route
   gets its own, and nothing is mounted on a path prefix. Read
@@ -480,11 +495,19 @@ but stay consistent with the patterns already there:
   `bucketNames` so it is created at startup) and a new file in
   `server/models/` with plain functions, matching `user.go`. Go through
   `store.Put`/`Get`/`ForEach` -- that is what keeps at-rest encryption
-  automatic instead of something each model must remember.
+  automatic instead of something each model must remember. A record with a
+  random id gets `encryption.GenerateURLToken( 12 )` (DATA-8).
+- **Records each person owns, that admins can also see** (notes, playlists)
+  copy the Files shape (FILE-16 to FILE-18 in `../webserver-spec/spec/06-files.md`,
+  `server/routes/files.go`): the owner's routes see only their own records, an
+  `/api/admin/...` listing adds the owner's name, and an admin key may list
+  but not change other people's records.
 - **Data a person keeps** (their playlists, notes, settings) is registered
-  for the portal's copy (`copy-from`, above) in the model's own file, so
+  for the portal's copy (`POST /api/admin/users/{id}/copy-from`, AUTH-55 in
+  `../webserver-spec/spec/03-auth.md`) in the model's own file, so
   "Duplicate a person" copies it. Records with `user_id` and `name` take one
-  call; records that point at other records get a `Copy` of their own, which
+  call (`UserField`, `NameField` and `NameMax` name other fields, such as
+  `title`); records that point at other records get a `Copy` of their own, which
   finds an earlier part's copies in the id map; records shared between
   people (a game, a conversation) are registered as not copied, with the
   reason. Parts run in registration order, after the template's own:
@@ -522,7 +545,8 @@ but stay consistent with the patterns already there:
 - **New settings** get a key in `config/defaults.yaml` (with its
   default and a comment), a field on the matching section struct in
   `server/config/config.go`, and -- if the server reads it -- a line in
-  `Load` copying it onto `Config`. Strict decoding means a key missing from
+  `build` copying it onto `Config` (and one in `liveConfig` for a `[live]`
+  key; the steps are in `references/configuration.md`, "Adding a setting"). Strict decoding means a key missing from
   the struct is rejected, so the two cannot drift silently. A setting a shell
   script needs goes in `config shell` (`command.go`). Never call `os.Getenv`,
   and never make a script read an environment variable instead. See
@@ -591,10 +615,14 @@ but stay consistent with the patterns already there:
   not stop the rest. Never a goroutine with its own ticker. The registry stops overlaps, catches panics, survives restarts and
   puts it on the owner's Jobs screen. See "Background jobs" in
   `references/architecture.md`.
-- **Pushing to a page** uses `server/stream`: a `Hub`, `stream.Serve` in the
-  route, `Publish` where it happens, and `Hub.Close` in `main.go`'s shutdown.
-  Never a long-lived handler of your own: the write deadline, re-checking access
-  and shutdown are all handled there. See "Live updates".
+- **A screen that stays live** needs no stream of its own: call
+  `handlers.Changes.Tell( scope , "topic" )` after the change is saved and
+  `Changes.watch( "topic" , ... )` on the page (LIVE-8).
+- **Pushing other data to a page** (a log tail, progress) uses `server/stream`:
+  a `Hub`, `stream.Serve` in the route, `Publish` where it happens, and
+  `Hub.Close` in `main.go`'s shutdown. Never a long-lived handler of your own:
+  the write deadline, re-checking access and shutdown are all handled there.
+  See "Live updates" in `references/architecture.md`.
 - **A 5xx** is `serverError( c , cause )`, with the real error: it reaches the
   log under the request's id and never the client.
 - **New metrics** go in `server/metrics`. Never label one by path or by anything

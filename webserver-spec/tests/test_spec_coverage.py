@@ -20,6 +20,8 @@ TEMPLATES = {
     "go": SKILLS / "go-webserver" / "assets" / "template",
     "python": SKILLS / "python-webserver" / "assets" / "template",
 }
+# static/ and config/language.yaml, which both scaffolds copy in after the template.
+FRONTEND = SKILLS / "webserver-frontend" / "template"
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
 
@@ -82,7 +84,9 @@ def leaf_keys(template: Path) -> set[str]:
 
 
 def language_groups(template: Path) -> set[str]:
-    text = (template / "config" / "language.yaml").read_text(encoding="utf-8")
+    """The template's own language.yaml if it has one, else the shared one."""
+    own = template / "config" / "language.yaml"
+    text = (own if own.exists() else FRONTEND / "config" / "language.yaml").read_text(encoding="utf-8")
     return set(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*):", text, re.MULTILINE))
 
 
@@ -258,24 +262,16 @@ class SkillDocs(unittest.TestCase):
                         self.assertIn("deviations.md", line, "a by-design difference names no deviations.md entry")
 
 
-def tree(root: Path) -> dict[str, bytes]:
-    return {
-        str(path.relative_to(root)): path.read_bytes()
-        for path in root.rglob("*") if path.is_file() and path.name != ".DS_Store"
-    }
-
-
 class SharedCopies(unittest.TestCase):
-    """What both skills carry, they carry byte for byte."""
+    """What both skills use, they use from one place, or carry byte for byte."""
 
-    def test_static_is_identical(self) -> None:
-        go, python = tree(TEMPLATES["go"] / "static"), tree(TEMPLATES["python"] / "static")
-        self.assertEqual(sorted(set(go) ^ set(python)), [], "files in one template's static/ only")
-        self.assertEqual(sorted(name for name in go if go[name] != python.get(name)), [], "static/ files that differ")
-
-    def test_language_file_is_identical(self) -> None:
-        name = Path("config") / "language.yaml"
-        self.assertEqual((TEMPLATES["go"] / name).read_bytes(), (TEMPLATES["python"] / name).read_bytes())
+    def test_frontend_is_only_in_the_shared_folder(self) -> None:
+        self.assertTrue((FRONTEND / "static" / "index.html").is_file())
+        self.assertTrue((FRONTEND / "config" / "language.yaml").is_file())
+        for flavour, template in TEMPLATES.items():
+            with self.subTest(template=flavour):
+                own = [name for name in ("static", "config/language.yaml") if (template / name).exists()]
+                self.assertEqual(own, [], "a template carries its own copy of the shared frontend")
 
     def test_cloudflare_stub_is_identical(self) -> None:
         name = Path("references") / "deploy-cloudflare.md"

@@ -37,6 +37,10 @@ import prune  # noqa: E402
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = SKILL_DIR / "assets" / "template"
+# static/ and config/language.yaml are the same in every webserver skill, so
+# they live once, in a folder beside the skills, and are copied in after the
+# template.
+FRONTEND_DIR = SKILL_DIR.parent / "webserver-frontend" / "template"
 
 # Substitution is a plain text replace, so it must only touch text files.
 TEXT_SUFFIXES = {
@@ -439,6 +443,9 @@ def main() -> None:
         print(f"Refusing to scaffold into non-empty directory: {target_dir}")
         sys.exit(1)
 
+    if not FRONTEND_DIR.is_dir():
+        raise SystemExit(f"The shared frontend is missing: {FRONTEND_DIR}")
+
     # Skip editor/OS cruft rather than copying it into a fresh project. A
     # stray .DS_Store in the template would otherwise end up committed in
     # every scaffolded repo. RUN_LEFTOVERS go too, at the top level only.
@@ -448,6 +455,7 @@ def main() -> None:
         dirs_exist_ok=True,
         ignore=ignore_cruft,
     )
+    shutil.copytree(FRONTEND_DIR, target_dir, dirs_exist_ok=True, ignore=CRUFT)
 
     replacements = {
         "{{PROJECT_NAME}}": project_name,

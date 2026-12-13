@@ -21,7 +21,8 @@ Commands:
     rollback <app>                         undo the last apply, byte for byte
 
 Fixes always land in code the app has. An upgrade, which is anything labelled as
-one in the skill's UPGRADING.md, lands only if it is wanted: see Item and sort_offers.
+one in the skill's UPGRADING.md or webserver-frontend's, lands only if it is wanted:
+see Item and sort_offers.
 A part cut out of the app (`pruned:` in its stamp) is cut out of both renders too, so
 an update brings none of it. An app stamped before pruning has no such list: a part
 whose own files it is entirely without counts as cut (see missing_parts), and the
@@ -376,10 +377,15 @@ def parse_items(text: str) -> list[Item]:
 
 
 def upgrade_items(commit: str, skill: str) -> list[Item]:
-    """The labelled items in the skill's UPGRADING.md at this commit. A commit
-    from before the labels has none, so everything in it counts as a fix."""
-    text = git(SKILLS_REPO, "show", f"{commit}:{skill}/UPGRADING.md", check=False)
-    return parse_items(text.decode("utf-8", errors="replace"))
+    """The labelled items in the skill's UPGRADING.md at this commit, then the
+    shared frontend's. A commit from before the labels has none, so everything
+    in it counts as a fix."""
+    items: list[Item] = []
+    for name in (f"{skill}/UPGRADING.md", f"{FRONTEND}/UPGRADING.md"):
+        text = git(SKILLS_REPO, "show", f"{commit}:{name}", check=False)
+        seen = {item.name for item in items}
+        items += [item for item in parse_items(text.decode("utf-8", errors="replace")) if item.name not in seen]
+    return items
 
 
 def contains(files: dict[str, File], mark: str) -> bool:
@@ -498,16 +504,17 @@ def parts_at(commit: str, skill: str) -> dict[str, tuple[tuple[str, ...], tuple[
             needs = needs_table(commit, skill)
             files: dict[str, list[str]] = {name: [] for name in needs}
             with tempfile.TemporaryDirectory(prefix="webserver-upgrade-") as scratch:
-                template = export_commit(commit, skill, Path(scratch)) / "assets" / "template"
-                for path in sorted(template.rglob("*")):
-                    relative = path.relative_to(template).as_posix()
-                    if not path.is_file() or is_test_path(relative):
-                        continue
-                    with path.open("r", encoding="utf-8", errors="replace") as handle:
-                        head = "".join(handle.readline() for _ in range(WHOLE_FILE_LINES))
-                    found = WHOLE_FILE_PART.search(head)
-                    if found and found.group(1) in files:
-                        files[found.group(1)].append(relative)
+                skill_dir = export_commit(commit, skill, Path(scratch))
+                for template in (skill_dir / "assets" / "template", Path(scratch) / FRONTEND_TEMPLATE):
+                    for path in sorted(template.rglob("*")):
+                        relative = path.relative_to(template).as_posix()
+                        if not path.is_file() or is_test_path(relative):
+                            continue
+                        with path.open("r", encoding="utf-8", errors="replace") as handle:
+                            head = "".join(handle.readline() for _ in range(WHOLE_FILE_LINES))
+                        found = WHOLE_FILE_PART.search(head)
+                        if found and found.group(1) in files:
+                            files[found.group(1)].append(relative)
             _PARTS[key] = {name: (tuple(files[name]), needs[name]) for name in needs}
     return _PARTS[key]
 
@@ -537,6 +544,18 @@ def missing_parts(app: Path, commit: str, skill: str, features: list[str]) -> li
 # renders api.md and mcp.md with the python-webserver template's renderer.
 BORROWED = {"go-webserver": ("python-webserver/assets/template/app/apidocs/markdown.py",)}
 
+# The frontend every webserver skill shares: static/ and config/language.yaml,
+# which scaffold.py copies in after the skill's own template. A commit from
+# before it existed has them inside each template instead. Its labelled
+# upgrades are in FRONTEND/UPGRADING.md.
+FRONTEND = "webserver-frontend"
+FRONTEND_TEMPLATE = f"{FRONTEND}/template"
+
+
+def template_paths(skill: str) -> tuple[str, ...]:
+    """Everything whose change makes a new template for this skill."""
+    return (f"{skill}/assets/template", f"{skill}/scripts/scaffold.py", FRONTEND_TEMPLATE)
+
 
 def export_commit(commit: str, skill: str, into: Path) -> Path:
     """Write the skill at this commit into a directory, byte for byte.
@@ -544,7 +563,7 @@ def export_commit(commit: str, skill: str, into: Path) -> Path:
     Raw blobs rather than `git archive`, which applies .gitattributes and turns
     run.bat into CRLF on one side of the comparison only.
     """
-    paths = [f"{skill}/scripts", f"{skill}/assets/template", *BORROWED.get(skill, ())]
+    paths = [f"{skill}/scripts", f"{skill}/assets/template", FRONTEND_TEMPLATE, *BORROWED.get(skill, ())]
     listing = git(SKILLS_REPO, "ls-tree", "-r", "-z", commit, "--", *paths)
     entries = []
     for record in listing.split(b"\0"):
@@ -662,7 +681,7 @@ def strip_tests(out: Path) -> None:
 
 def skill_commits(skill: str) -> list[str]:
     """Commits that changed this skill's template, oldest first."""
-    log = git(SKILLS_REPO, "log", "--reverse", "--format=%H", "--", f"{skill}/assets/template", f"{skill}/scripts/scaffold.py")
+    log = git(SKILLS_REPO, "log", "--reverse", "--format=%H", "--", *template_paths(skill))
     return log.decode().split()
 
 
@@ -675,7 +694,7 @@ def short(commit: str) -> str:
 
 
 def behind_count(old: str, new: str, skill: str) -> int:
-    log = git(SKILLS_REPO, "rev-list", "--count", f"{old}..{new}", "--", f"{skill}/assets/template", f"{skill}/scripts/scaffold.py")
+    log = git(SKILLS_REPO, "rev-list", "--count", f"{old}..{new}", "--", *template_paths(skill))
     return int(log.decode().strip() or 0)
 
 

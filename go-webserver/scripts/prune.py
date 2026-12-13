@@ -314,8 +314,9 @@ def prune_tree(root: Path, removed: set[str], data_files: dict[str, tuple[str, .
 # An app is scaffolded without most of its tests unless asked for them (--tests,
 # or `tests: true` in the skills repo's config.yaml). It always keeps the
 # security and sign-in tests, the ones that catch an upgrade or an edit
-# quietly breaking audited code, plus what scripts/api_docs.sh (Go) runs and the
-# helpers all of those need.
+# quietly breaking audited code, plus what scripts/api_docs.sh (Go) runs, the
+# checks that the API docs and MCP tools match the routes, and the helpers all
+# of those need.
 KEEP_WITHOUT_TESTS = {
     # Go: API docs, and the fixtures the route tests share.
     "server/routes/api_docs_test.go",
@@ -365,6 +366,9 @@ KEEP_WITHOUT_TESTS = {
     "app/tests/test_sealing.py",
     "app/tests/test_portal_contract.py",
     "app/tests/test_key_minting.py",
+    # Python: the API docs and MCP tools match the routes, as in Go.
+    "app/tests/test_api_docs.py",
+    "app/tests/test_mcp_parity.py",
 }
 PYTHON_TESTS = "app/tests"
 SKILLS_CONFIG = Path(__file__).resolve().parent.parent.parent / "config.yaml"

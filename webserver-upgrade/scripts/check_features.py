@@ -117,7 +117,7 @@ def frontend_problems(skill: str, project: Path) -> list[str]:
     for source in sorted(set(re.findall(r'src="/js/([^"]+)"', page)) - set(scripts)):
         problems.append(f"index.html: loads /js/{source}, which is gone")
 
-    template = SKILLS / skill / "assets" / "template" / "static" / "js"
+    template = SKILLS / "webserver-frontend" / "template" / "static" / "js"
     defined = {name for text in scripts.values() for name in GLOBAL_OBJECT.findall(text)}
     every = {name for path in template.glob("*.js") for name in GLOBAL_OBJECT.findall(path.read_text(encoding="utf-8"))}
     for name in sorted(every - defined):

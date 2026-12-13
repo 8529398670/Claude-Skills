@@ -13,14 +13,17 @@ One stream per browser tab carries every topic that tab watches
 many screens it keeps live. static/js/changes.js is the other half; see
 references/architecture.md for adding a live screen.
 
-Everything runs on the event loop, like app/core/sse.py. A thread (a job)
-uses tell_everyone_from_thread, which hands over to the loop main's lifespan
-gave the notifier.
+The hubs live on the event loop, like app/core/sse.py. tell and
+tell_everyone may be called from any thread: a plain-def route (which
+Starlette runs in a worker thread) or a job hands its nudge over to the loop
+main's lifespan gave the notifier. Go's Tell is safe from any goroutine the
+same way.
 """
 from __future__ import annotations
 
 import asyncio
 import re
+from typing import Callable
 
 from app.core import sse
 
@@ -68,9 +71,12 @@ class Notifier:
         self.loop: asyncio.AbstractEventLoop | None = None
 
     def tell(self, scope: str, topic: str) -> None:
-        """Nudge every page in scope that watches topic. Never blocks."""
+        """Nudge every page in scope that watches topic. Never blocks, and
+        may be called from any thread."""
         if not valid(topic):
             print(f"[changes] not a topic: {topic!r}", flush=True)
+            return
+        if self.handed_over(self.tell, scope, topic):
             return
         self.hubs.publish(scope, sse.event(EVENT, topic), EVENT, topic)
 
@@ -81,19 +87,35 @@ class Notifier:
         if not valid(topic):
             print(f"[changes] not a topic: {topic!r}", flush=True)
             return
+        if self.handed_over(self.tell_everyone, topic):
+            return
         self.hubs.publish_all(sse.event(EVENT, topic), EVENT, topic)
 
     def tell_everyone_from_thread(self, topic: str) -> None:
-        """tell_everyone for a thread that is not the event loop's. No loop yet,
-        or one already closed, means the server is starting or on its way out,
-        and nobody is listening."""
+        """tell_everyone, kept for callers written before it was safe from
+        any thread."""
+        self.tell_everyone(topic)
+
+    def handed_over(self, tell: Callable[..., None], *arguments: str) -> bool:
+        """True when the caller is not on the notifier's loop, after handing
+        the call over to it: the hubs' queues belong to that loop and are not
+        safe to touch from another thread. No loop yet (a test driving the hubs
+        directly on its own loop) means the caller goes ahead itself. A thread
+        with no loop set, or a closed one, is the server starting or on its way
+        out: nobody is listening, and the nudge is dropped."""
         loop = self.loop
-        if loop is None:
-            return
         try:
-            loop.call_soon_threadsafe(self.tell_everyone, topic)
+            running: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
         except RuntimeError:
-            pass
+            running = None
+        if running is not None and (loop is None or running is loop):
+            return False
+        if loop is not None:
+            try:
+                loop.call_soon_threadsafe(tell, *arguments)
+            except RuntimeError:
+                pass
+        return True
 
     def join(self, scope: str, topics: list[str]) -> tuple[sse.Hub, sse.Client | None]:
         """A slot on scope's hub for a page watching topics, and the hub it is

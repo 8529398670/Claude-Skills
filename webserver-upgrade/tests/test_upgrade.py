@@ -462,17 +462,19 @@ class Entries(unittest.TestCase):
 
     def test_every_mark_and_file_is_in_the_template(self):
         repo = Path(upgrade.SKILLS_REPO)
+        shared = repo / upgrade.FRONTEND_TEMPLATE
+        frontend = upgrade.parse_items((repo / upgrade.FRONTEND / "UPGRADING.md").read_text(encoding="utf-8"))
         for skill in ("go-webserver", "python-webserver"):
-            template = repo / skill / "assets" / "template"
+            templates = (repo / skill / "assets" / "template", shared)
             items = upgrade.parse_items((repo / skill / "UPGRADING.md").read_text(encoding="utf-8"))
             self.assertTrue(items)
-            text = b"\n".join(path.read_bytes() for path in template.rglob("*") if path.is_file())
-            for item in items:
+            text = b"\n".join(path.read_bytes() for template in templates for path in template.rglob("*") if path.is_file())
+            for item in items + frontend:
                 self.assertTrue(item.marks, item.name)
                 for mark in item.marks:
                     self.assertIn(mark.encode(), text, f"{skill} {item.name}")
                 for name in item.files:
-                    self.assertTrue((template / name).exists(), f"{skill} {name}")
+                    self.assertTrue(any((template / name).exists() for template in templates), f"{skill} {name}")
 
 
 class Skipping(Repo):
@@ -723,6 +725,16 @@ class Export(unittest.TestCase):
             upgrade.export_commit("HEAD", "go-webserver", Path(scratch))
             for borrowed in upgrade.BORROWED["go-webserver"]:
                 self.assertTrue((Path(scratch) / borrowed).is_file(), borrowed)
+
+    def test_render_brings_the_shared_frontend(self):
+        """scaffold.py copies static/ and language.yaml from webserver-frontend,
+        so an export has to carry it beside the skill. A commit from before the
+        shared folder has none, and its template carries its own."""
+        with tempfile.TemporaryDirectory() as scratch:
+            upgrade.export_commit("HEAD", "python-webserver", Path(scratch))
+            shared = Path(scratch) / upgrade.FRONTEND_TEMPLATE
+            template = Path(scratch) / "python-webserver" / "assets" / "template"
+            self.assertTrue((shared / "static" / "index.html").is_file() or (template / "static" / "index.html").is_file())
 
 
 class FindApps(unittest.TestCase):

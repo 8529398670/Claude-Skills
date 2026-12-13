@@ -89,8 +89,8 @@ An app scaffolded before stamps existed needs one.
    or `--skip none` if they want them all. It refuses without `--skip` while there
    is anything to ask about. It writes only to a staging directory outside the
    repo, and refuses if a file it touches has uncommitted changes.
-3. **Read** `UPGRADING.md` in the app's skill for every entry since the app's
-   commit, then read the prepare report in full.
+3. **Read** `UPGRADING.md` in the app's skill, and `webserver-frontend/UPGRADING.md`,
+   for every entry since the app's commit, then read the prepare report in full.
    When one of them is `instances`, take its app checklist as part of the
    update, and tell the user about the backup (see "Warn the user before they
    deploy") before `apply`.
@@ -240,7 +240,9 @@ It runs everything, nothing, each part alone and each part removed. `--no-tests`
 compiles, and `--only webhooks` runs one part's sets.
 
 When you change `assets/template/` in either webserver skill, add an entry to
-that skill's `UPGRADING.md` in the same change. Note new config keys, migrations
+that skill's `UPGRADING.md` in the same change. The frontend both share
+(`static/`, `config/language.yaml`) is in `webserver-frontend/template/`, and its
+entries go in `webserver-frontend/UPGRADING.md`. Note new config keys, migrations
 to append, renamed files, and what to test. Identify commits by SHA, because the
 numbered commit messages have restarted before. Label anything that isn't a fix,
 as "Entry format" at the end of that file explains, or it reaches every app

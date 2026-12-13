@@ -6,8 +6,8 @@ are in `../../webserver-spec/spec/10-frontend.md`, rules UI-1 to UI-65; how to
 build screens that keep them is `../../webserver-spec/guides/frontend.md`. This
 file keeps what is particular to the Python template: where things live, which
 helpers to call, and how to build a new screen on them. `static/` and
-`language.yaml` are byte-identical in the Python template, so the JS names
-here are the same there.
+`language.yaml` are one copy in `../../webserver-frontend/template/`, shared
+with the Go template, so the JS names here are the same there.
 
 ## Hard rules
 
@@ -235,7 +235,7 @@ UI-25. `Pager.load( tableId , field , fetchPage , renderRow )` answers the page,
 or `null` if the call failed; `Pager.sortable( tableId , refresh )`,
 `Pager.params( tableId )`, `Pager.search( tableId , inputId , refresh )`,
 `Pager.filter`, `Pager.label( table )`, `Pager.reset( table )`, `Pager.empty`
-and `Dom.typed( input , run )` are the helpers; the route calls `matchRows`
+and `Dom.typed( input , run )` are the helpers; the route calls `match_rows`
 with the fields to look in. Use `Pager` for any new list: a plain `forEach`
 would quietly stop at the first page. See [Paging lists](architecture.md#paging-lists).
 

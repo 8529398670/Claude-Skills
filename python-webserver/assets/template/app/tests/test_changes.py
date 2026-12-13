@@ -85,6 +85,25 @@ class NotifierTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.to_thread(notifier.tell_everyone_from_thread, "jobs")
         self.assertEqual(await asyncio.wait_for(watcher.queue.get(), 2), sse.event("change", "jobs"))
 
+    async def test_a_thread_can_tell_its_scope(self) -> None:
+        # A plain-def route runs in a worker thread: its tell must reach the
+        # loop's queues through the loop, and only its own scope.
+        notifier = changes.Notifier(4)
+        notifier.loop = asyncio.get_running_loop()
+        _, here = notifier.join("a", ["notes"])
+        _, elsewhere = notifier.join("b", ["notes"])
+        await asyncio.to_thread(notifier.tell, "a", "notes")
+        self.assertEqual(await asyncio.wait_for(here.queue.get(), 2), sse.event("change", "notes"))
+        await asyncio.sleep(0)
+        self.assertTrue(elsewhere.queue.empty(), "another scope heard it")
+
+    async def test_on_the_loop_a_tell_arrives_at_once(self) -> None:
+        notifier = changes.Notifier(4)
+        notifier.loop = asyncio.get_running_loop()
+        _, watcher = notifier.join("a", ["notes"])
+        notifier.tell("a", "notes")
+        self.assertEqual(watcher.queue.get_nowait(), sse.event("change", "notes"))
+
     async def test_a_thread_with_no_loop_or_a_closed_one_tells_nobody_and_does_not_fail(self) -> None:
         notifier = changes.Notifier(4)
         notifier.tell_everyone_from_thread("jobs")

@@ -6,8 +6,8 @@ are in `../../webserver-spec/spec/10-frontend.md`, rules UI-1 to UI-65; how to
 build screens that keep them is `../../webserver-spec/guides/frontend.md`. This
 file keeps what is particular to the Go template: where things live, which
 helpers to call, and how to build a new screen on them. `static/` and
-`language.yaml` are byte-identical in the Python template, so the JS names
-here are the same there.
+`language.yaml` are one copy in `../../webserver-frontend/template/`, shared
+with the Python template, so the JS names here are the same there.
 
 ## Hard rules
 

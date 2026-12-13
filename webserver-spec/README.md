@@ -27,10 +27,10 @@ in the templates and are not copied here, so they cannot drift:
 | `config/api.json` | Every HTTP route: method, path, access, request and reply schema, error codes (OpenAPI 3.1) | `go-webserver/assets/template/config/api.json` |
 | `config/mcp.json` | Every MCP tool: name, arguments, the route it stands for, destructive or not | `go-webserver/assets/template/config/mcp.json` |
 | `config/defaults.yaml` | Every config key, its default, its comment (help text) and its apply mode tag | `go-webserver/assets/template/config/defaults.yaml` |
-| `config/language.yaml` | Every user-facing string, keyed by screen | `go-webserver/assets/template/config/language.yaml` |
+| `config/language.yaml` | Every user-facing string, keyed by screen | `webserver-frontend/template/config/language.yaml` |
 
 Two more things are shared verbatim rather than specified: `static/` (the
-whole frontend; a port serves it unchanged, see `spec/10-frontend.md`) and the
+whole frontend, kept once in `webserver-frontend/template/`; a port serves it unchanged, see `spec/10-frontend.md`) and the
 scripts' user-visible output where `spec/11-ops.md` quotes it.
 
 A port's storage does not have to read the templates' database files: the

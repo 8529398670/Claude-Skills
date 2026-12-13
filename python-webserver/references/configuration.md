@@ -238,7 +238,7 @@ switches, their defaults and what each does while off are in `01-overview.md`
 
 Tests pin the switches to the template's values (`pin_switches` in
 `app/tests/support.py`), so a project's choice cannot fail them. A new switch
-goes in that list too.
+goes in its list, `TEMPLATE_SWITCHES`, too.
 
 ## The app directory
 

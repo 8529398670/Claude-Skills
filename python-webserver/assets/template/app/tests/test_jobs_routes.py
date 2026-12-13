@@ -27,7 +27,7 @@ class JobsRoutesTest(RoutesTestCase):
         self.assertEqual(self.call("GET", "/api/owner/jobs", key=self.admin_key)[0], 404)  # feature:api_keys
         status, body = self.call("GET", "/api/owner/jobs", cookie=self.owner_cookie)
         self.assertEqual(status, 200)
-        names = ["purge", "instances"]
+        names = ["purge", "instances", "mirrors"]
         names.append("backup")  # feature:backups
         names.append("files")  # feature:files
         names.append("prune-logs")  # feature:logs

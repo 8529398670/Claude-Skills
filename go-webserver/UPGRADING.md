@@ -1,7 +1,8 @@
 # Upgrading apps built with go-webserver
 
 Read by the `webserver-upgrade` skill. Add an entry whenever
-`assets/template/` changes.
+`assets/template/` changes. Changes to `static/` and `config/language.yaml` are
+in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
 ## After ccc7351
 

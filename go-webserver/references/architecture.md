@@ -362,8 +362,9 @@ makes that true rather than the screen faking it. In Go:
 A new deletable record follows the same pattern: embed `SoftDelete`, delete
 with `markDeleted` and restore with `unmarkDeleted` inside `UpdateValue`,
 filter `Deleted()` out of its listing and loader, add a `/restore` route
-answering through `restoreRefused`, and check `deletedLongAgo()` in its
-purge. Tests: `server/models/soft_delete_test.go`.
+answering through `restoreRefusal`, and check `deletedLongAgo()` in its
+purge: a `models.PurgeX( store )` called from `purge()` in
+`server/jobs/housekeeping.go`, like `PurgeWebhooks`. Tests: `server/models/soft_delete_test.go`.
 
 Server-backed undo of an *edit* uses compare-and-set instead: the request
 carries the value it expects to replace (`expect`), checked in the same

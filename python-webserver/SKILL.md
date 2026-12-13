@@ -185,7 +185,9 @@ leave both out to take the config's default. Don't add tests to the app on your
 own initiative either. The choice is stamped as `tests:` in `.skill-origin.yaml`.
 Without tests, `app/tests/` keeps only the security and sign-in tests
 (sessions, login and invite links, passwords, attempts, rate limit, API keys,
-admin users, the config secret) and their support modules. The list is
+admin users, the config secret), the checks that the API docs and MCP tools
+match the routes (`test_api_docs.py`, `test_mcp_parity.py`), and their support
+modules. The list is
 `KEEP_WITHOUT_TESTS` in `scripts/prune.py`.
 
 
@@ -208,6 +210,9 @@ features this project started from. Commit it. The `webserver-upgrade` skill use
 it to bring later template changes into the project.
 
 When you change `assets/template/`, add an entry to `UPGRADING.md` in this skill.
+`static/` and `config/language.yaml` are not in it: both skills share them from
+`../webserver-frontend/template/`, which `scaffold.py` copies in after the template.
+Change them there, and add the entry to `../webserver-frontend/UPGRADING.md`.
 
 `--features` is `all` (the default from Step 1b), the list the user left after naming what to leave out, comma-separated, or `none`. It sets
 those switches in `config/defaults.yaml`, so `config.yaml`, the example, and a fresh
@@ -315,7 +320,7 @@ ports they ran on. Do not reset either to a shared value.
                               #   owner_instances.py and instance_limits.py (the
                               #   owner's Instances routes, limits, overrides),
                               #   sessions.py, jobs.py, webhooks.py and metrics.py
-    tests/                    # only with --tests; stdlib unittest: python -m unittest discover app/tests
+    tests/                    # all with --tests, else the security tests; stdlib unittest: python -m unittest discover app/tests
   static/
     index.html                # placeholder account + admin UI, fully data-i18n'd;
                               #   Bootstrap navbar + sidebar, one screen per view, toasts
@@ -408,10 +413,27 @@ but stay consistent with the patterns already there:
   `access=PUBLIC` is anyone signed in, so it cannot be silently forgotten, and
   each route gets its own guards. The static catch-all stays last; it matches
   everything after it.
-- **Never call the database or bcrypt directly from an async handler.** They
-  are synchronous; call them as `await run(fn, ...)` (from
-  `app/routes/helpers.py`), which runs them in a worker thread. A direct call
-  stalls every other request while it waits.
+- **A feature the owner can switch off** (OVR-10) gets a `[live]` `enabled`
+  key (see "New settings"), a `Guard` in `FEATURE_GUARDS`
+  (`app/routes/__init__.py`) shaped like `RequireFiles` in `files.py` (404
+  while off, read per request), `feature="name"` on its routes, and a
+  `name_enabled` field on `/api/me` (`account.py`) that the screen's script
+  checks before showing itself, as `files.js` does.
+- **Route tests**, when the app has tests, subclass `RoutesTestCase` in
+  `app/tests/route_support.py`: a real app over one instance (`self.store`,
+  `self.iid`) and its accounts (`self.owner`, `self.admin`, `self.user`, each
+  with a `*_cookie`), with `self.sign_in(id)`, `self.send(client, path, ...)`
+  and `self.call(method, path, cookie=..., key=...)`. `self.admin_key` and
+  `self.user_key` both belong to the owner, at those roles; a test of what one
+  user's key cannot see issues its own with `api_keys.issue_api_key`. The
+  module's docstring lists the rest. Run them with
+  `python -m unittest discover app/tests`.
+- **Write a route handler as a plain `def`.** The router runs it in a worker
+  thread, so it calls the store and bcrypt directly; MCP and bulk routes must
+  be plain. Only a handler that streams or reads a raw body is `async def`
+  (`files.py`), and there every database or bcrypt call goes through
+  `await run(fn, ...)` (from `app/routes/helpers.py`): a direct call from
+  async code stalls every other request while it waits.
 - **Default new features to "any signed-in user."** Admin status in this
   template means "can decide who gets in," not "can use more features."
   Only gate something on admin if the user specifically asks. If a feature
@@ -482,11 +504,20 @@ but stay consistent with the patterns already there:
   through `store.put`/`get`/`all`/`update_value`/`delete_where` -- that is
   what keeps at-rest encryption automatic instead of something each model
   must remember. Anything that edits an existing record goes through
-  `update_value`, which is atomic.
+  `update_value`, which is atomic. A record with a random id gets
+  `encryption.url_token(12)` (DATA-8); times are `utc_now()`, stored with
+  `to_iso` and read with `from_iso` (`app.models`, DATA-9).
+- **Records each person owns, that admins can also see** (notes, playlists)
+  copy the Files shape (FILE-16 to FILE-18 in `../webserver-spec/spec/06-files.md`,
+  `app/routes/files.py`): the owner's routes see only their own records, an
+  `/api/admin/...` listing adds the owner's name, and an admin key may list
+  but not change other people's records.
 - **Data a person keeps** (their playlists, notes, settings) is registered
-  for the portal's copy (`copy-from`, above) in the model's own module, so
+  for the portal's copy (`POST /api/admin/users/{id}/copy-from`, AUTH-55 in
+  `../webserver-spec/spec/03-auth.md`) in the model's own module, so
   "Duplicate a person" copies it. Records with `user_id` and `name` take one
-  call; records that point at other records get a copy function of their
+  call (`user_field`, `name_field` and `name_max` name other fields, such as
+  `title`); records that point at other records get a copy function of their
   own, which finds an earlier part's copies in the id map; records shared
   between people (a game, a conversation) are registered as not copied, with
   the reason. Parts run in registration order, after the template's own:
@@ -506,7 +537,7 @@ but stay consistent with the patterns already there:
   `sync.other(part, id)` finds the other side's copy of a record it points
   at); otherwise pass `not_mirrored="reason"`.
 
-  `app/models/user_data.py` has the types, and `UPGRADING.md` a whole copy
+  `app/models/user_data.py` has the types, and the skill's own `UPGRADING.md` a whole copy
   function. The module that registers must be imported at startup (a model
   a route module imports is). Leaving a kind of record unregistered means a
   duplicate starts without it.
@@ -524,7 +555,9 @@ but stay consistent with the patterns already there:
 - **New settings** get a key in `config/defaults.yaml` (with its default
   and a comment), a field on the matching section dataclass in
   `app/core/config.py`, a check in `validate()` if the value can be wrong, and
-  -- if the server reads it -- a field on `Config` filled in by `load()`.
+  -- if the server reads it -- a field on `Config` filled in by
+  `build_config()` (and in `live_config` for a `[live]` key; the steps are in
+  `references/configuration.md`, "Adding a setting").
   Strict decoding means a key missing from the dataclass is rejected, so the
   two cannot drift silently. Never read `os.environ`, and never make
   a script read an environment variable instead -- add the value to
@@ -550,10 +583,13 @@ but stay consistent with the patterns already there:
   operation that touches several buckets at once goes in one
   `store.transaction()`, the way `app/models/credentials.py` does.
 - **New work on a schedule** is a job: `registry.register("name", 3600, fn)`
-  next to the others in `housekeeping.register`. A job that touches app data is
-  wrapped in `housekeeping.per_scope(manager, fn)`, so it runs once for control
-  and once for each active instance with that instance's store, and one
-  failing does not stop the rest. `fn` is an ordinary synchronous
+  next to the others in `housekeeping.register`, or in `build_app` after the
+  notifier is made when the job must call `notifier.tell( instance.iid , "topic" )`.
+  A job over the app's own data visits each active instance with
+  `manager.each(visit)` (the shape is under "Background jobs" in
+  `references/architecture.md`); one every database needs, control.db
+  included, is wrapped in `housekeeping.per_scope(manager, fn)`. One failing
+  does not stop the rest. `fn` is an ordinary synchronous
   function, runs in a worker thread, and returns `(note, error)`: a few words
   for the Jobs screen and why it failed, empty if it did not. Raising counts as
   failing. Never start your own `asyncio` loop or thread for this: a job gets
@@ -600,7 +636,11 @@ but stay consistent with the patterns already there:
   first page.
 - **A new page with a path of its own** needs a route before the catch-all, as
   `serve_login_page` has. There is no `index.html` fallback, so an unknown path is a 404.
-- **New live data** is a `sse.Hub` on `app.state`, created in `build_app` and
+- **A screen that stays live** needs no stream of its own: call
+  `request.app.state.changes.tell( scope_from(request) or "" , "topic" )`
+  after the change is saved and `Changes.watch( "topic" , ... )` on the page
+  (LIVE-8). `tell` is safe from any thread: a plain-`def` route or a job.
+- **Other live data** (a log tail, progress) is a `sse.Hub` on `app.state`, created in `build_app` and
   closed from the `on_stop` that `serve` passes to `graceful.run`, and a route that does what
   `logs.stream_log_changes` does: `hub.join()` (503 when it says `None`), then
   `sse.EventStream(hub, client, allowed, ...)`. `allowed` is the check to repeat
