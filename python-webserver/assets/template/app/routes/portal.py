@@ -9,24 +9,37 @@ from typing import Annotated, ClassVar
 import msgspec
 from msgspec import Meta
 from starlette.requests import Request
+from starlette.responses import Response
 
 from app.apidocs import ADMIN, KEY_ONLY, OWNER, Reply, route
 from app.apidocs import Request as RequestType
 from app.core.error_codes import CODE_FORBIDDEN, CODE_OWNER_REQUIRED
 from app.core.error_codes import CODE_TWO_FACTOR_NEEDED  # feature:two_factor
 from app.core.logs import KIND_ADMIN, KIND_AUTH
-from app.core.security import actor_from, in_control
+from app.core.security import Guard, actor_from, in_control
 from app.models import api_keys, portal
 from app.models import two_factor  # feature:two_factor
 from app.models import webhooks  # feature:webhooks
 from app.models.users import OwnerRequiredError
 from app.routes.admin import LoginLinkReply, OkReply, link_reply
 from app.routes.api_keys import APIKey, NewAPIKey, api_key_row
-from app.routes.helpers import Refused, act_on_refusals, get_config, get_store
+from app.routes.helpers import Refused, act_on_refusals, get_config, get_store, not_found
 from app.routes.helpers import two_factor_off_hint  # feature:two_factor
 from app.routes.instance_limits import account_room
 from app.routes.logs import audit
 from app.routes.logs import webhook_actor  # feature:webhooks
+
+
+class RequirePortal(Guard):
+    """Makes every portal route answer 404 while auth.portal is off, exactly
+    what an unregistered route would say. Per request, because the switch can
+    change while the server runs. The portal's keys are refused in
+    app/core/security.py, so this only closes the routes."""
+
+    statuses = (404,)
+
+    def refuse(self, request: Request) -> Response | None:
+        return None if get_config(request).portal_on else not_found("not found")
 
 
 class PortalAccount(Reply):
@@ -43,7 +56,7 @@ class PortalReply(Reply):
 
 @route(
     "GET /api/owner/portal", summary="ProjectPortal's accounts",
-    tag="Owner", role=OWNER, feature="api_keys",
+    tag="Owner", role=OWNER, feature="api_keys", use=[RequirePortal],
     description="The service accounts ProjectPortal works through, each with its live keys and when they expire.",
 )
 def get_portal(request: Request) -> PortalReply:
@@ -62,7 +75,7 @@ class PortalConnect(RequestType):
 
 @route(
     "POST /api/owner/portal/connect", summary="Connect ProjectPortal",
-    tag="Owner", role=OWNER, feature="api_keys", status=201, errors=(403, 409),
+    tag="Owner", role=OWNER, feature="api_keys", use=[RequirePortal], status=201, errors=(403, 409),
     description="Makes the service account named name (ProjectPortal when left out) if there is none, and one admin "
     "key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in "
     "true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
@@ -108,7 +121,7 @@ class PortalDisconnectReply(Reply):
 
 @route(
     "POST /api/owner/portal/disconnect", summary="Disconnect ProjectPortal",
-    tag="Owner", role=OWNER, feature="api_keys", errors=(404,),
+    tag="Owner", role=OWNER, feature="api_keys", use=[RequirePortal], errors=(404,),
     description="Revokes every key of the service account user_id, and with them every key and link those keys "
     "made. The account stays, with no way in, until Connect gives it a key again.",
 )
@@ -132,7 +145,7 @@ class PortalOwnerSignIn(RequestType):
 
 @route(
     "POST /api/owner/portal/owner-sign-in", summary="Let ProjectPortal sign you in",
-    tag="Owner", role=OWNER, feature="api_keys", errors=(404,),
+    tag="Owner", role=OWNER, feature="api_keys", use=[RequirePortal], errors=(404,),
     description="on true lets the service account user_id make one-time, 15-minute login links for you, the owner, "
     "so Join and Open in ProjectPortal sign you in as yourself. on false stops it. Links it already made still work "
     "until used or expired; Disconnect voids them.",
@@ -158,7 +171,7 @@ class OwnerLoginLink(LoginLinkReply):
 
 @route(
     "POST /api/portal/owner-login-link", summary="A login link for the owner, for ProjectPortal",
-    tag="Owner", access=KEY_ONLY, role=ADMIN, feature="api_keys",
+    tag="Owner", access=KEY_ONLY, role=ADMIN, feature="api_keys", use=[RequirePortal],
     description="Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" "
     "for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and "
     "user_id, the owner's id here. Two-factor sign-in still asks for a code.",

@@ -157,6 +157,7 @@ def live_config(boot: Config, boot_file: config.File, file: config.File) -> Conf
         login_token_ttl_seconds=file.auth.login_token_ttl_seconds,
         multi_use_login_token_ttl_seconds=file.auth.multi_use_login_token_ttl_seconds,
         api_keys_enabled=file.auth.api_keys,  # feature:api_keys
+        portal_enabled=file.auth.portal,  # feature:api_keys
         passwords_enabled=file.auth.passwords,  # feature:passwords
         two_factor_enabled=file.auth.two_factor,  # feature:two_factor
         invite_links_enabled=file.auth.invite_links,  # feature:invite_links

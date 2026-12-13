@@ -44,6 +44,7 @@ func newMCPFixture( t *testing.T ) ( fixture *mcpFixture ) {
 		SecretKey:      strings.Repeat( "ab" , 32 ),
 		CookieName:     "session",
 		APIKeysEnabled: true,
+		PortalEnabled:    true, // feature:api_keys
 		MCPEnabled:     true,
 		InviteLinksEnabled: true, // feature:invite_links
 		Webhooks:       config.WebhooksConfig{ Enabled: true }, // feature:webhooks

@@ -171,6 +171,7 @@ type AuthSection struct {
 	MultiUseLoginTokenTTLSeconds int `yaml:"multi_use_login_token_ttl_seconds"`
 	APIKeys              bool `yaml:"api_keys"` // feature:api_keys
 	APIKeyTTLSeconds     int  `yaml:"api_key_ttl_seconds"` // feature:api_keys
+	Portal               bool `yaml:"portal"` // feature:api_keys
 	Passwords            bool `yaml:"passwords"` // feature:passwords
 	TwoFactor            bool `yaml:"two_factor"` // feature:two_factor
 	InviteLinks          bool `yaml:"invite_links"` // feature:invite_links
@@ -364,6 +365,10 @@ type Config struct {
 	// Turning it off stops existing keys from authenticating too -- the rows
 	// stay, so switching it back on restores them.
 	APIKeysEnabled bool
+	// PortalEnabled is auth.portal as written: whether ProjectPortal's service
+	// accounts, their keys and the portal's routes are believed. Read PortalOn,
+	// which is also off while APIKeysEnabled is.
+	PortalEnabled bool
 	// <<< feature:api_keys
 	// >>> feature:passwords
 	// PasswordsEnabled decides whether a password is believed at all, and
@@ -485,6 +490,15 @@ func ( cfg *Config ) SessionCookieName() ( name string ) {
 	if cfg.SecureCookies { name = "__Host-" + name }
 	return
 }
+
+// >>> feature:api_keys
+// PortalOn is whether ProjectPortal is let in: auth.portal, and auth.api_keys,
+// since the portal reaches the app only through a key.
+func ( cfg *Config ) PortalOn() ( result bool ) {
+	result = cfg.APIKeysEnabled && cfg.PortalEnabled
+	return
+}
+// <<< feature:api_keys
 
 // >>> feature:logs
 // LogsConfig is config.yaml's logs section, resolved: sizes in bytes, and the
@@ -1263,6 +1277,7 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 		MultiUseLoginTokenTTL: seconds( file.Auth.MultiUseLoginTokenTTLSeconds ),
 
 		APIKeysEnabled: file.Auth.APIKeys, // feature:api_keys
+		PortalEnabled: file.Auth.Portal, // feature:api_keys
 		PasswordsEnabled: file.Auth.Passwords, // feature:passwords
 		TwoFactorEnabled: file.Auth.TwoFactor, // feature:two_factor
 		InviteLinksEnabled: file.Auth.InviteLinks, // feature:invite_links

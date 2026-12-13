@@ -171,6 +171,44 @@ class PortalAccountTest(RoutesTestCase):
         status, refusal = self.call("POST", "/api/portal/owner-login-link", key=credential, body={})
         self.assertEqual((status, refusal.get("code")), (403, CODE_FORBIDDEN), refusal)
 
+    def test_auth_portal_off_shuts_the_portal_out_and_back_in(self) -> None:
+        """auth.portal: false closes the portal's routes and refuses its keys,
+        while other keys keep working; true lets the same key back in."""
+        import contextlib
+        import io
+        from argparse import Namespace
+
+        from app import manage
+
+        credential, reply = self.connect(days=30, owner_sign_in=True)
+        self.set_config(portal_enabled=False)
+
+        self.assertEqual(self.call("GET", "/api/me", key=credential)[0], 401, "the portal's key still worked")
+        self.assertEqual(self.call("POST", "/api/portal/owner-login-link", key=credential, body={})[0], 401)
+        self.assertEqual(self.call("GET", "/api/owner/portal", cookie=self.owner_cookie)[0], 404)
+        for path, body in (
+            ("/api/owner/portal/connect", {"days": 30}),
+            ("/api/owner/portal/disconnect", {"user_id": reply["user_id"]}),
+            ("/api/owner/portal/owner-sign-in", {"user_id": reply["user_id"], "on": False}),
+        ):
+            self.assertEqual(self.send(self.owner_cookie, path, **body)[0], 404, path)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(manage.ManageError):
+            manage.command_portal_connect(self.store, self.holder.get(), Namespace(name="ProjectPortal", days=30))
+
+        # A person's key is not the portal's, and keeps working.
+        status, me = self.call("GET", "/api/me", key=self.admin_key)
+        self.assertEqual(status, 200, me)
+        for capability in ("service_accounts", "owner_sign_in", "instance_admin_sign_in"):
+            self.assertNotIn(capability, me["capabilities"])
+        self.assertIn("key_minting", me["capabilities"])
+
+        # Back on: the same key, and nothing was lost.
+        self.set_config(portal_enabled=True)
+        status, me = self.call("GET", "/api/me", key=credential)
+        self.assertEqual((status, me.get("kind")), (200, "service"), me)
+        self.assertIn("service_accounts", me["capabilities"])
+        self.assertEqual(self.call("POST", "/api/portal/owner-login-link", key=credential, body={})[0], 200)
+
     # >>> feature:sessions
     def test_the_portal_reads_an_accounts_devices(self) -> None:
         """admin_sessions: the portal reads an ordinary account's devices to

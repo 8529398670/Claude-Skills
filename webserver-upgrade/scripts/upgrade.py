@@ -983,18 +983,43 @@ def looks_scaffolded(path: Path) -> bool:
     return (path / "scripts" / "login.sh").exists() or (path / "config" / "language.yaml").exists() or (path / "language.yaml").exists()
 
 
+SCAN_DEPTH = 3
+SCAN_SKIP = {"node_modules", "venv", "__pycache__", "dist", "build", "vendor"}
+
+
+def find_apps(root: Path, depth: int = SCAN_DEPTH) -> list[Path]:
+    """Folders under root that are stamped or look scaffolded, looking up to
+    depth levels down, so apps grouped in folders (Games/Rook, fMRI/...) are
+    found too. A found app is not searched inside."""
+    found: list[Path] = []
+
+    def walk(folder: Path, level: int) -> None:
+        try:
+            children = sorted(folder.iterdir())
+        except OSError:
+            return
+        for path in children:
+            if not path.is_dir() or path.name.startswith(".") or path.name in SCAN_SKIP:
+                continue
+            if (path / ORIGIN_FILE).exists() or looks_scaffolded(path):
+                found.append(path)
+            elif level < depth:
+                walk(path, level + 1)
+
+    walk(root, 1)
+    return found
+
+
 def command_status(arguments: argparse.Namespace) -> None:
     root = Path(arguments.root).expanduser()
     rows: list[tuple[str, ...]] = []
     unmanaged: list[str] = []
     skipped_notes: list[str] = []
-    for path in sorted(root.iterdir()):
-        if not path.is_dir():
-            continue
+    for path in find_apps(root):
+        name = path.relative_to(root).as_posix()
         origin = read_origin(path)
         if origin is None:
-            if looks_scaffolded(path):
-                unmanaged.append(f"{path.name} (contract {contract_version(path)})")
+            unmanaged.append(f"{name} (contract {contract_version(path)})")
             continue
         contract = f"contract {contract_version(path)}"
         identity = identify(path)
@@ -1002,9 +1027,9 @@ def command_status(arguments: argparse.Namespace) -> None:
         count = behind_count(origin["commit"], target, identity.skill)
         earlier = parse_features(origin.get("skipped", ""))
         if earlier:
-            skipped_notes.append(f"{path.name}: {', '.join(earlier)}")
+            skipped_notes.append(f"{name}: {', '.join(earlier)}")
         if count == 0:
-            rows.append((path.name, identity.skill, short(origin["commit"]), contract, "up to date", ""))
+            rows.append((name, identity.skill, short(origin["commit"]), contract, "up to date", ""))
             continue
         base, new, table = render_pair(identity, origin["commit"], target)
         items = upgrade_items(target, identity.skill)
@@ -1016,7 +1041,7 @@ def command_status(arguments: argparse.Namespace) -> None:
             detail += f"; {len(ignored)} new file(s) git would ignore"
         if offers.ask:
             detail += f"; {len(offers.ask)} upgrade(s) to choose from"
-        rows.append((path.name, identity.skill, short(origin["commit"]), contract, f"{count} commit(s) behind", detail))
+        rows.append((name, identity.skill, short(origin["commit"]), contract, f"{count} commit(s) behind", detail))
     if rows:
         width = max(len(row[0]) for row in rows)
         for row in rows:

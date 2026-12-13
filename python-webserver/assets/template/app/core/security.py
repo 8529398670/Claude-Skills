@@ -493,6 +493,12 @@ def _resolve_api_key(manager: instances.Manager, cfg: Config, authorization: str
     if loaded is None:
         release()
         return None
+    # A service account is ProjectPortal's. While auth.portal is off its keys
+    # are not believed; they stay, so switching it back on lets the portal in
+    # again with the same key.
+    if loaded[1].is_service and not cfg.portal_enabled:
+        release()
+        return None
     scope = scope or _legacy_scope(manager)
     # An instance the owner switched keys off for believes none (INST-32).
     instance = manager.get(scope)

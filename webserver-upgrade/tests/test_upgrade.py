@@ -723,3 +723,25 @@ class Export(unittest.TestCase):
             upgrade.export_commit("HEAD", "go-webserver", Path(scratch))
             for borrowed in upgrade.BORROWED["go-webserver"]:
                 self.assertTrue((Path(scratch) / borrowed).is_file(), borrowed)
+
+
+class FindApps(unittest.TestCase):
+    def test_finds_apps_in_grouped_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def stamp(path: str) -> None:
+                (root / path).mkdir(parents=True)
+                (root / path / upgrade.ORIGIN_FILE).write_text("skill: go-webserver\n")
+
+            stamp("TopLevel")
+            stamp("Games/Rook")
+            stamp("fMRI/Planner")
+            stamp("Games/Rook/inner/Nested")  # inside an app: not searched
+            stamp("Deep/a/b/TooDeep")  # past the depth limit
+            stamp("Games/node_modules/Dep")  # skipped folder
+            (root / ".hidden/App").mkdir(parents=True)
+            (root / ".hidden/App" / upgrade.ORIGIN_FILE).write_text("")
+            (root / "Plain").mkdir()
+            found = [path.relative_to(root).as_posix() for path in upgrade.find_apps(root)]
+            self.assertEqual(found, ["Games/Rook", "TopLevel", "fMRI/Planner"])

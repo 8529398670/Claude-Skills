@@ -3,6 +3,46 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 6b19596
+
+One upgrade; the contract stays 4.
+
+**Upgrade `portal-switch`: `auth.portal` in config.yaml switches ProjectPortal off and on.**
+Needs: nothing.
+Marks: `PortalOn`, `RequirePortal`, `auth.portal: false`
+Files: `config/defaults.yaml`, `config/config.example.yaml`, `server/config/config.go`,
+`server/config/live.go`, `server/security/security.go`, `server/routes/portal.go`,
+`server/routes/account.go`, `server/manage/manage.go`, `server/apidoc/routegen/routegen.go`,
+`server/routes/routes_generated.go`, `static/js/portal.js`, `server/routes/portal_test.go`,
+`server/routes/fixture_test.go`, `server/routes/instances_isolation_test.go`,
+`server/routes/mcp_test.go`
+
+Until now the only way to cut the portal off without breaking every other
+API key was revoking its keys, which then had to be made and pasted again.
+
+- Config: `auth.portal: true` [live] after `api_key_ttl_seconds`, inside the
+  `feature:api_keys` markers, with its comment. `AuthSection.Portal`;
+  `Config.PortalEnabled` (after `APIKeysEnabled`), filled in both
+  `build` (config.go) and `live.go`; `Config.PortalOn()` (`APIKeysEnabled &&
+  PortalEnabled`). An app's config.yaml without the key takes `true`, so
+  nothing changes until the owner sets it.
+- `security.go` `resolveAPIKey`: right after `models.LoadAPIKey`, a key whose
+  account `IsService()` is not believed while `PortalEnabled` is false.
+- `portal.go`: `handlers.RequirePortal` (404 unless `PortalOn()`), on every
+  route as `use=[handlers.RequirePortal]`; `routegen.go` lists it in
+  `guardStatuses` as a 404; `routes_generated.go` is regenerated (the five
+  portal routes gain the guard; `api.json`, `api.md` do not change).
+- `account.go` `capabilities()`: `service_accounts` only while
+  `PortalEnabled`; `owner_sign_in` and `instance_admin_sign_in` on `PortalOn()`.
+- `manage.go` `PortalConnect`: refuses while `PortalEnabled` is false.
+- `portal.js`: the Connect card stays hidden unless `me.capabilities` lists
+  `service_accounts`.
+- Tests that build a `config.Config` by hand (`fixture_test.go`,
+  `instances_isolation_test.go`, `mcp_test.go`) set `PortalEnabled: true`;
+  a test config that leaves it out has the portal off.
+- **Test:** `go test ./server/routes/ -run 'Portal' -count=1` passes,
+  including `TestAuthPortalOffShutsThePortalOutAndBackIn`.
+
 ## After f209326
 
 One upgrade; the contract stays 4.

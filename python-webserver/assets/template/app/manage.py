@@ -589,6 +589,8 @@ def command_portal_connect(store: db.Store, cfg: config.Config, args: argparse.N
     the owner's say-so."""
     if not cfg.api_keys_enabled:
         raise ManageError("api keys are disabled on this server (auth.api_keys: false)")
+    if not cfg.portal_enabled:
+        raise ManageError("ProjectPortal is switched off on this server (auth.portal: false)")
     if not 1 <= args.days <= 365:
         raise ManageError("--days must be 1-365")
     try:

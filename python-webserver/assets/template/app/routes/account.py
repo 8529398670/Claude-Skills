@@ -258,7 +258,8 @@ def capabilities(cfg: Config) -> list[str]:
     # >>> feature:api_keys
     if cfg.api_keys_enabled:
         found.append("key_sign_in")
-        found.append("service_accounts")
+        if cfg.portal_enabled:
+            found.append("service_accounts")
         found.append("key_grants")
     # <<< feature:api_keys
     found.append("error_codes")
@@ -268,13 +269,13 @@ def capabilities(cfg: Config) -> list[str]:
     # <<< feature:api_keys
     found.append("admin_sessions")  # feature:sessions
     # >>> feature:api_keys
-    if cfg.api_keys_enabled:
+    if cfg.portal_on:
         found.append("owner_sign_in")
     # <<< feature:api_keys
     found.append("user_theme")  # feature:appearance
     found.append("instances")
     # >>> feature:api_keys
-    if cfg.api_keys_enabled:
+    if cfg.portal_on:
         found.append("instance_admin_sign_in")
     # <<< feature:api_keys
     found.append("user_data_copy")

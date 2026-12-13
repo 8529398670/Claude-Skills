@@ -217,6 +217,16 @@ auth:
   # Lifetime of a new key when the request does not say. A key that never
   # expires has to be asked for (expires_in_days: 0, or `--days 0`). [live]
   api_key_ttl_seconds: 7776000     # 90 days
+
+  # ProjectPortal: the service account the owner connects with Connect on the
+  # Account screen, so the portal manages this app through a key of its own
+  # (see "Portal contract" in the webserver skill). false hides the Connect
+  # card, makes the portal's routes answer 404 and `manage portal-connect`
+  # refuse, drops the portal's capabilities from /api/me, and stops every
+  # service account's key from being believed. The accounts and keys stay, so
+  # switching it back on reconnects the portal with nothing to paste again.
+  # Other API keys are not affected. Off whenever api_keys is off. [live]
+  portal: true
   # <<< feature:api_keys
 
   # >>> feature:passwords

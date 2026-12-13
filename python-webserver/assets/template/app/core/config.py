@@ -171,6 +171,7 @@ class AuthSection:
     multi_use_login_token_ttl_seconds: int
     api_keys: bool  # feature:api_keys
     api_key_ttl_seconds: int  # feature:api_keys
+    portal: bool  # feature:api_keys
     passwords: bool  # feature:passwords
     two_factor: bool  # feature:two_factor
     invite_links: bool  # feature:invite_links
@@ -429,6 +430,10 @@ class Config:
     # authenticating too -- the rows stay, so switching it back on restores
     # them.
     api_keys_enabled: bool
+    # auth.portal as written: whether ProjectPortal's service accounts, their
+    # keys and the portal's routes are believed. Read portal_on, which is also
+    # off while api_keys_enabled is.
+    portal_enabled: bool
     # How long a new key lasts when the request does not say. Bounded so a
     # forgotten key eventually stops being a live credential.
     api_key_ttl_seconds: int
@@ -544,6 +549,14 @@ class Config:
         someone else. Switching secure_cookies therefore signs everyone out."""
         return f"__Host-{self.cookie_name}" if self.secure_cookies else self.cookie_name
 
+    # >>> feature:api_keys
+    @property
+    def portal_on(self) -> bool:
+        """Whether ProjectPortal is let in: auth.portal, and auth.api_keys,
+        since the portal reaches the app only through a key."""
+        return self.api_keys_enabled and self.portal_enabled
+
+    # <<< feature:api_keys
     @property
     def listen_address(self) -> str:
         return f"{self.host}:{self.port}"
@@ -1193,6 +1206,7 @@ def build_config(file: File, path: Path, paths: "Paths", secret_key: str) -> Con
         login_token_ttl_seconds=file.auth.login_token_ttl_seconds,
         multi_use_login_token_ttl_seconds=file.auth.multi_use_login_token_ttl_seconds,
         api_keys_enabled=file.auth.api_keys,  # feature:api_keys
+        portal_enabled=file.auth.portal,  # feature:api_keys
         passwords_enabled=file.auth.passwords,  # feature:passwords
         two_factor_enabled=file.auth.two_factor,  # feature:two_factor
         invite_links_enabled=file.auth.invite_links,  # feature:invite_links

@@ -251,6 +251,7 @@ func liveConfig( boot *Config , boot_file *File , file *File ) ( next *Config ) 
 	next.LoginTokenTTL = seconds( file.Auth.LoginTokenTTLSeconds )
 	next.MultiUseLoginTokenTTL = seconds( file.Auth.MultiUseLoginTokenTTLSeconds )
 	next.APIKeysEnabled = file.Auth.APIKeys // feature:api_keys
+	next.PortalEnabled = file.Auth.Portal // feature:api_keys
 	next.PasswordsEnabled = file.Auth.Passwords // feature:passwords
 	next.TwoFactorEnabled = file.Auth.TwoFactor // feature:two_factor
 	next.InviteLinksEnabled = file.Auth.InviteLinks // feature:invite_links

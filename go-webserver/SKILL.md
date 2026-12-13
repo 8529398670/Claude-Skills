@@ -1129,6 +1129,11 @@ let that service account make one-time login links for the owner
 (`owner_sign_in`), so the portal's Join and Open sign the owner in as
 themselves. It is off unless the owner switches it on, and only the owner can.
 The cost: whoever takes over the portal gets the same way in.
+`auth.portal: false` in config.yaml shuts the portal out while the server
+runs: its routes answer 404, every service account's key stops being
+believed, and `service_accounts`, `owner_sign_in` and
+`instance_admin_sign_in` drop out of `capabilities`. Nothing is deleted, so
+`true` lets the same key back in. Other API keys are not affected.
 
 **Version.** `GET /api/me` answers `"contract": 4`. That is
 `portalContract` / `PORTAL_CONTRACT`, and `webserver-upgrade status` reads it.

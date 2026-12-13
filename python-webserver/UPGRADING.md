@@ -3,6 +3,41 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After 6b19596
+
+One upgrade; the contract stays 4.
+
+**Upgrade `portal-switch`: `auth.portal` in config.yaml switches ProjectPortal off and on.**
+Needs: nothing.
+Marks: `portal_on`, `class RequirePortal`, `auth.portal is off`
+Files: `config/defaults.yaml`, `config/config.example.yaml`, `app/core/config.py`,
+`app/core/config_live.py`, `app/core/security.py`, `app/routes/portal.py`,
+`app/routes/account.py`, `app/manage.py`, `static/js/portal.js`,
+`app/tests/test_portal_account.py`
+
+Until now the only way to cut the portal off without breaking every other
+API key was revoking its keys, which then had to be made and pasted again.
+
+- Config: `auth.portal: true` [live] after `api_key_ttl_seconds`, inside the
+  `feature:api_keys` markers, with its comment. `AuthSection.portal`;
+  `Config.portal_enabled` (required, after `api_keys_enabled`), filled in
+  both `build_config` and `config_live`; the `Config.portal_on` property
+  (`api_keys_enabled and portal_enabled`). An app's config.yaml without the
+  key takes `true`, so nothing changes until the owner sets it.
+- `security.py` `_resolve_api_key`: right after `load_api_key`, a key whose
+  account `is_service` is not believed while `portal_enabled` is false.
+- `portal.py`: `RequirePortal` guard (404 unless `portal_on`), on every
+  route as `use=[RequirePortal]`.
+- `account.py` `capabilities()`: `service_accounts` only while
+  `portal_enabled`; `owner_sign_in` and `instance_admin_sign_in` on
+  `portal_on`.
+- `manage.py` `command_portal_connect`: refuses while `portal_enabled` is false.
+- `portal.js`: the Connect card stays hidden unless `me.capabilities` lists
+  `service_accounts`.
+- The generated docs do not change.
+- **Test:** `python -m unittest app.tests.test_portal_account` passes,
+  including `test_auth_portal_off_shuts_the_portal_out_and_back_in`.
+
 ## After f209326
 
 One upgrade; the contract stays 4.

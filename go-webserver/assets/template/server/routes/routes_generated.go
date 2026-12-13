@@ -1185,7 +1185,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Feature: "api_keys",
 		Errors: []int{ 404 },
-	} , handlers.getPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	} , handlers.getPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner , handlers.RequirePortal )
 	apidoc.Mount( app , "POST" , "/api/owner/portal/connect" , apidoc.Op{
 		Summary: "Connect ProjectPortal",
 		Description: "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
@@ -1195,7 +1195,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		Status: 201,
 		Errors: []int{ 400 , 403 , 404 , 409 },
-	} , handlers.connectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	} , handlers.connectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner , handlers.RequirePortal )
 	apidoc.Mount( app , "POST" , "/api/owner/portal/disconnect" , apidoc.Op{
 		Summary: "Disconnect ProjectPortal",
 		Description: "Revokes every key of the service account user_id, and with them every key and link those keys made. The account stays, with no way in, until Connect gives it a key again.",
@@ -1204,7 +1204,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 403 , 404 },
-	} , handlers.disconnectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	} , handlers.disconnectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner , handlers.RequirePortal )
 	apidoc.Mount( app , "POST" , "/api/owner/portal/owner-sign-in" , apidoc.Op{
 		Summary: "Let ProjectPortal sign you in",
 		Description: "on true lets the service account user_id make one-time, 15-minute login links for you, the owner, so Join and Open in ProjectPortal sign you in as yourself. on false stops it. Links it already made still work until used or expired; Disconnect voids them.",
@@ -1213,7 +1213,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 403 , 404 },
-	} , handlers.setPortalOwnerSignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	} , handlers.setPortalOwnerSignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner , handlers.RequirePortal )
 	// <<< feature:api_keys
 	// >>> feature:settings
 	apidoc.Mount( app , "GET" , "/api/owner/settings" , apidoc.Op{
@@ -1362,7 +1362,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		MCPHTTP: "ProjectPortal's own call: a way in as the owner is never an agent's tool.",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.portalOwnerLoginLink , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey , handlers.Guard.RequireAdmin )
+	} , handlers.portalOwnerLoginLink , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey , handlers.Guard.RequireAdmin , handlers.RequirePortal )
 	// <<< feature:api_keys
 	apidoc.Mount( app , "GET" , "/api/ready" , apidoc.Op{
 		Summary: "Can the server do real work",
