@@ -113,5 +113,66 @@ class SpecCoverage(unittest.TestCase):
                    lambda name: r"`" + re.escape(name) + r"[`.]")
 
 
+SUPPORT_TESTS = {"fixture_test.go", "helpers_test.go"}
+
+
+def table_rows() -> list[tuple[str, str]]:
+    """(Go cell, Python cell) of each row in the conformance test-suite table."""
+    text = section("13-conformance.md")
+    start = text.index("## What each test suite proves")
+    end = text.index("## Porting checklist")
+    rows = []
+    for line in text[start:end].splitlines():
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) >= 6 and cells[1] not in ("Area", "") and set(cells[1]) != {"-"}:
+            rows.append((cells[2], cells[3]))
+    return rows
+
+
+class SuiteTable(unittest.TestCase):
+    """spec/13-conformance.md names each test file, and each name is real."""
+
+    def go_named(self) -> tuple[set[Path], set[str]]:
+        root = TEMPLATES["go"] / "server"
+        files, globs = set(), set()
+        for go, _ in table_rows():
+            folder = ""
+            for name in re.findall(r"`([^`]+_test\.go)`", go):
+                if "/" in name:
+                    folder = name.rsplit("/", 1)[0]
+                else:
+                    name = f"{folder}/{name}"
+                if "*" in name:
+                    globs.add(name)
+                else:
+                    files.add(root / name)
+        return files, globs
+
+    def test_go_files_exist(self) -> None:
+        files, _ = self.go_named()
+        gone = sorted(str(path.relative_to(TEMPLATES["go"])) for path in files if path.exists() is False)
+        self.assertEqual(gone, [], "Go test files named in spec/13-conformance.md that do not exist")
+
+    def test_every_go_test_is_named(self) -> None:
+        root = TEMPLATES["go"] / "server"
+        files, globs = self.go_named()
+        covered = set(files)
+        for pattern in globs:
+            covered.update(root.glob(pattern))
+        unnamed = sorted(
+            str(path.relative_to(root)) for path in root.rglob("*_test.go")
+            if path not in covered and path.name not in SUPPORT_TESTS
+        )
+        self.assertEqual(unnamed, [], "Go test files not named in spec/13-conformance.md")
+
+    def test_python_files_exist_and_are_named(self) -> None:
+        root = TEMPLATES["python"] / "app" / "tests"
+        named = {name for _, py in table_rows() for name in re.findall(r"`(test_[a-z0-9_]+\.py)`", py)}
+        gone = sorted(name for name in named if (root / name).exists() is False)
+        unnamed = sorted(path.name for path in root.glob("test_*.py") if path.name not in named)
+        self.assertEqual(gone, [], "Python test files named in spec/13-conformance.md that do not exist")
+        self.assertEqual(unnamed, [], "Python test files not named in spec/13-conformance.md")
+
+
 if __name__ == "__main__":
     unittest.main()

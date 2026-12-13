@@ -161,7 +161,8 @@ section that owns it (the last table); how credentials are checked is
   cannot dodge a budget. Static assets (GET/HEAD of a path with a file
   extension, not under `/api/`, `/login/`, `/join/`, `/mcp`) are exempt. A
   refused request is 429 `rate_limited`, as the error page for a browser or JSON
-  otherwise; Python also sends `Retry-After: <window seconds>`. One log line
+  otherwise, with `Retry-After` (Go: the seconds until the window resets;
+  Python: the whole window). One log line
   per budget per window is written, not one per refusal.
 
 ### Errors
@@ -543,9 +544,8 @@ request
 | Middleware | `server/middleware/*`, order in `main.go` and `routes.Register` | `app/core/middleware.py`, order in `app/main.py` |
 | Chain order | request id, metrics, no-store, recover, headers, rate limit, request log, load actor, app version, **maintenance, view-only** | request id, metrics, no-store, app version, headers, body limit, rate limit, load actor, request log, **maintenance, view-only** (a viewer's write during maintenance gets 503 in both) |
 | Header precedence | headers set, then a route's `no-referrer`/`noindex` replace them | headers applied only where not already set (`setdefault`) |
-| Client address | fiber `c.IP()`: skips invalid entries, walks right to left | `client_ip`: stops at an invalid entry and returns the last trusted hop |
-| 429 | fiber limiter; `Retry-After` not verified | `Retry-After: <window seconds>` |
-| `trust_proxy` apply mode | restart | live |
+| Client address (by design for now: they differ only on a malformed `X-Forwarded-For`, and the default header, `CF-Connecting-IP`, holds one address) | fiber `c.IP()`: skips invalid entries, walks right to left | `client_ip`: stops at an invalid entry and returns the last trusted hop |
+| 429 `Retry-After` | seconds until the window resets (fiber limiter) | the whole window in seconds |
 | Gzip / ETag | level BestSpeed; ETag from FNV-64a | level 1; ETag from an 8-byte blake2b digest; `.yaml` served as `application/yaml` |
 | `/join/*` registration | only when `invite_links` is on, the page itself 404s styled | checked on every request, same styled 404 |
 | Default `server.port` | 8080 | 8000 (placeholders; the generator writes a free port) |

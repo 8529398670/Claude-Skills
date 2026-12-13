@@ -149,9 +149,8 @@ def live_config(boot: Config, boot_file: config.File, file: config.File) -> Conf
         look=file.app.look.strip(),
         show_about=file.app.show_about,  # feature:about
         metrics_enabled=file.metrics.enabled,  # feature:metrics
-        trust_proxy=file.server.trust_proxy,
-        trusted_proxies=tuple(entry.strip() for entry in file.server.trusted_proxies),
-        proxy_header=file.server.proxy_header,
+        # trust_proxy, trusted_proxies and proxy_header are [restart], as in Go,
+        # where they are fixed when the app is built: not copied here.
         session_ttl_seconds=file.auth.session_ttl_seconds,
         session_max_age_seconds=file.auth.session_max_age_seconds,
         login_token_ttl_seconds=file.auth.login_token_ttl_seconds,

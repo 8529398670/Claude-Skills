@@ -359,8 +359,8 @@ Every key in `defaults.yaml` carries a tag in its comments:
 
 | tag | meaning | keys |
 |---|---|---|
-| `[live]` | the next request sees it | `server.public_url`, `secure_cookies`, `trust_proxy`, `trusted_proxies`, `proxy_header`, `rate_limit_max`, `rate_limit_window_seconds`, `rate_limit_signin_max`, `rate_limit_upload_max`, `mcp`; all of `auth:`, `backups:`, `metrics:` and `files:`; `logs:` except `enabled` |
-| `[restart]` | saved now, read at startup | `app.name`, `server.host`, `port`, `app_dir`, `static_dir`, `language_file`, `encrypt_at_rest`, `cookie_name`, `body_limit_bytes`, `logs.enabled` |
+| `[live]` | the next request sees it | `server.public_url`, `secure_cookies`, `rate_limit_max`, `rate_limit_window_seconds`, `rate_limit_signin_max`, `rate_limit_upload_max`, `mcp`; all of `auth:`, `backups:`, `metrics:` and `files:`; `logs:` except `enabled` |
+| `[restart]` | saved now, read at startup | `app.name`, `server.host`, `port`, `app_dir`, `static_dir`, `language_file`, `encrypt_at_rest`, `cookie_name`, `trust_proxy`, `trusted_proxies`, `proxy_header`, `body_limit_bytes`, `logs.enabled` |
 | `[scripts]` | read by `docker/run.sh` only | `docker:` |
 
 A tag at the end of a key's line wins; then one in the comment above the key

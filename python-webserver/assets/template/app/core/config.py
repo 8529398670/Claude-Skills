@@ -646,11 +646,10 @@ def _scalar(node: yaml.Node, wanted: type, key: str, label: str) -> Any:
     if not isinstance(node, yaml.ScalarNode):
         raise ConfigError(f"{where} must be a single value, not a list or mapping")
     if wanted is str:
-        # Any scalar is accepted as text -- `cpus: 1` means "1" -- and an empty
-        # value means an empty string, which is what `app_dir:` reads as.
+        # Any scalar is accepted as text -- `cpus: 1` means "1" -- and an
+        # empty list item (`- `) means an empty string. A key with no value
+        # never gets here: decode_strict leaves it to its default.
         return "" if node.tag == _NULL_TAG else str(node.value)
-    if node.tag == _NULL_TAG:
-        raise ConfigError(f"{where} has no value (delete the line to use the default)")
     if wanted is bool:
         if node.tag != _BOOL_TAG:
             raise ConfigError(f"{where} must be true or false, got {node.value!r}")
@@ -716,6 +715,12 @@ def decode_strict(raw: str, label: str) -> dict[str, dict[str, Any]]:
                 raise ConfigError(f"{label}: line {key_line}: unknown key {dotted}")
             if types[key] == "list[str]":
                 values[key] = _string_list(value_node, dotted, label)
+                continue
+            if isinstance(value_node, yaml.ScalarNode) and value_node.tag == _NULL_TAG:
+                # A key written with no value (`port:`) is read as if the line
+                # were not there, so it keeps its default, as in Go, where the
+                # file is decoded on top of the defaults. A list is different:
+                # `trusted_proxies:` means an empty list, in both.
                 continue
             wanted = {"str": str, "int": int, "bool": bool}[types[key]]
             values[key] = _scalar(value_node, wanted, dotted, label)

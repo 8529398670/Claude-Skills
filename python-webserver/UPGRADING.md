@@ -3,6 +3,88 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After ccc7351
+
+Four upgrades; the contract stays 4.
+
+**Upgrade `empty-key-default`: a config key written with no value (`port:`) keeps its default instead of stopping the server.**
+Needs: nothing.
+Marks: `is read as if the line`
+Files: `app/core/config.py`, `app/tests/test_config_schema.py`
+
+Python refused an empty `int` or `bool` key ("has no value") and read an
+empty `string` key as `""`; Go has always kept the default for all three
+(spec CFG-7, CFG-9). An empty list key stays the empty list in both.
+
+- `config.py` `decode_strict`: after the `list[str]` branch, a value that is
+  a null scalar is skipped (`continue`), with the comment beginning "A key
+  written with no value (`port:`) is read as if the line were not there".
+- `config.py` `_scalar`: the "has no value (delete the line to use the
+  default)" error is removed; the `str` branch keeps `""` for a null, which
+  now only an empty list item reaches.
+- `test_config_schema.py`: `test_a_key_with_no_value_keeps_its_default`.
+- Behavior: a config.yaml that failed to load over an empty key now loads.
+  One that relied on `key:` meaning `""` for a string key with a non-empty
+  default now gets the default: write `key: ""` for the empty string.
+- **Test:** `python -m unittest app.tests.test_config_schema` passes.
+
+**Upgrade `proxy-keys-restart`: `server.trust_proxy`, `trusted_proxies` and `proxy_header` apply on restart, as in Go.**
+Needs: nothing.
+Marks: `are [restart], as in Go,`
+Files: `app/core/config_live.py`, `config/defaults.yaml`, `config/config.example.yaml`,
+`app/tests/test_config_schema.py`
+
+They were [live] in Python only; Go fixes them when the app is built. A
+setting that decides whose address a request carries is now read once, the
+same way in both.
+
+- `config_live.py` `live_config`: the `trust_proxy=`, `trusted_proxies=` and
+  `proxy_header=` lines are removed, with a two-line comment in their place.
+- `defaults.yaml` and `config.example.yaml`: the `# [live]` tag above
+  `trust_proxy: true` becomes `# [restart]`. In the app's own
+  `config/config.yaml` too, if it carries the tag.
+- `test_config_schema.py`: `server.trust_proxy` is expected as `MODE_RESTART`.
+- Behavior: an edit to these keys in config.yaml or the Settings screen now
+  shows "takes effect when the server restarts" and waits for it. Tell the
+  user.
+- **Test:** `python -m unittest app.tests.test_config_schema app.tests.test_config_live` passes.
+
+**Upgrade `scripts-help-text`: the Settings screen's `[scripts]` tooltip no longer names `scripts/build.sh`, which Python has no copy of.**
+Needs: nothing.
+Marks: `Read by the scripts in scripts/ and docker/`
+Files: `config/language.yaml`
+
+- `language.yaml` `settings.apply_scripts_help`: "Read by the scripts in
+  scripts/ and docker/ the next time they run." An app that reworded it keeps
+  its own text.
+
+
+Tests only, no app behavior changes:
+
+**Upgrade `two-factor-test-file`: the two-factor cases move from `test_passwords.py` into their own `test_two_factor.py`.**
+Needs: nothing.
+Marks: `the code and the challenge working only once`
+Files: `app/tests/test_passwords.py`, `app/tests/test_two_factor.py`
+
+The Go suite has `server/routes/two_factor_test.go`; Python kept the same
+cases inside `test_passwords.py`, so the two suites no longer mirrored each
+other file for file (spec 13-conformance.md).
+
+- New `app/tests/test_two_factor.py`, first line
+  `# whole-file feature:two_factor`, holding the `TwoFactorTest` class moved
+  unchanged from `test_passwords.py`, together with its two `feature:passwords`
+  blocks. It imports `AuthRoutesTestCase`, `TestClient`, `code_for` and
+  `login_rules` from `app.tests.test_passwords`, which stays the shared
+  fixture.
+- `test_passwords.py`: the `TwoFactorTest` class and its `feature:two_factor`
+  fences are removed; the `asyncio` and `json` imports (only it used them)
+  are removed; the docstring no longer mentions two-factor.
+- Only for apps that copied the template's tests (`--tests`) and still have
+  two-factor. An app that changed `TwoFactorTest` keeps its own version of the
+  cases: move them as they are.
+- **Test:** `python -m unittest app.tests.test_two_factor app.tests.test_passwords`
+  passes, with the same number of tests as before the move.
+
 ## After 6b19596
 
 One upgrade; the contract stays 4.

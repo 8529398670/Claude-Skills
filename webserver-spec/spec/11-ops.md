@@ -678,7 +678,7 @@ docker/run.sh
 |---|---|---|
 | Entry | `main.go`: `manage`, `config`, `health`, `version`/`-version`/`--version`, `-h`/`--help`/`help`, no argument starts the server; an unknown word prints usage and exits 1 | `app/__main__.py`: same words (`--version`, `-version`, `help`, `-h`, `--help`); an unknown word prints usage and exits 1 |
 | Run the CLI | `<binary> manage ...`; in the image `/app/server` | `python -m app manage ...` (`.venv/bin/python` from a checkout) |
-| Flag spelling | `flag` package: `-name` and `--name`; scripts use `-name` | `argparse`: `--name` only; a unique-prefix abbreviation is accepted |
+| Flag spelling (`--name` works in both, so a command written for both templates uses it) | `flag` package: `-name` and `--name`; scripts use `-name` | `argparse`: `--name` only; a unique-prefix abbreviation is accepted |
 | Prepare step (OPS-7.1) | `go build -buildvcs=false -trimpath -ldflags "-X main.version ..."` into `./<slug>` (`scripts/lib.sh` `build_binary`; `.bat` builds into `.run\`) | `ensure_venv` (`scripts/lib.sh`): create `.venv` if missing or interrupted (`--clear`), `pip install -r app/requirements.txt` when it is newer than `.venv/.requirements.stamp` |
 | Our-server test | command line equals this checkout's binary | command line ends `-m app` and cwd is this checkout (`is_ours`; macOS framework builds re-exec the interpreter, so the venv path is not in `ps`) |
 | Ready poll | 80 x 0.25 s | 40 x 0.5 s |

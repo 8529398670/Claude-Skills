@@ -18,6 +18,16 @@ class SchemaTest(unittest.TestCase):
                 self.assertTrue(key.tagged, f"{key.path} has no [live], [restart] or [scripts] tag in defaults.yaml")
         self.assertEqual(seen, set(config_schema.field_types()), "defaults.yaml and config.py's dataclasses differ")
 
+    def test_a_key_with_no_value_keeps_its_default(self) -> None:
+        """`port:` reads as if the line were not there, as in Go; an empty
+        list is an empty list in both."""
+        defaults = config.defaults()
+        file = config.decode_over_defaults("server:\n  port:\n  trust_proxy:\n  proxy_header:\n  trusted_proxies:\n", "test")
+        self.assertEqual(file.server.port, defaults.server.port)
+        self.assertEqual(file.server.trust_proxy, defaults.server.trust_proxy)
+        self.assertEqual(file.server.proxy_header, defaults.server.proxy_header)
+        self.assertEqual(list(file.server.trusted_proxies), [])
+
     def test_every_path_key_is_file_only(self) -> None:
         """Every key that names a path is file-only (config_live.FILE_ONLY_KEYS):
         a path set from the Settings screen is how S2 served secret.key. A new
@@ -53,7 +63,7 @@ class SchemaTest(unittest.TestCase):
         self.assertEqual(language_file.mode, config_schema.MODE_RESTART)
         self.assertEqual(config_schema.schema_key("server.rate_limit_max").mode, config_schema.MODE_LIVE)
         self.assertEqual(config_schema.schema_key("docker.memory").mode, config_schema.MODE_SCRIPTS)
-        self.assertEqual(config_schema.schema_key("server.trust_proxy").mode, config_schema.MODE_LIVE)
+        self.assertEqual(config_schema.schema_key("server.trust_proxy").mode, config_schema.MODE_RESTART)
         self.assertIsNone(config_schema.schema_key("server.secret_key"))
 
 

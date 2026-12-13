@@ -56,8 +56,11 @@ Where state lives on disk (the app dir) is decided here too.
 ### Loading and validation
 
 - **CFG-7** Loading decodes `defaults.yaml`, then decodes `config.yaml` over
-  it, strictly, then validates the result. A key left out keeps its default.
-  An empty file is valid and sets nothing.
+  it, strictly, then validates the result. A key left out keeps its default,
+  and so does a key written with no value (`port:`): it MUST read as if the
+  line were not there, never as an error or a zero. A `list` key written with
+  no value is the exception: it is the empty list (`trusted_proxies:` means
+  none). An empty file is valid and sets nothing.
 - **CFG-8** Decoding is strict. These are errors, never ignored: an unknown
   section, an unknown key (a typo is a setting silently not applied), a
   duplicate key, a value of the wrong type (a number where `true`/`false` is
@@ -66,8 +69,9 @@ Where state lives on disk (the app dir) is decided here too.
   (`section.key`).
 - **CFG-9** Key types are exactly four: `bool`, `int` (a whole number), `string`
   and `list` (of strings). A scalar written for a `string` key MAY be any YAML
-  scalar read as its text (`cpus: 1` means `"1"`); an empty value for a
-  `string` key means the empty string.
+  scalar read as its text (`cpus: 1` means `"1"`); a `string` key with no
+  value keeps its default (CFG-7), and `key: ""` is how to write the empty
+  string.
 - **CFG-10** Validation reports every problem at once. Each message MUST begin
   with the key it is about (`server.port must be ...`), which is how the
   Settings screen puts a problem under the right field.
@@ -448,9 +452,9 @@ notes).
 | `server.encrypt_at_rest` | bool | `true` | restart | core | Encrypt every database value and every activity-log line with `secret.key`. Session cookies are always encrypted. |
 | `server.secure_cookies` | bool | `true` | live | core | False only for plain `http://localhost`; also turns HSTS on when true. Toggling it signs everyone out (AUTH-7). |
 | `server.cookie_name` | string | `<slug>_session` | restart | core | Session cookie name, per project because browsers share cookies across ports. Changing it signs everyone out. Not empty. |
-| `server.trust_proxy` | bool | `true` | restart | core | Believe `server.proxy_header`, but only from `server.trusted_proxies`. Python: live. |
-| `server.trusted_proxies` | list | `[172.17.0.1, 127.0.0.1, "::1"]` | restart | core | Addresses or CIDR ranges the proxy connects from; no range wider than `/8` (IPv4) or `/16` (IPv6). Python: live. |
-| `server.proxy_header` | string | `CF-Connecting-IP` | restart | core | Header carrying the visitor's address; `X-Forwarded-For` is read right to left skipping trusted hops. Python: live. |
+| `server.trust_proxy` | bool | `true` | restart | core | Believe `server.proxy_header`, but only from `server.trusted_proxies`. |
+| `server.trusted_proxies` | list | `[172.17.0.1, 127.0.0.1, "::1"]` | restart | core | Addresses or CIDR ranges the proxy connects from; no range wider than `/8` (IPv4) or `/16` (IPv6). |
+| `server.proxy_header` | string | `CF-Connecting-IP` | restart | core | Header carrying the visitor's address; `X-Forwarded-For` is read right to left skipping trusted hops. |
 | `server.body_limit_bytes` | int | `1048576` | restart | core | Largest request body (1 MiB). |
 | `server.rate_limit_max` | int | `120` | live | core | Requests one address may make per window before 429. Static assets do not count. |
 | `server.rate_limit_window_seconds` | int | `60` | live | core | The rate-limit window. |
@@ -554,9 +558,8 @@ start the 2-second watcher.
 | Defaults come from | `config/defaults.yaml` and `example_header.yaml` embedded with `go:embed` in `main.go` and registered by `config.UseEmbedded` | read from `config/defaults.yaml` beside the code (`DEFAULTS_PATH`); no embedding |
 | Schema (keys, types) | reflection over the `File` struct and its `yaml` tags; defaults.yaml key with no field is an error at schema build | dataclasses in `config.py` (`SECTIONS`); a key missing from defaults.yaml is an error at load, one extra is an error at schema build |
 | Strict decode | `yaml.v3` with `KnownFields(true)`; duplicate keys rejected by the library | PyYAML node tree walked by `decode_strict`; unknown section, unknown key and duplicate key each raise with the line number |
-| A key written empty (`key:`) | an `int` or `bool` keeps its default; a `list` keeps its default | an `int` or `bool` is an error ("has no value, delete the line to use the default"); a `list` becomes `[]`; a `string` becomes `""` |
+| A key written empty (`key:`) (CFG-7) | `yaml.v3` decodes over the defaults and leaves the field as it was; a list becomes empty | `decode_strict` skips the key, so `_build` takes the default; a list becomes `[]` |
 | Poll driver | goroutine, `settings.Watch( 2 * time.Second )` in `main.go` | asyncio loop `config_watch` in `app/main.py`, `CONFIG_POLL_SECONDS = 2`, poll run in the threadpool; an exception is printed, never fatal |
-| Apply-mode of `server.trust_proxy`, `trusted_proxies`, `proxy_header` | `restart` (not in the live-config copy) | `live` (copied by `live_config`) |
 | `server.port`, `docker.host_port` default | `8080` | `8000` |
 | `server.control_socket`, `build.*`, `config shell build` | present | absent; `config shell` takes `server` or `docker` only |
 | File-only keys | `server.app_dir`, `server.static_dir`, `server.language_file`, `docker.data_dir`, `build.output_dir` | the same without `build.output_dir` |
@@ -566,7 +569,7 @@ start the 2-second watcher.
 | Live reload `auto` | on when the build is unstamped (`dev`) **and** `static_dir` exists on disk | on when the build is unstamped |
 | `int` from JSON | `json.Number`, so `1.5` is refused and `1` stays an int | `int` or a whole `float`; a boolean is refused |
 | `bool` from the command line | `strconv.ParseBool` (`1 t T TRUE true True 0 f F FALSE false False`) | `true 1 t` or `false 0 f`, case-insensitive |
-| CLI flags | single dash: `-file`, `-dir`, `-format` | double dash: `--file`, `--dir`, `--format`; run as `python -m app config ...` |
+| CLI flags | single dash: `-file`, `-dir`, `-format` (`--file` is accepted too) | double dash: `--file`, `--dir`, `--format`; run as `python -m app config ...` |
 | Container layout pin | build tag `container` (`layout_container.go`); also pins the control socket | the Dockerfile copies `layout_container.py` to `layout_pinned.py`; absent elsewhere; no socket |
 | Control socket path | `<app_dir>/control.sock`, in the container `/tmp/control/control.sock` | none |
 | Server lock | none (bolt holds the file) | `<app_dir>/server.lock` |

@@ -182,8 +182,8 @@ How the sealing is computed (bytes, keys, rotation) is `07-crypto.md`.
 - **DATA-28** The switch MUST NOT be changed on a database that has records:
   a record in the other form fails to read, and no converter exists. A record that fails to decrypt
   SHOULD be reported as probably the wrong `secret.key` (both templates do). A
-  record that fails to parse SHOULD name `server.encrypt_at_rest` (Python does;
-  Go returns the bare JSON error, a gap).
+  record that fails to parse SHOULD name `server.encrypt_at_rest` (both
+  templates do).
 - **DATA-29** These fields are sealed again on their own, always, whatever the
   switch says, because a secret that must come back cannot be hashed and records
   may be stored unsealed: `users.totp_secret`, `users.totp_pending` (subkey

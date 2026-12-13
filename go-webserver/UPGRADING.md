@@ -3,6 +3,22 @@
 Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes.
 
+## After ccc7351
+
+One upgrade; the contract stays 4.
+
+**Upgrade `scripts-help-text`: the Settings screen's `[scripts]` tooltip reads the same in both templates.**
+Needs: nothing.
+Marks: `Read by the scripts in scripts/ and docker/`
+Files: `config/language.yaml`
+
+`language.yaml` is shared with python-webserver, which has no
+`scripts/build.sh`, so the text names the folders instead of the scripts.
+
+- `language.yaml` `settings.apply_scripts_help`: "Read by the scripts in
+  scripts/ and docker/ the next time they run." An app that reworded it keeps
+  its own text.
+
 ## After 6b19596
 
 One upgrade; the contract stays 4.

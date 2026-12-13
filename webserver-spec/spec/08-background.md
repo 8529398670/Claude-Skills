@@ -528,7 +528,7 @@ stopped`; flush logger; close control socket and database.
 | Jobs | `server/jobs/jobs.go`, `housekeeping.go`, `files.go`; `server/models/job.go`; `server/routes/jobs.go` | `app/core/jobs.py`, `housekeeping.py`; `app/models/jobs.py`; `app/routes/jobs.py` |
 | Webhooks | `server/webhooks/webhooks.go`; `server/models/webhook.go`; `server/routes/webhooks.go`; vector `server/webhooks/webhook_cases.json` | `app/core/webhooks.py`; `app/models/webhooks.py`; `app/routes/webhooks.py`; vector `app/tests/webhook_cases.json` |
 | Sending | `http.Client` with a `Control` hook on the dialer (address check), `DisableKeepAlives`, reads up to 64 KiB of the answer | `http.client` with a guarded `_create_connection`, a `threading.Timer` deadline, never reads the answer |
-| Payload key order and `created_at` | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
+| Payload key order and `created_at` (by design: the signature covers the bytes as sent, so a receiver never needs them to match) | keys sorted; time rendered by the JSON encoder | insertion order; `to_iso` |
 | Log writer | `server/logs/writer.go`, `store.go`, `entry.go`, `redact.go`, `query.go`, `off.go`; `server/middleware/request_log.go`, `request_id.go`; `server/models/ip_name.go`; `server/routes/logs.go`, `audit.go` | `app/core/logs.py`, `request_log.py`, `request_id.py`; `app/models/ip_names.py`; `app/routes/logs.py` |
 | SSE hub | `server/stream/stream.go`; log stream in `server/routes/logs.go` (`streamLogs`) | `app/core/sse.py`; log stream in `app/routes/logs.py` |
 | Change stream | `server/changes/changes.go`; `server/routes/changes.go` (`streamChanges`); `Guard.StillSignedIn`; page side `static/js/changes.js` | `app/core/changes.py`; `app/routes/changes.py` (`stream_changes`); `security.still_signed_in`; page side `static/js/changes.js` |
@@ -537,7 +537,6 @@ stopped`; flush logger; close control socket and database.
 | Metrics | `server/metrics/` | `app/core/metrics.py` (`go_float` reproduces Go's `%g`, so the text is the same) |
 | Health | `server/healthcheck/`; `server/routes/` health and ready | `app/core/healthcheck.py`; `app/routes/` health and ready |
 | Backups | `server/backup/backup.go`, `manage.go`, `control.go`; snapshot is a bbolt read transaction; `manage backup` can run against a live server through the control socket; flags `-out -include-key`, `-from -yes -key-file`; restore lock is the bbolt lock | `app/core/backup.py`, `manage.py`; snapshot is `VACUUM INTO`; opens the database directly; flags `--out --include-key`, `--from --yes --key-file`; restore lock is the server lock file; WAL and SHM files move with the database |
-| Manifest on restore | tolerates a missing `schema_version` | requires every field, including `schema_version` |
 | Shutdown | signal, then close control socket, log stream hub and reload watcher; drain (`drainWait` 10 s); deferred in order: stop jobs, `server stopped`, `logger.Close`, control close, store close | `graceful.Server` (`app/core/graceful.py`) runs `on_stop` first (hub and watcher); uvicorn waits up to 10 s (`timeout_graceful_shutdown`); lifespan shutdown then cancels the config watcher, stops jobs, closes the hub, writes `server stopped`, closes the logger (join up to 10 s); job threads are daemons |
 
 ## Why
