@@ -120,7 +120,7 @@ def import_boards( tx: Transaction , user: users.User , reader: Any , ids: user_
         made = encryption.url_token( 12 )
         # Its members are accounts of the other instance: none come along.
         tx.put( BOARDS , made , { "id": made , "owner_id": user.id , "name": board[ "name" ] , "members": [] } )
-        ids.set( "boards" , board[ "id" ] , made )
+        ids.set( "test_boards" , board[ "id" ] , made )
         report.copied += 1
     return report
 
@@ -151,14 +151,14 @@ class TransferCase( RoutesTestCase ):
         for remove in (
             user_data.register_user_data_records( "playlists" , PLAYLISTS ) ,
             user_data.register_user_data( "tracks" , copy_nothing , export=export_tracks , import_=import_tracks ) ,
-            user_data.register_user_data( "notes" , copy_nothing ) ,
-            user_data.register_user_data_not_copied( "games" , "shared with other players" ) ,
+            user_data.register_user_data( "test_notes" , copy_nothing ) ,
+            user_data.register_user_data_not_copied( "test_games" , "shared with other players" ) ,
         ):
             self.addCleanup( remove )
 
     def register_boards( self ) -> None:
         """boards: never copied, yet moved with its owner (AUTH-87)."""
-        self.addCleanup( user_data.register_user_data_not_copied( "boards" , BOARDS_NOT_COPIED , export=export_boards , import_=import_boards ) )
+        self.addCleanup( user_data.register_user_data_not_copied( "test_boards" , BOARDS_NOT_COPIED , export=export_boards , import_=import_boards ) )
 
     def boards_of( self , user_id: int , store: Any = None ) -> list[ str ]:
         return sorted( board[ "name" ] for _ , board in ( store or self.store ).all( BOARDS ) if board[ "owner_id" ] == user_id )
@@ -308,8 +308,8 @@ class Moving( TransferCase ):
         counts = { each[ "name" ]: each[ "records" ] for each in sent[ "parts" ] }
         self.assertEqual( ( counts[ "playlists" ] , counts[ "tracks" ] ) , ( 2 , 1 ) , sent )
         self.assertEqual( counts.get( "shortcuts" ) , 1 )  # feature:shortcuts
-        self.assertEqual( sent[ "not_transferred" ] , [ { "name": "notes" , "reason": "not transferable yet" } , { "name": "games" , "reason": "shared with other players" } ] )
-        self.assertNotIn( "parts/notes.jsonl" , entries )
+        self.assertEqual( sent[ "not_transferred" ] , [ { "name": "test_notes" , "reason": "not transferable yet" } , { "name": "test_games" , "reason": "shared with other players" } ] )
+        self.assertNotIn( "parts/test_notes.jsonl" , entries )
         self.assertLess( names.index( "parts/playlists.jsonl" ) , names.index( "parts/tracks.jsonl" ) )
         self.assertEqual( len( entries[ "parts/playlists.jsonl" ].splitlines() ) , 2 )
 
@@ -431,28 +431,28 @@ class NeverCopiedButMoved( TransferCase ):
     def test_it_moves_with_its_records( self ) -> None:
         bundle = self.exported( self.alice.id )
         sent = json.loads( unpack( bundle )[ "manifest.json" ] )
-        self.assertIn( { "name": "boards" , "records": 1 } , sent[ "parts" ] )
-        self.assertNotIn( "boards" , [ each[ "name" ] for each in sent[ "not_transferred" ] ] )
+        self.assertIn( { "name": "test_boards" , "records": 1 } , sent[ "parts" ] )
+        self.assertNotIn( "test_boards" , [ each[ "name" ] for each in sent[ "not_transferred" ] ] )
         store , receiver , owner_cookie = self.target()
         status , reply = self.import_( receiver.id , bundle , owner_cookie )
-        self.assertEqual( ( status , self.part( reply , "boards" )[ "imported" ] ) , ( 200 , 1 ) , reply )
-        self.assertNotIn( "boards" , [ each[ "name" ] for each in reply[ "not_transferred" ] ] )
+        self.assertEqual( ( status , self.part( reply , "test_boards" )[ "imported" ] ) , ( 200 , 1 ) , reply )
+        self.assertNotIn( "test_boards" , [ each[ "name" ] for each in reply[ "not_transferred" ] ] )
         self.assertEqual( self.boards_of( receiver.id , store ) , [ "Plan" ] )
 
     def test_copy_from_still_leaves_it_out( self ) -> None:
         cookie = self.owner_cookie
         status , reply = self.call( "POST" , f"/api/admin/users/{self.bob.id}/copy-from" , cookie=cookie , body={ "from_user_id": self.alice.id , "csrf_token": self.csrf( cookie ) } )
         self.assertEqual( status , 200 , reply )
-        self.assertIn( { "name": "boards" , "reason": BOARDS_NOT_COPIED } , reply[ "not_copied" ] )
-        self.assertNotIn( "boards" , [ each[ "name" ] for each in reply[ "parts" ] ] )
+        self.assertIn( { "name": "test_boards" , "reason": BOARDS_NOT_COPIED } , reply[ "not_copied" ] )
+        self.assertNotIn( "test_boards" , [ each[ "name" ] for each in reply[ "parts" ] ] )
         self.assertEqual( self.boards_of( self.bob.id ) , [ "Bob's" ] )
 
     def test_a_mirror_leaves_it_out( self ) -> None:
         cookie = self.owner_cookie
         status , reply = self.call( "POST" , "/api/admin/mirrors" , cookie=cookie , body={ "from_user_id": self.alice.id , "to_user_id": self.bob.id , "csrf_token": self.csrf( cookie ) } )
         self.assertEqual( status , 200 , reply )
-        self.assertIn( { "name": "boards" , "reason": BOARDS_NOT_COPIED } , reply[ "mirror" ][ "not_mirrored" ] )
-        self.assertNotIn( "boards" , [ each[ "name" ] for each in reply[ "mirror" ][ "last_report" ] ] )
+        self.assertIn( { "name": "test_boards" , "reason": BOARDS_NOT_COPIED } , reply[ "mirror" ][ "not_mirrored" ] )
+        self.assertNotIn( "test_boards" , [ each[ "name" ] for each in reply[ "mirror" ][ "last_report" ] ] )
         self.assertEqual( self.boards_of( self.bob.id ) , [ "Bob's" ] )
 
 

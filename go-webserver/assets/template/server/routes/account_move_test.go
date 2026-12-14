@@ -85,7 +85,7 @@ func TestAMoveCreatesTheAccountAndDeletesTheSource( t *testing.T ) {
 	status , reply := setup.move( t , fixture.alice.ID , fiber.Map{} )
 	if status != fiber.StatusOK || reply[ "created" ] != true || reply[ "source_deleted" ] != true || reply[ "dry_run" ] != false { t.Fatalf( "%d %v" , status , reply ) }
 	if got := part( t , reply , "playlists" ); got[ "imported" ] != float64( 2 ) { t.Fatalf( "%v" , reply ) }
-	if behind := notTransferred( t , reply[ "not_transferred" ] ); behind[ "notes" ] != models.NotTransferableYet || behind[ "games" ] != "shared with other players" { t.Fatalf( "%v" , behind ) }
+	if behind := notTransferred( t , reply[ "not_transferred" ] ); behind[ "test_notes" ] != models.NotTransferableYet || behind[ "test_games" ] != "shared with other players" { t.Fatalf( "%v" , behind ) }
 	moved_id := uint64( reply[ "user_id" ].( float64 ) )
 	moved , err := models.GetUser( setup.store , moved_id )
 	if err != nil { t.Fatal( err ) }
@@ -121,8 +121,8 @@ func TestAMoveTakesAPartThatIsNeverCopied( t *testing.T ) {
 	withTestBoards( t , fixture.store , setup.store )
 	putBoard( t , fixture.store , fixture.alice.ID , "Chores" )
 	status , reply := setup.move( t , fixture.alice.ID , fiber.Map{} )
-	if status != fiber.StatusOK || part( t , reply , "boards" )[ "imported" ] != float64( 1 ) { t.Fatalf( "%d %v" , status , reply ) }
-	if _ , left := notTransferred( t , reply[ "not_transferred" ] )[ "boards" ]; left { t.Fatalf( "%v" , reply ) }
+	if status != fiber.StatusOK || part( t , reply , "test_boards" )[ "imported" ] != float64( 1 ) { t.Fatalf( "%d %v" , status , reply ) }
+	if _ , left := notTransferred( t , reply[ "not_transferred" ] )[ "test_boards" ]; left { t.Fatalf( "%v" , reply ) }
 	if got := boardsOf( t , setup.store , uint64( reply[ "user_id" ].( float64 ) ) ); len( got ) != 1 || got[ 0 ] != "Chores" { t.Fatalf( "boards %v" , got ) }
 }
 

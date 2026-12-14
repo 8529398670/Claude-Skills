@@ -78,7 +78,7 @@ class Moving( MoveCase ):
         [ track ] = [ record for _ , record in self.target.all( TRACKS ) ]
         self.assertEqual( track[ "playlist_id" ] , self.playlists_of( made.id , self.target )[ "Road trip" ][ "id" ] )
         self.assertEqual( self.part( reply , "playlists" )[ "imported" ] , 2 )
-        self.assertIn( { "name": "notes" , "reason": "not transferable yet" } , reply[ "not_transferred" ] )
+        self.assertIn( { "name": "test_notes" , "reason": "not transferable yet" } , reply[ "not_transferred" ] )
         # Gone from the source as moved (AUTH-89): the playlists went with it.
         # tracks has no left, so its record stays, as AUTH-24 leaves it.
         self.assertIsNone( users.get_user( self.store , self.alice.id ) )
@@ -137,8 +137,8 @@ class Moving( MoveCase ):
         self.put_board( self.alice.id , "Plan" , [ self.bob.id ] )
         self.put_board( self.bob.id , "Bob's" , [ self.alice.id ] )
         status , reply = self.move( self.alice.id )
-        self.assertEqual( ( status , self.part( reply , "boards" )[ "imported" ] ) , ( 200 , 1 ) , reply )
-        self.assertNotIn( "boards" , [ each[ "name" ] for each in reply[ "not_transferred" ] ] )
+        self.assertEqual( ( status , self.part( reply , "test_boards" )[ "imported" ] ) , ( 200 , 1 ) , reply )
+        self.assertNotIn( "test_boards" , [ each[ "name" ] for each in reply[ "not_transferred" ] ] )
         self.assertEqual( self.boards_of( reply[ "user_id" ] , self.target ) , [ "Plan" ] )
         self.assertEqual( self.boards_of( self.bob.id ) , [ "Bob's" ] )
 

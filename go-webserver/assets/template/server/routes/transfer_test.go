@@ -208,8 +208,8 @@ func withTransferParts( t *testing.T , stores ...*db.Store ) {
 	}
 	t.Cleanup( models.RegisterUserDataRecords( models.UserDataRecords{ Name: "playlists" , Bucket: "test_playlists" } ) )
 	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "songs" , Copy: copyTestSongs , Export: exportTestSongs , Import: importTestSongs } ) )
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "notes" , Copy: copyTestNotes } ) )
-	t.Cleanup( models.RegisterUserDataNotCopied( "games" , "shared with other players" ) )
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "test_notes" , Copy: copyTestNotes } ) )
+	t.Cleanup( models.RegisterUserDataNotCopied( "test_games" , "shared with other players" ) )
 }
 
 // testBoard is a record shared inside one instance but owned by one person
@@ -256,7 +256,7 @@ func withTestBoards( t *testing.T , stores ...*db.Store ) {
 		} )
 		if err != nil { t.Fatal( err ) }
 	}
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "boards" , NotCopied: testBoardsReason , Export: exportTestBoards , Import: importTestBoards } ) )
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "test_boards" , NotCopied: testBoardsReason , Export: exportTestBoards , Import: importTestBoards } ) )
 }
 
 func putBoard( t *testing.T , store *db.Store , user_id uint64 , name string ) {
@@ -393,14 +393,14 @@ func TestAnAccountMovesToAnotherInstance( t *testing.T ) {
 	if listed[ "playlists" ] != 2 || listed[ "songs" ] != 1 { t.Fatalf( "parts %v" , listed ) }
 	if bytes.Count( contents[ "parts/playlists.jsonl" ] , []byte( "\n" ) ) != 2 { t.Fatalf( "%s" , contents[ "parts/playlists.jsonl" ] ) }
 	left := notTransferred( t , manifest[ "not_transferred" ] )
-	if left[ "notes" ] != models.NotTransferableYet || left[ "games" ] != "shared with other players" || len( left ) != 2 { t.Fatalf( "not_transferred %v" , left ) }
+	if left[ "test_notes" ] != models.NotTransferableYet || left[ "test_games" ] != "shared with other players" || len( left ) != 2 { t.Fatalf( "not_transferred %v" , left ) }
 
 	other_seat := signInTo( t , fixture , other_store , other_owner_id )
 	status , reply = importBundle( t , fixture.app , other_seat , "" , arrival.ID , "" , bundle )
 	if status != fiber.StatusOK || reply[ "dry_run" ] != false { t.Fatalf( "%d %v" , status , reply ) }
 	if got := part( t , reply , "playlists" ); got[ "imported" ] != float64( 2 ) || got[ "skipped" ] != float64( 0 ) { t.Fatalf( "%v" , reply ) }
 	if got := part( t , reply , "songs" ); got[ "imported" ] != float64( 1 ) { t.Fatalf( "%v" , reply ) }
-	if after := notTransferred( t , reply[ "not_transferred" ] ); len( after ) != 2 || after[ "notes" ] != left[ "notes" ] || after[ "games" ] != left[ "games" ] { t.Fatalf( "the import and the manifest disagree: %v %v" , after , left ) }
+	if after := notTransferred( t , reply[ "not_transferred" ] ); len( after ) != 2 || after[ "test_notes" ] != left[ "test_notes" ] || after[ "test_games" ] != left[ "test_games" ] { t.Fatalf( "the import and the manifest disagree: %v %v" , after , left ) }
 	order := []string{}
 	for _ , each := range reply[ "parts" ].( []any ) { order = append( order , each.( map[ string ]any )[ "name" ].( string ) ) }
 	wanted := []string{}
@@ -439,7 +439,7 @@ func TestAnImportIsAllOrNothing( t *testing.T ) {
 	_ , bundle , _ := exportBundle( t , fixture.app , owner , "" , fixture.alice.ID )
 	if status , reply := importBundle( t , fixture.app , owner , "" , bob.ID , "" , bundle ); status != fiber.StatusInternalServerError { t.Fatalf( "%d %v" , status , reply ) }
 	if got := playlistsOf( t , fixture.store , bob.ID ); len( got ) != 0 { t.Fatalf( "a failed import left %v" , got ) }
-	stored , _ := models.GetUser( fixture.store , bob.ID )
+	stored , _ := models.GetUser( fixture.store , bob.ID ) // feature:shortcuts
 	if len( stored.Shortcuts ) != 0 { t.Fatalf( "a failed import left shortcuts: %v" , stored.Shortcuts ) } // feature:shortcuts
 	// A record a part cannot take refuses the bundle, and keeps nothing.
 	remove()
@@ -513,7 +513,7 @@ func TestADryRunImportWritesNothing( t *testing.T ) {
 	if status != fiber.StatusOK || reply[ "dry_run" ] != true || part( t , reply , "playlists" )[ "imported" ] != float64( 1 ) || part( t , reply , "songs" )[ "imported" ] != float64( 1 ) { t.Fatalf( "%d %v" , status , reply ) }
 	if got := playlistsOf( t , fixture.store , bob.ID ); len( got ) != 0 { t.Fatalf( "a dry run wrote %v" , got ) }
 	if got := songsOf( t , fixture.store , bob.ID ); len( got ) != 0 { t.Fatalf( "a dry run wrote %v" , got ) }
-	stored , _ := models.GetUser( fixture.store , bob.ID )
+	stored , _ := models.GetUser( fixture.store , bob.ID ) // feature:shortcuts
 	if len( stored.Shortcuts ) != 0 { t.Fatalf( "a dry run wrote shortcuts: %v" , stored.Shortcuts ) } // feature:shortcuts
 	// >>> feature:webhooks
 	if rows , _ := models.ListWebhookDeliveries( fixture.store , hook.ID ); len( rows ) != 0 { t.Fatalf( "a dry run sent %v" , rows ) }
@@ -612,13 +612,13 @@ func TestAPartNotCopiedStillMoves( t *testing.T ) {
 
 	_ , bundle , _ := exportBundle( t , fixture.app , owner , "" , fixture.alice.ID )
 	names , contents := unpackBundle( t , bundle )
-	if bytes.Count( contents[ "parts/boards.jsonl" ] , []byte( "\n" ) ) != 2 { t.Fatalf( "%v" , names ) }
+	if bytes.Count( contents[ "parts/test_boards.jsonl" ] , []byte( "\n" ) ) != 2 { t.Fatalf( "%v" , names ) }
 	manifest := map[ string ]any{}
 	if err := json.Unmarshal( contents[ "manifest.json" ] , &manifest ); err != nil { t.Fatal( err ) }
-	if _ , left := notTransferred( t , manifest[ "not_transferred" ] )[ "boards" ]; left { t.Fatalf( "boards left behind: %v" , manifest ) }
+	if _ , left := notTransferred( t , manifest[ "not_transferred" ] )[ "test_boards" ]; left { t.Fatalf( "boards left behind: %v" , manifest ) }
 	status , reply := importBundle( t , fixture.app , owner , "" , bob.ID , "" , bundle )
-	if status != fiber.StatusOK || part( t , reply , "boards" )[ "imported" ] != float64( 2 ) { t.Fatalf( "%d %v" , status , reply ) }
-	if _ , left := notTransferred( t , reply[ "not_transferred" ] )[ "boards" ]; left { t.Fatalf( "%v" , reply ) }
+	if status != fiber.StatusOK || part( t , reply , "test_boards" )[ "imported" ] != float64( 2 ) { t.Fatalf( "%d %v" , status , reply ) }
+	if _ , left := notTransferred( t , reply[ "not_transferred" ] )[ "test_boards" ]; left { t.Fatalf( "%v" , reply ) }
 	if got := boardsOf( t , fixture.store , bob.ID ); len( got ) != 2 { t.Fatalf( "boards %v" , got ) }
 
 	// The copy leaves it behind, with its reason.
@@ -629,9 +629,9 @@ func TestAPartNotCopiedStillMoves( t *testing.T ) {
 		row := each.( map[ string ]any )
 		not_copied[ row[ "name" ].( string ) ] = row[ "reason" ].( string )
 	}
-	if not_copied[ "boards" ] != testBoardsReason { t.Fatalf( "not_copied %v" , not_copied ) }
+	if not_copied[ "test_boards" ] != testBoardsReason { t.Fatalf( "not_copied %v" , not_copied ) }
 	for _ , row := range reply[ "parts" ].( []any ) {
-		if row.( map[ string ]any )[ "name" ] == "boards" { t.Fatalf( "boards copied: %v" , reply ) }
+		if row.( map[ string ]any )[ "name" ] == "test_boards" { t.Fatalf( "boards copied: %v" , reply ) }
 	}
 	if got := boardsOf( t , fixture.store , carl.ID ); len( got ) != 0 { t.Fatalf( "the copy made boards: %v" , got ) }
 
@@ -642,11 +642,12 @@ func TestAPartNotCopiedStillMoves( t *testing.T ) {
 		row := each.( map[ string ]any )
 		not_mirrored[ row[ "name" ].( string ) ] = row[ "reason" ].( string )
 	}
-	if not_mirrored[ "boards" ] != testBoardsReason { t.Fatalf( "not_mirrored %v" , not_mirrored ) }
+	if not_mirrored[ "test_boards" ] != testBoardsReason { t.Fatalf( "not_mirrored %v" , not_mirrored ) }
 	syncNow( t , owner , mirror )
 	if got := boardsOf( t , fixture.store , dana.ID ); len( got ) != 0 { t.Fatalf( "the mirror made boards: %v" , got ) }
 }
 
+// >>> feature:webhooks
 // deletedEvents is each user.deleted delivery's data, by account.
 func deletedEvents( t *testing.T , store *db.Store , webhook_id string ) ( events map[ uint64 ]map[ string ]any ) {
 	t.Helper()
@@ -662,6 +663,7 @@ func deletedEvents( t *testing.T , store *db.Store , webhook_id string ) ( event
 	}
 	return
 }
+// <<< feature:webhooks
 
 // AUTH-89: a delete with moved: true runs each part's Left in its own
 // transaction, so what the account took along goes from here; a plain
