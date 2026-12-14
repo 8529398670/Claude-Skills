@@ -4,6 +4,12 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 96c5cac
+
+Test fix only, no upgrade. `app/tests/test_mcp_parity.py`: the test that `/api/me` gives
+`mcp_url` as `/api/mcp.json` without a repo now clears the repo first, so it
+passes in an app whose own `config/defaults.yaml` sets `app.repo`.
+
 ## After be179bf
 
 One upgrade; the contract stays 4.

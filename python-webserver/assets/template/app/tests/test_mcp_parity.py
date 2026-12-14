@@ -125,6 +125,7 @@ class MCPParity( RoutesTestCase ):
         self.assertEqual( ( status , reply[ "endpoint" ] ) , ( 200 , "/mcp" ) )
 
     def test_me_says_where_the_mcp_reference_is( self ) -> None:
+        self.set_config( repo="" )  # an app's own defaults.yaml may name its repo
         self.assertEqual( self.call( "GET" , "/api/me" , cookie=self.user_cookie )[ 1 ][ "mcp_url" ] , "/api/mcp.json" )
         self.set_config( repo="https://github.com/you/app" )
         self.assertEqual( self.call( "GET" , "/api/me" , cookie=self.user_cookie )[ 1 ][ "mcp_url" ] , "https://github.com/you/app/blob/HEAD/config/mcp.json" )
