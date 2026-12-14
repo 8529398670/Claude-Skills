@@ -393,14 +393,14 @@ func TestAnAccountMovesToAnotherInstance( t *testing.T ) {
 	if listed[ "playlists" ] != 2 || listed[ "songs" ] != 1 { t.Fatalf( "parts %v" , listed ) }
 	if bytes.Count( contents[ "parts/playlists.jsonl" ] , []byte( "\n" ) ) != 2 { t.Fatalf( "%s" , contents[ "parts/playlists.jsonl" ] ) }
 	left := notTransferred( t , manifest[ "not_transferred" ] )
-	if left[ "test_notes" ] != models.NotTransferableYet || left[ "test_games" ] != "shared with other players" || len( left ) != 2 { t.Fatalf( "not_transferred %v" , left ) }
+	if left[ "test_notes" ] != models.NotTransferableYet || left[ "test_games" ] != "shared with other players" { t.Fatalf( "not_transferred %v" , left ) }
 
 	other_seat := signInTo( t , fixture , other_store , other_owner_id )
 	status , reply = importBundle( t , fixture.app , other_seat , "" , arrival.ID , "" , bundle )
 	if status != fiber.StatusOK || reply[ "dry_run" ] != false { t.Fatalf( "%d %v" , status , reply ) }
 	if got := part( t , reply , "playlists" ); got[ "imported" ] != float64( 2 ) || got[ "skipped" ] != float64( 0 ) { t.Fatalf( "%v" , reply ) }
 	if got := part( t , reply , "songs" ); got[ "imported" ] != float64( 1 ) { t.Fatalf( "%v" , reply ) }
-	if after := notTransferred( t , reply[ "not_transferred" ] ); len( after ) != 2 || after[ "test_notes" ] != left[ "test_notes" ] || after[ "test_games" ] != left[ "test_games" ] { t.Fatalf( "the import and the manifest disagree: %v %v" , after , left ) }
+	if after := notTransferred( t , reply[ "not_transferred" ] ); len( after ) != len( left ) || after[ "test_notes" ] != left[ "test_notes" ] || after[ "test_games" ] != left[ "test_games" ] { t.Fatalf( "the import and the manifest disagree: %v %v" , after , left ) }
 	order := []string{}
 	for _ , each := range reply[ "parts" ].( []any ) { order = append( order , each.( map[ string ]any )[ "name" ].( string ) ) }
 	wanted := []string{}

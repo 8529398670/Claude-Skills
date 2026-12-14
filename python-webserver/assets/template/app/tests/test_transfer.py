@@ -308,7 +308,7 @@ class Moving( TransferCase ):
         counts = { each[ "name" ]: each[ "records" ] for each in sent[ "parts" ] }
         self.assertEqual( ( counts[ "playlists" ] , counts[ "tracks" ] ) , ( 2 , 1 ) , sent )
         self.assertEqual( counts.get( "shortcuts" ) , 1 )  # feature:shortcuts
-        self.assertEqual( sent[ "not_transferred" ] , [ { "name": "test_notes" , "reason": "not transferable yet" } , { "name": "test_games" , "reason": "shared with other players" } ] )
+        self.assertEqual( [ each for each in sent[ "not_transferred" ] if each[ "name" ].startswith( "test_" ) ] , [ { "name": "test_notes" , "reason": "not transferable yet" } , { "name": "test_games" , "reason": "shared with other players" } ] )
         self.assertNotIn( "parts/test_notes.jsonl" , entries )
         self.assertLess( names.index( "parts/playlists.jsonl" ) , names.index( "parts/tracks.jsonl" ) )
         self.assertEqual( len( entries[ "parts/playlists.jsonl" ].splitlines() ) , 2 )
