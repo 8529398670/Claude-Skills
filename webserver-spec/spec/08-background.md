@@ -76,7 +76,7 @@ instance with that instance's `Store` (INST-7).
   soft-delete pair. It is managed only by the owner, in a browser session; there
   are no MCP tools for it.
 - **HOOK-3** The event names are exactly: `user.created`, `user.disabled`,
-  `user.deleted`, `user.data_copied`, `mirror.created`, `mirror.deleted`, `api_key.created`, `api_key.revoked`, `invite_link.created`,
+  `user.deleted`, `user.data_copied`, `user.exported`, `user.imported`, `mirror.created`, `mirror.deleted`, `api_key.created`, `api_key.revoked`, `invite_link.created`,
   `invite_link.revoked`, `job.failed`, `file.uploaded`, `file.deleted`.
   `webhook.test` exists only for HOOK-15 and is never subscribable. An endpoint
   subscribes to a list of names, or to `*`, which means every event except
@@ -90,8 +90,10 @@ instance with that instance's `Store` (INST-7).
   |---|---|
   | `user.created` | `user_id`, `display_name`, `role`, and `invite_link_id` when it came from an invite |
   | `user.disabled` | `user_id`, `disabled` |
-  | `user.deleted` | `user_id` |
+  | `user.deleted` | `user_id`, and `moved: true` when it moved away (AUTH-89) |
   | `user.data_copied` | `from_user_id`, `to_user_id`, `parts` (`[{name, copied, merged, skipped}]`, AUTH-60); never on a dry run |
+  | `user.exported` | `user_id`, `parts` (`[{name, records}]`, the manifest's) |
+  | `user.imported` | `user_id`, `from_display_name`, `parts` (`[{name, imported, merged, skipped}]`, AUTH-86); never on a dry run |
   | `mirror.created` | `mirror_id`, `from_user_id`, `to_user_id`, `two_way` (AUTH-76) |
   | `mirror.deleted` | `mirror_id`, `from_user_id`, `to_user_id`, `removed` |
   | `api_key.created` | `key_id`, `user_id`, `name`, `role`, and `created_by` when a key made it |

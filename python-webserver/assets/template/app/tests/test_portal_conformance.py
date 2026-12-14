@@ -169,6 +169,8 @@ class ContractCheck( PortalConformance ):
         self.assertIn( "PASS  user data copy:" , output )
         self.assertIn( "PASS  view links:" , output )
         self.assertIn( "PASS  mirrors:" , output )
+        self.assertIn( "PASS  account transfer:" , output )
+        self.assertIn( "PASS  account move:" , output )
 
     def test_a_user_key_and_a_bad_key_fail_with_their_codes( self ) -> None:
         credential , _ = api_keys.issue_api_key( self.store , self.user.id , "script" , users.ROLE_USER , 3600 )

@@ -253,6 +253,16 @@ server never serves a file as anything but an opaque attachment.
   skipped and tried again next sync. A mirror deleting a copy removes its
   record in the sync's transaction and its bytes once that is kept.
 
+- **FILE-33** Moving an account (AUTH-79 to AUTH-88): export opens each of the
+  account's `ready`, not deleted files piece by piece and writes the plaintext
+  into the bundle as `files/<file id>`, failing the export rather than sending a
+  piece that does not open (FILE-15). Import seals each one as it arrives under
+  a new id and a new file key into `uploads/<new id>`, its record keeping
+  `name`, `type`, `size` and `created_at`; after the commit it moves to
+  `storage/files/`. A bundle file whose size is not its record's `size` is
+  `bad_bundle` (AUTH-82). An import that is not kept leaves no bytes; a crash leaves only
+  strays for the sweep.
+
 ### Sending a file from a script
 
 - **FILE-30** An API key at any role can upload and download its own account's

@@ -189,6 +189,7 @@ def live_config( boot: Config , boot_file: config.File , file: config.File ) -> 
             abandoned_upload_hours=file.files.abandoned_upload_hours ,
         ) ,
         # <<< feature:files
+        transfer_max_bytes=file.transfer.max_bytes ,
         # >>> feature:backups
         backups=replace(
             boot.backups ,

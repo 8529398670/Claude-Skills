@@ -280,7 +280,7 @@ class ErrorReply( Reply , kw_only=True ):
 
     api_name: ClassVar[ str ] = "Error"
     error: str
-    code: Annotated[ Literal[ "not_authenticated" , "not_admin" , "view_only" , "session_only" , "owner_required" , "owner_protected" , "key_minting_off" , "service_account" , "not_found" , "invalid" , "conflict" , "rate_limited" , "forbidden" , "maintenance" ] , Meta( description="On a 4xx: why, for a program to branch on (error is for a person). The list is closed." ) ] | UnsetType = UNSET
+    code: Annotated[ Literal[ "not_authenticated" , "not_admin" , "view_only" , "session_only" , "owner_required" , "owner_protected" , "key_minting_off" , "service_account" , "not_found" , "invalid" , "conflict" , "rate_limited" , "forbidden" , "bad_bundle" , "format_unsupported" , "app_mismatch" , "unknown_part" , "too_large" , "maintenance" ] , Meta( description="On a 4xx: why, for a program to branch on (error is for a person). The list is closed." ) ] | UnsetType = UNSET
     field: Annotated[ str , Meta( description="On a 400 about one field: its name." ) ] | UnsetType = UNSET
     request_id: Annotated[ str , Meta( description="On a 5xx: the reference that finds this failure in the log." ) ] | UnsetType = UNSET
 
@@ -298,9 +298,14 @@ def json_content( schema_: dict[ str , Any ] ) -> dict[ str , Any ]:
     return { "application/json": { "schema": schema_ } }
 
 
+# Bodies and replies that are bytes rather than text: an upload's piece, a
+# download, and a transfer bundle (app/models/transfer.py).
+BINARY_TYPES = ( "application/octet-stream" , "application/x-transfer+gzip" )
+
+
 def raw_schema( content_type: str ) -> dict[ str , Any ]:
     result: dict[ str , Any ] = { "type": "string" }
-    if content_type == "application/octet-stream":
+    if content_type in BINARY_TYPES:
         result[ "format" ] = "binary"
     return result
 

@@ -261,7 +261,7 @@ def _revoke_all_tx( tx: Transaction , user_id: int , record: dict ) -> Revoked:
     return revoked
 
 
-def delete_user( store: Store , user_id: int , actor_id: int | None ) -> Revoked | None:
+def delete_user( store: Store , user_id: int , actor_id: int | None , moved: bool = False ) -> Revoked | None:
     """Remove an account and everything it could sign in with -- every
     session, every login link (used or not), every API key row -- in one
     transaction; None if there is no such account. Unlike disabling, it cannot
@@ -280,7 +280,11 @@ def delete_user( store: Store , user_id: int , actor_id: int | None ) -> Revoked
 
     Records an app adds that point at a user id are not touched here. When
     you add one, decide whether it should go with the account (delete it in
-    this transaction) or outlive it (render a missing user as "#<id>")."""
+    this transaction) or outlive it (render a missing user as "#<id>").
+
+    moved says the account moved to another instance and the import there
+    answered (AUTH-89): then every user-data part's left removes what the
+    move carried, in this transaction, before the account goes."""
     with store.transaction() as tx:
         record = tx.get( BUCKET_USERS , user_id )
         if record is None:
@@ -291,6 +295,13 @@ def delete_user( store: Store , user_id: int , actor_id: int | None ) -> Revoked
         # rule every account action does.
         _refuse_owner( tx , user_id )
         may_act_on_tx( tx , actor_id , record )
+        if moved:
+            from app.models.user_data import all_parts
+
+            leaving = User.from_record( record )
+            for part in all_parts():
+                if part.left is not None:
+                    part.left( tx , leaving )
 
         # Before the key rows go: void_what_keys_made_tx finds the keys by
         # account, and what they made in other accounts ends with them (S22).

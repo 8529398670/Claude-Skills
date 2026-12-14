@@ -538,6 +538,8 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `user_data_copy` | always | `POST /api/admin/users/{user_id}/copy-from` (AUTH-55 to AUTH-61) |
   | `view_links` | always | `/api/admin/users/{user_id}/view-links` (AUTH-62 to AUTH-68) |
   | `user_data_mirror` | always | `/api/admin/mirrors` (AUTH-69 to AUTH-76) |
+  | `account_transfer` | always | `POST /api/admin/users/{user_id}/export` and `/import` (AUTH-79 to AUTH-88) |
+  | `account_move` | always | `POST /api/owner/instances/{iid}/users/{user_id}/move`: one account to another instance of the same container, in process (INST-42 to INST-46) |
   | `instances` | always | isolated instances: `scope` and `instance` on `/api/me`, and control keys (`14-instances.md`) |
   | `instance_admin_sign_in` | `auth.api_keys` and `auth.portal` on | the service account a control key made in an instance may reissue its instance admins' login links (KEY-38, `14-instances.md`) |
 
@@ -576,6 +578,8 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `POST /api/portal/owner-login-link` | a service account's admin key only | PORTAL-10 |
   | `GET`, `POST /api/owner/instances`; `POST /api/owner/instances/{iid}/rename`, `/admins` | a control key, or the owner's control session | `14-instances.md` (control keys, `portal_key`) |
   | `POST /api/admin/users/{user_id}/copy-from`, `/view-links`, `/api/admin/mirrors` | admin, with the ladder | AUTH-55 to AUTH-76 |
+  | `POST /api/admin/users/{user_id}/export`, `/import` | admin, with the ladder | AUTH-79 to AUTH-88; the portal relays the bundle, only when the two instances are in different containers, then deletes the source with `{"moved": true}` (AUTH-89) |
+  | `POST /api/owner/instances/{iid}/users/{user_id}/move` | a control key | INST-42 to INST-46; the portal's move when both instances are in one container |
 
 - **PORTAL-7** The ladder applies: account routes are `role=ADMIN` and check
   who may act on whom (nobody on the owner; only the owner on another admin; a

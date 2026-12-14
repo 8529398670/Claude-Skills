@@ -101,6 +101,7 @@ Where state lives on disk (the app dir) is decided here too.
   | `logs.compress_after_days` | 0 (never) or more |
   | `webhooks.timeout_seconds` | 1 to 60 |
   | `files.max_file_bytes`, `files.quota_bytes_per_user`, `files.abandoned_upload_hours` | positive |
+  | `transfer.max_bytes` | positive |
   | `server.body_limit_bytes` with `files.enabled` | while files are on, at least 786432 (768 KiB, one upload piece) |
   | `backups.interval_hours`, `backups.keep` | at least 1 |
   | `docker.image` | lowercase image name: `[a-z0-9]([a-z0-9._-]*[a-z0-9])?`, optional `:port`, optional `/`-separated path parts of the same shape |
@@ -222,7 +223,8 @@ Where state lives on disk (the app dir) is decided here too.
   overwritten.
 - **CFG-30** Values are checked against the key's type before they are written.
   A `bool` MUST be a JSON boolean. An `int` MUST be a whole number in the
-  signed 32-bit range (1.5 is refused, not truncated). A `string` MUST be at
+  signed 32-bit range (1.5 is refused, not truncated), except a byte count that
+  may pass 2 GiB (`transfer.max_bytes`), which takes the signed 64-bit range. A `string` MUST be at
   most 1000 characters. A `list` MUST be a list of strings, at most 100 items of
   at most 1000 characters each; items are trimmed and empty ones dropped. A
   value equal to what the file already yields is not written and is listed as
@@ -509,6 +511,7 @@ notes).
 | `files.max_file_bytes` | int | `104857600` | live | files | Largest single file (100 MiB). |
 | `files.quota_bytes_per_user` | int | `1073741824` | live | files | What one account may keep, uploads in flight included (1 GiB). |
 | `files.abandoned_upload_hours` | int | `24` | live | files | An upload idle this long is removed. |
+| `transfer.max_bytes` | int | `2147483648` | live | core | Largest account transfer bundle an import reads, both as sent and unpacked (2 GiB, AUTH-83). |
 | `docker.image` | string | `<slug>` | scripts | core | Image name. |
 | `docker.container` | string | `<slug>` | scripts | core | Container name. |
 | `docker.bind_address` | string | `127.0.0.1` | scripts | core | Host side of the published port; keep it on loopback and put a proxy in front. |

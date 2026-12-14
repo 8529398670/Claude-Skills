@@ -29,6 +29,7 @@ the code is, the commands, and how to add a setting.
 - [Maintenance mode](#maintenance-mode)
 - [Webhook settings](#webhook-settings)
 - [File settings](#file-settings)
+- [Transfer settings](#transfer-settings)
 - [Instances settings](#instances-settings)
 - [Adding a setting](#adding-a-setting)
 
@@ -334,6 +335,14 @@ The keys are in the key table (`files.*`, `server.rate_limit_upload_max`) and
 the rules FILE-* in `06-files.md`; CFG-11 requires `server.body_limit_bytes` of
 at least 786432 while files are on. See
 [File uploads](architecture.md#file-uploads).
+
+## Transfer settings
+
+`transfer.max_bytes` (default 2 GiB, `[live]`) caps an account transfer
+bundle on import, both as sent and as unpacked (AUTH-83 in `03-auth.md`). The
+import's body is the one body `server.body_limit_bytes` does not hold
+(HTTP-6): `main.go` streams request bodies and `middleware.BodyLimit` applies
+the ordinary limit to every other route.
 
 ## Instances settings
 

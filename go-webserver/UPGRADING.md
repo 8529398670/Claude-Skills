@@ -4,6 +4,178 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After be179bf
+
+One upgrade; the contract stays 4.
+
+**Upgrade `account-transfer`: move an account to another instance or server (`POST /api/admin/users/{user_id}/export` and `/import`, capability `account_transfer`), or to another instance of the same container in one call (`POST /api/owner/instances/{iid}/users/{user_id}/move`, capability `account_move`).**
+Needs: `user-data-copy`. It is core (its files part comes and goes with the files feature).
+Marks: `"account_transfer"`, `"account_move"`, `DeleteMovedUser`, `ExportUserData`, `ImportUserData`, `MoveUserData`, `PartWriter`, `EventUserExported`, `transfer:`
+Files: `server/models/transfer.go` (new), `server/models/transfer_files.go` (new, whole-file feature:files),
+`server/models/move.go` (new), `server/routes/account_move.go` (new), `server/routes/account_move_test.go` (new),
+`server/routes/audit.go`, `server/routes/admin.go`, `server/models/credentials.go`,
+`server/models/testdata/transfer_cases.json` (new, shared with python-webserver byte for byte),
+`server/routes/transfer.go` (new), `server/routes/transfer_test.go` (new),
+`server/routes/transfer_files_test.go` (new, whole-file feature:files), `server/middleware/body_limit.go` (new),
+`server/models/user_data.go`, `server/models/user_data_files.go`, `server/models/webhook.go`, `server/db/db.go`,
+`server/apidoc/apidoc.go`, `server/apidoc/codes.go`, `server/config/config.go`, `server/config/live.go`,
+`server/config/schema.go`, `server/config/yamledit.go`, `server/config/yamledit_test.go`, `main.go`, `config/defaults.yaml`, `config/config.example.yaml`, `server/routes/account.go`,
+`server/routes/contract_test.go`, `server/routes/portal_conformance_test.go`,
+`server/middleware/body_limit_test.go`, `scripts/contract_check.sh`, the generated docs
+
+The export streams one account's data as a gzip'd tar (`manifest.json`,
+then `files/<id>`, then `parts/<name>.jsonl`) from one read transaction; the
+import reads that bundle into an existing account on another instance or
+server, in one write transaction, with `on_name_clash` and `dry_run` as the
+copy has them (spec AUTH-79 to AUTH-88, FILE-33). ProjectPortal uses it only
+while `/api/me` lists `account_transfer`, so an app without it keeps
+working: the portal just cannot move accounts there.
+
+- Copy the six new files and the `testdata` file from the template as they
+  are (cut `transfer_files.go` and `transfer_files_test.go` in an app without
+  `files`, and the `// feature:...` lines of the tests with their features).
+- `db.go`: `Store.Read`, a read-only transaction (the export's snapshot).
+- `user_data.go`: `UserData` gains `Export` and `Import` (and the unexported
+  `fileBytes`); `CopyOptions` gains `transfer`. `templateUserData()` gives
+  themes `Export: exportThemes , Import: importThemes`, shortcuts
+  `exportShortcuts` / `importShortcuts`, files `Export: exportFiles , Import:
+  importFiles , fileBytes: filesBytes{}`; `RegisterUserDataRecords` sets
+  `Export: records.export , Import: records.importPart`. The records helper's
+  copy is split into `fields`, `each`, `namesOf` and `add`, which the import
+  shares. `user_data_files.go`: `fileCopyName` and `stageSealed` come out of
+  `copyFiles` / `copyFileBytes`, which the import shares.
+- `webhook.go`: `EventUserExported`, `EventUserImported`, after
+  `EventUserDataCopied` in both places (`// feature:webhooks` app only).
+- `codes.go`: `bad_bundle`, `format_unsupported`, `app_mismatch`,
+  `unknown_part`, `too_large`, appended to the constants and `ErrorCodes`;
+  `apidoc.go`: the same five in the `Code` enum after `forbidden`, and
+  `binaryTypes` so `application/x-transfer+gzip` documents as binary.
+- `config.go` / `live.go`: `transfer.max_bytes` (`Transfer.MaxBytes`, an
+  `int64`, default 2 GiB, must be positive, live). 2 GiB does not fit an
+  `int` on the 32-bit `linux/arm` target, so `schema.go` takes an `int64`
+  field as an `int` key that may pass the 32-bit range (`KeySchema.wide`,
+  in `fieldTypes`, `Coerce` and `ParseValue`), `yamledit.go`'s
+  `encodeScalar` writes an `int64`, and `sampleValue` in `yamledit_test.go`
+  adds one to an `int64` default. `defaults.yaml` and `config.example.yaml`:
+  the `transfer:` section after `files:`.
+- `main.go`: `StreamRequestBody: true`, `DisablePreParseMultipartForm: true`
+  in `fiber.Config`, and `app.Use( middleware.BodyLimit( cfg.BodyLimit ) )`
+  after `RequestLog`. `BodyLimit` holds every body to
+  `server.body_limit_bytes` as before, except the import's, which
+  `transfer.max_bytes` holds instead (HTTP-6). An app that added its own
+  route reading a large body must add it to `streamedBody` too.
+- `account.go`: `"account_transfer"` then `"account_move"` last in
+  `capabilities()`, and the description ends `..., user_data_mirror,
+  account_transfer, account_move.` `contract_test.go`: both in `wanted`.
+  `contract_check.sh`: the PASS / WARN `account transfer:` and
+  `account move:` lines after the `mirrors:` ones;
+  `portal_conformance_test.go` checks for both PASS lines.
+- **The move within one container** (INST-42 to INST-46). `move.go` pipes
+  `ExportUserData` into `ImportUserData` through an `io.Pipe`, the export in
+  a goroutine, with no `transfer.max_bytes`; whichever side stops closes its
+  end, so the other stops too and the export's read transaction ends.
+  Without `into_user_id` the import creates the receiving account in its own
+  transaction (`createMovedUserTx`: display name, role, expiry, username);
+  `transfer.go` gains `ImportReport.UserID` / `Created` and the unexported
+  `create` / `maxAccounts` options for it. `CheckMove` has INST-44's account
+  refusals; `account_move.go` the instances' (404, 400, 503/410/409) before
+  them, and deletes the source after the commit unless `keep_source`.
+  `audit.go`: `auditIn`, an audit entry in another scope's log (the source
+  gets `user data exported`, the target `user data imported`, control
+  `account moved`), with `audit` and `auditAs` now going through it. The
+  route is declared like `/api/owner/instances/{iid}/admins` (control
+  session or control key, `mcp_http`), so it is in `mcp.json`'s `http_only`.
+- Run `scripts/api_docs.sh` for the route table and the docs (both routes are
+  in `mcp.json`'s `http_only`: a transfer bundle is a binary stream).
+- **The app's own parts.** A part registered with `RegisterUserDataRecords`
+  moves with nothing more. A part registered as not copied stays behind with
+  its own reason. A part with its own `Copy` and no `Export` / `Import` is
+  left behind, listed in `not_transferred` as "not transferable yet", until
+  it has both. Those are the parts that need hand work: anything whose
+  records point at another part's, or live outside one bucket, or write
+  outside the database. For the `entries` part above:
+
+  ```go
+  func init() {
+  	models.RegisterUserData( models.UserData{ Name: "entries" , Copy: copyEntries , Export: exportEntries , Import: importEntries } )
+  }
+
+  // exportEntries writes one JSON object per entry. The records keep their
+  // own ids, which the import maps to new ones.
+  func exportEntries( tx *db.Tx , user *models.User , out *models.PartWriter ) ( err error ) {
+  	theirs := []*Entry{}
+  	err = tx.ForEach( db.BucketEntries , func() any { return &Entry{} } , func( _ []byte , item any ) bool {
+  		if entry := item.( *Entry ); entry.UserID == user.ID && entry.Deleted() == false { theirs = append( theirs , entry ) }
+  		return true
+  	} )
+  	for _ , entry := range theirs {
+  		if err == nil { err = out.Write( entry ) }
+  	}
+  	return
+  }
+
+  // importEntries reads them back: each points at its playlist's new id,
+  // from the id map the playlists part filled.
+  func importEntries( tx *db.Tx , user *models.User , in *models.PartReader , ids *models.IDMap , options models.CopyOptions ) ( report models.PartReport , err error ) {
+  	entry := &Entry{}
+  	for in.Next( entry ) {
+  		playlist , found := ids.GetID( "playlists" , entry.PlaylistID )
+  		if found == false {
+  			report.Skipped++ // its playlist was skipped as a clash
+  			continue
+  		}
+  		id , seq_err := tx.NextSequence( db.BucketEntries )
+  		if seq_err != nil {
+  			err = seq_err
+  			return
+  		}
+  		made := *entry
+  		made.ID , made.UserID , made.PlaylistID = id , user.ID , playlist
+  		if err = tx.Put( db.BucketEntries , encryption.Uint64ToBytes( id ) , &made ); err != nil { return }
+  		ids.SetID( "entries" , entry.ID , id )
+  		report.Copied++
+  	}
+  	return
+  }
+  ```
+
+  **A part that is never copied can still move (AUTH-87).** Records shared
+  inside one instance but owned by one person (a board) are registered with
+  `NotCopied` and no `Copy`, so a copy hands out no second owner, but given an
+  `Export` and an `Import` they move with their owner:
+  `models.RegisterUserData( models.UserData{ Name: "boards" , NotCopied:
+  "shared with the people on it" , Export: exportBoards , Import:
+  importBoards } )`. Copy-from still lists it under `not_copied`, mirrors
+  leave it out, and a transfer or move carries it. The house rule for what a
+  part's `Export` writes: what the account owns alone moves; what it owns and
+  shares is copied for it (the others keep the original); what others own
+  stays.
+
+  **Deleting an account that moved away (AUTH-89).** `POST
+  /api/admin/users/{user_id}/delete` (and its bulk twin, per item) takes
+  `{"moved": true}`; `models.DeleteMovedUser` then runs every part's `Left
+  func( tx , user ) error` inside the delete's transaction, before the
+  account goes, and the audit entry and `user.deleted` carry `moved: true`.
+  The move within one container always deletes this way. Without `moved`
+  nothing changes. `RegisterUserDataRecords` parts get a `Left` that removes
+  the account's records; themes and shortcuts clear theirs; files remove
+  their records, and their bytes once the delete commits (`Tx.OnCommit`, new
+  in `db.go`). A part without `Left` keeps the plain delete's behaviour. Give
+  each custom part with an `Export` a `Left` that removes what its `Export`
+  carried, by the same house rule: what the account owned alone goes; what
+  it owned and shared stays with the others (hand its ownership to one of
+  them); what others own stays.
+
+  `in.Next` stops at the end of the part or at a line that is not a JSON
+  object; the import checks `in.Err()` and the line count itself. A record
+  the part cannot take is refused with `models.BadBundle( "..." )` (400
+  `bad_bundle`), never skipped silently. Never write a credential or a
+  secret into a part.
+- **Test:** `go test ./server/routes -run 'Transfer|AnAccountMoves|AnImport|ClashModesOnImport|DryRunImport|BundleIsHeld|BundleCase|FilesMove|FailedImport|Move|Moved|NotCopied|MeSaysTheContract|ContractCheck'`
+  and `go test ./server/middleware` pass. Then export a real account,
+  import it into an empty account on another instance with `dry_run=true`
+  first, and check each part's counts and `not_transferred`.
+
 ## After 37994d2
 
 Two upgrades; the contract stays 4.

@@ -290,6 +290,117 @@ AUTH-57's parts.
   entries `mirror created` and `mirror deleted`, and the webhook events
   `mirror.created` and `mirror.deleted` (HOOK-4); a sync sends none.
 
+### Moving an account to another instance (capability `account_transfer`)
+
+What a person made in one instance carried into an account of another
+instance of the same app, the same server or not: what ProjectPortal's "Move
+to another instance" on one app account calls. AUTH-55's copy cannot do it:
+the two databases have different root keys (INST-11) and nothing refers across
+them. The portal relays: it reads the export from the source and sends it
+unchanged to the import on the target, so the two never talk to each other.
+Built on AUTH-57's parts. Within one container, `account_move` (INST-42)
+does the same in one call, without a bundle leaving the process.
+
+- **AUTH-79** `POST /api/admin/users/{user_id}/export` (body `{}`) and
+  `POST /api/admin/users/{user_id}/import?on_name_clash=&dry_run=` (body: an
+  export). Role ADMIN: a session, an admin key or the portal's service account
+  key. No MCP tools: the body is a binary stream, no use to an agent.
+  `/api/me` lists `account_transfer` whenever both routes exist; the contract
+  stays 4.
+- **AUTH-80** Refusals for both, in this order: 404 when the account does not
+  exist; 409 `conflict` when it is the owner, an owner seat (INST-21) or a
+  service account; 403 `owner_protected` / `owner_required` when AUTH-26
+  refuses the caller on it. Import adds, before any work: 400 `invalid` when
+  `on_name_clash` is not `suffix`, `merge` or `skip`, or `dry_run` is not
+  `true` or `false`; then, reading the bundle, 400 `bad_bundle`, 409
+  `format_unsupported`, 409 `app_mismatch`, 409 `unknown_part` (AUTH-82), and
+  413 `too_large` (AUTH-83).
+- **AUTH-81** The export is a **bundle**: a gzip'd tar,
+  `Content-Type: application/x-transfer+gzip`, streamed as it is made (never
+  built whole in memory or on disk), read from one consistent snapshot. Its
+  entries, in this order:
+  - `manifest.json` (Wire formats);
+  - `files/<file id>`: the plaintext bytes of each `ready`, not deleted file of
+    the account, opened with the source's keys, named by the source's file id;
+  - `parts/<part name>.jsonl`: one JSON object per line, one file per part
+    that is transferred, in registration order.
+
+  Never exported: sessions, API keys, login, invite and view links, webhooks,
+  mirrors, the password, the PIN, two-factor. Export changes nothing at the
+  source and writes the audit entry `user data exported` and the webhook event
+  `user.exported` (HOOK-4).
+- **AUTH-82** A bundle is well formed when: it is gzip and tar;
+  `manifest.json` is the first entry and parses; every other entry is a
+  regular file named `files/<id>` or `parts/<name>.jsonl` (no other path, no
+  `..`, no links, no directories, no name twice); every `files/` entry comes
+  before every `parts/` entry; each part file is a part the manifest lists,
+  each line a JSON object, and its line count is the manifest's `records`
+  (a part with none may leave its file out); and each `files/<id>` is named by
+  a record of the `files` part, its size that record's `size`. Anything else is 400 `bad_bundle`. A `format`
+  newer than the build reads is 409 `format_unsupported`; an `app` that is not
+  this app's slug is 409 `app_mismatch`; a part this app has not registered
+  (the source runs a newer build) is 409 `unknown_part`, its message naming
+  the part. The manifest checks run before anything else is read.
+- **AUTH-83** The import body is exempt from `server.body_limit_bytes`
+  (HTTP-6) and is read as a stream. Both the bytes received and the bytes
+  unpacked are capped at `transfer.max_bytes` (default 2 GiB): past either,
+  413 `too_large`. The account's file quota (FILE-22) does not apply, as for a
+  copy (AUTH-58); the instance's `storage_bytes` does (413 `instance_quota`,
+  INST-32).
+- **AUTH-84** Import runs every part in **one transaction** on the target's
+  database, as AUTH-57: all parts or none. The bytes of each file are sealed
+  under a new file id and a new file key into `uploads/` as they arrive, before
+  the transaction opens, so the writer is held only for the records; after the
+  commit they move into `storage/files/` (FILE-33). A failure at any point
+  removes every staged file. A file record whose bytes are not in the bundle is
+  skipped and counted, as a copy skips missing bytes.
+- **AUTH-85** Each record imported is new, owned by `user_id`, with a new id;
+  references between parts go through the id map, exactly as a copy
+  (AUTH-57). Names follow AUTH-59's `on_name_clash` (default `suffix`), the
+  suffix built from the manifest's `display_name`. Themes and shortcuts are
+  imported only into an account that has none of its own. The receiving
+  account is an existing one: the portal makes it first (from the manifest's
+  `account`) or picks one the person already has there, which is then merged
+  into.
+- **AUTH-86** Reply to an import (200, the same for a dry run):
+  `{dry_run, parts: [{name, imported, merged, skipped, clashes}],
+  not_transferred: [{name, reason}]}`, both arrays always present and in
+  registration order, `clashes` at most 50. `dry_run: true` reads the whole
+  bundle, runs every part and throws the transaction away: it writes nothing,
+  stages no bytes, sends no event and writes no audit entry. A real import
+  writes the audit entry `user data imported` and the webhook event
+  `user.imported` (HOOK-4).
+- **AUTH-87** A part leaves and enters an instance through an export and an
+  import function of its own beside its copy function (`12-structure.md`).
+  The common-case helper's parts and the template's own (`themes`,
+  `shortcuts`, `files`) have both. A part without them is not transferred and
+  is listed under `not_transferred` with the reason `not transferable yet`; a
+  part registered as not copied is listed with its own reason, unless it also
+  has an export and an import: then it moves and is still never copied. That
+  is for records shared inside one instance but owned by one person (a
+  board): copying would hand out a second owner, while a move takes the
+  owner's own along. Which records go is the part's choice; the house rule is
+  that what the account owns alone moves, what it owns and shares is copied
+  for it (the others keep the original), and what others own stays. Either way the
+  rest of the account still moves, and the manifest's `not_transferred` and
+  the import's say the same.
+- **AUTH-88** Moving is export, import, then delete. The source account is
+  deleted only by the caller, through the delete route (AUTH-24), and only
+  after the import answered 200; neither route deletes anything at the
+  source. A bundle holds the account's data in the clear: a relay MUST NOT
+  keep it once the import has answered.
+- **AUTH-89** Deleting an account that moved away: the delete route takes
+  `{"moved": true}` (sent by whoever relayed the move, after the import's
+  200; INST-45's delete always counts as moved). Then, in the delete's own
+  transaction and before the account goes, each part's optional **left**
+  function removes at the source what the move carried, by the same rule the
+  part's export used: what the account owned alone goes; what it owned and
+  shared stays with the others (the app hands its ownership to one of them);
+  what others own stays. The common-case helper's parts and the template's
+  own (`themes`, `shortcuts`, `files`, bytes included) remove the account's
+  records. A part without one keeps AUTH-24's behaviour. Without `moved` a
+  delete is unchanged. The audit entry and `user.deleted` carry `moved: true`.
+
 ### The owner
 
 The rules in this part describe one database. With instances
@@ -436,6 +547,27 @@ INST-26 adds `instance_admin` to the ladder.
 - Revocation reply (schema `Revoked`): `{"sessions", "login_links", "api_keys", "passwords"}` counts.
 - Routes: every route tagged `Sign-in`, `Account`, `Admin` (users) and
   `Invite links` in `api.json`, plus `POST /api/owner/users/{user_id}/password-access`.
+- Transfer bundle (AUTH-81) `manifest.json`, format 1:
+
+  ```json
+  {
+    "format": 1,
+    "app": "<slug>",
+    "exported_at": "<RFC 3339>",
+    "account": {"id": 12, "display_name": "Dad", "role": "user",
+                "username": "dad", "expires_at": null},
+    "parts": [{"name": "files", "records": 3}, {"name": "boards", "records": 4}],
+    "not_transferred": [{"name": "games", "reason": "shared with other players"}]
+  }
+  ```
+
+  `app` is the project slug (a build constant, `09-config.md`). `account.username`
+  is left out when the account has none (feature `passwords`). `parts` lists
+  every part that is transferred, in registration order, with its line count.
+  A line of `parts/<name>.jsonl` is the part's own record as the app keeps it,
+  opened (never sealed), with its source id; the `files` part's lines are file
+  records without `key`. A new optional field does not raise `format`;
+  removing a field or changing what one means does.
 
 ## State and flows
 
@@ -467,6 +599,7 @@ POST /api/login/password
 | Copying an account's data (AUTH-55..61) | `server/models/user_data.go` (`CopyUserData`, the registry), `user_data_files.go`; `server/routes/user_data.go` | `app/models/user_data.py`; `app/routes/user_data.py` |
 | View links (AUTH-62..68) | `server/models/view_link.go`; `server/routes/view_links.go`; the role cap and the hidden routes in `server/security/security.go` (`resolveSession`, `ViewLinkMayCall`) | `app/models/view_links.py`; `app/routes/view_links.py`; the same in `app/core/security.py` |
 | Mirrors (AUTH-69..76) | `server/models/mirror.go` (the engine, `MirrorPart`), `mirror_files.go`; `server/routes/mirrors.go`; job `mirrors` in `server/jobs/housekeeping.go` | `app/models/mirrors.py`, `mirror_files.py`; `app/routes/mirrors.py`; job `mirrors` in `app/core/jobs.py` |
+| Moving an account (AUTH-79..88) | `server/models/transfer.go` (bundle writer and reader, `ExportUserData`, `ImportUserData`), `transfer_files.go`; `server/routes/transfer.go` | `app/models/transfer.py`, `transfer_files.py`; `app/routes/transfer.py` |
 | Revoke / delete | `server/models/credentials.go` | `app/models/credentials.py` |
 | Invite links, PIN | `server/models/invite_link.go`, `pin.go`; `server/routes/join.go` | `app/models/invite_links.py`, `pins.py`; `app/routes/join.py` |
 | Passwords | `server/models/password.go`, `server/routes/passwords.go`; browser `static/js/password.js` | `app/models/passwords.py`, `app/routes/passwords.py`; same JS |
@@ -683,3 +816,16 @@ POST /api/login/password
   portal) only; the activity log keeps them from other admins too.
 - **Turning invite links off.** Someone who only ever signed in through an invite
   link needs a login link while `auth.invite_links` is off.
+- **A part moves only when the app says how (AUTH-87).** A record that points
+  at another, or at other people, cannot be guessed into a new database, so a
+  custom part needs its own export and import. Until it has them the rest of
+  the account still moves and the reply names what stayed, rather than the
+  whole move waiting for the slowest part.
+- **Bytes first, records second (AUTH-81, AUTH-84).** File bytes are the bulk
+  of a bundle. Sealing them into staging before the transaction opens keeps
+  bbolt's single writer free for the minutes a large upload takes; the records
+  that follow are small.
+- **Import into an existing account (AUTH-85).** The person may already have an
+  account in the other instance. Importing into it merges; a new account is one
+  ordinary create away, which keeps the role and owner ladder in the routes that
+  already enforce it.

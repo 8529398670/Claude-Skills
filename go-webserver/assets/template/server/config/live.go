@@ -283,6 +283,7 @@ func liveConfig( boot *Config , boot_file *File , file *File ) ( next *Config ) 
 	next.Files.QuotaBytesPerUser = int64( file.Files.QuotaBytesPerUser )
 	next.Files.AbandonedAfter = time.Duration( file.Files.AbandonedUploadHours ) * time.Hour
 	// <<< feature:files
+	next.Transfer.MaxBytes = file.Transfer.MaxBytes
 	// >>> feature:backups
 	next.Backups.Enabled = file.Backups.Enabled
 	next.Backups.Interval = time.Duration( file.Backups.IntervalHours ) * time.Hour

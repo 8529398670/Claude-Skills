@@ -25,6 +25,7 @@ async handler -- see run_in_threadpool in app/routes/helpers.py.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -34,6 +35,8 @@ from pathlib import Path
 from typing import Any , Callable , Iterator , Sequence
 
 from app.core import config , encryption , server_lock
+
+log = logging.getLogger( __name__ )
 
 # Bucket names. Add new ones here and to BUCKETS so their tables are created
 # at startup -- a table that only gets created on first write is an
@@ -354,15 +357,47 @@ class Store:
 
         It takes the write lock up front (BEGIN IMMEDIATE), so no other write
         interleaves with it. That is the point -- and the cost: keep slow work
-        (bcrypt, network calls) outside, because every other writer waits."""
+        (bcrypt, network calls) outside, because every other writer waits.
+
+        Transaction.after_commit queues work that must wait for the commit,
+        such as removing a deleted file's bytes: it runs once the transaction
+        has committed, and never if it rolled back."""
         with self._write() as connection:
-            yield Transaction( self , connection )
+            tx = Transaction( self , connection )
+            yield tx
+        for action in tx.committed:
+            try:
+                action()
+            except Exception:  # noqa: BLE001 -- the commit stands; what is left over is swept later
+                log.warning( "work after a commit failed" , exc_info=True )
+
+    @contextmanager
+    def reading( self ) -> Iterator[ "Transaction" ]:
+        """A read transaction with the same record API: every read inside it
+        sees the database as the first one did (WAL), and no writer waits for
+        it. For a long read that has to be consistent, such as an account's
+        export (app/models/transfer.py). It never writes; it is rolled back
+        at the end. The connection belongs to the thread that opened it."""
+        with self._connection() as connection:
+            connection.execute( "BEGIN" )
+            try:
+                yield Transaction( self , connection )
+            finally:
+                connection.execute( "ROLLBACK" )
 
 
 class Transaction:
     def __init__( self , store: Store , connection: sqlite3.Connection ) -> None:
         self._store = store
         self._connection = connection
+        # What after_commit queued, in order.
+        self.committed: list[ Callable[ [] , None ] ] = []
+
+    def after_commit( self , action: Callable[ [] , None ] ) -> None:
+        """Run action once this transaction has committed (Store.transaction),
+        never if it rolls back: for what is outside the database, such as a
+        file's bytes. A failure there is logged; the commit stands."""
+        self.committed.append( action )
 
     @property
     def store( self ) -> Store:

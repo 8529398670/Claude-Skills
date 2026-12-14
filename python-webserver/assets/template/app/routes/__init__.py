@@ -44,6 +44,7 @@ from app.core.live_reload import Watcher
 from app.core.static_files import StaticServer
 from app.routes import (
     account ,
+    account_move ,
     admin ,
     api_docs_md ,  # feature:openapi|mcp
     api_keys ,  # feature:api_keys
@@ -68,6 +69,7 @@ from app.routes import (
     shortcuts ,  # feature:shortcuts
     team ,
     themes ,  # feature:appearance
+    transfer ,
     two_factor ,  # feature:two_factor
     user_data ,
     view_links ,
@@ -175,6 +177,7 @@ class RequireLogs( Guard ):
 # Every module with declared routes, in the order the docs list ties.
 MODULES = [
     account ,
+    account_move ,
     admin ,
     api_docs_md ,  # feature:openapi|mcp
     api_keys ,  # feature:api_keys
@@ -199,6 +202,7 @@ MODULES = [
     shortcuts ,  # feature:shortcuts
     team ,
     themes ,  # feature:appearance
+    transfer ,
     two_factor ,  # feature:two_factor
     user_data ,
     view_links ,

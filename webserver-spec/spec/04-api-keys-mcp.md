@@ -219,8 +219,9 @@ one tool call at a time is too slow or a route has no tool.
   (`POST /api/admin/users/{user_id}/copy-from`, capability `user_data_copy`,
   MCP tool `admin_copy_user_data`; AUTH-55 to AUTH-61). It never copies to or
   from a service account, the owner or an owner seat (409). The same key may
-  make and revoke view links (AUTH-62) and set up, sync and end mirrors
-  (AUTH-69), under the same rules.
+  make and revoke view links (AUTH-62), set up, sync and end mirrors
+  (AUTH-69), and export and import an account (AUTH-79), under the same rules.
+  Export and import have no MCP tools (AUTH-79).
 - **KEY-30** `GET /api/owner/portal` lists service accounts with their live keys.
   All `/api/owner/portal*` routes are owner-only and SESSION_ONLY.
 - **KEY-38** The service account a control key makes inside a new instance
@@ -392,6 +393,7 @@ Routes a key may call that have **no tool** (`http_only`, each with a reason in
 | `POST /api/keys/self/revoke` | would end the MCP connection's own key |
 | `POST /api/portal/owner-login-link` | a way in as the owner is never an agent's tool |
 | `POST /api/files/{file_id}/chunks/{index}` | file bytes do not fit JSON messages |
+| `POST /api/admin/users/{user_id}/export`, `POST /api/admin/users/{user_id}/import` | a transfer bundle is a binary stream (AUTH-79) |
 | `GET /api/api.json`, `GET /api/api.md` | the API reference itself |
 | `GET /api/mcp.json`, `GET /api/mcp.md` | the MCP reference itself |
 | `GET /metrics` | scraped over HTTP |

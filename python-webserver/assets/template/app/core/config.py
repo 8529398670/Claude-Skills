@@ -254,6 +254,11 @@ class FilesSection:
 
 # <<< feature:files
 @dataclass
+class TransferSection:
+    max_bytes: int
+
+
+@dataclass
 class File:
     app: AppSection
     server: ServerSection
@@ -264,6 +269,7 @@ class File:
     metrics: MetricsSection  # feature:metrics
     webhooks: WebhooksSection  # feature:webhooks
     files: FilesSection  # feature:files
+    transfer: TransferSection
     docker: DockerSection
 
 
@@ -281,6 +287,7 @@ SECTIONS: dict[ str , type ] = {
     "metrics": MetricsSection ,  # feature:metrics
     "webhooks": WebhooksSection ,  # feature:webhooks
     "files": FilesSection ,  # feature:files
+    "transfer": TransferSection ,
     "docker": DockerSection ,
 }
 
@@ -520,6 +527,9 @@ class Config:
     instances: InstancesConfig = field( default_factory=InstancesConfig )
     webhooks: WebhooksConfig = field( default_factory=WebhooksConfig )  # feature:webhooks
     files: FilesConfig = field( default_factory=FilesConfig )  # feature:files
+    # transfer.max_bytes: the largest account transfer bundle an import reads,
+    # as sent and unpacked (app/models/transfer.py).
+    transfer_max_bytes: int = 2147483648
 
     # secret.key, beside config_file: the one file besides the app directory
     # that a backup must include. secret_created is true when this run
@@ -976,6 +986,7 @@ def validate( file: File ) -> list[ str ]:
         f"server.body_limit_bytes must be at least {FILE_CHUNK_BYTES} while files.enabled is on: that is the size of one piece of an upload" ,
     )
     # <<< feature:files
+    check( file.transfer.max_bytes > 0 , "transfer.max_bytes must be positive" )
 
     instances = file.instances
     check( instances.purge_after_days >= 1 , f"instances.purge_after_days must be at least 1, got {instances.purge_after_days}" )
@@ -1267,6 +1278,7 @@ def build_config( file: File , path: Path , paths: "Paths" , secret_key: str ) -
             uploads_dir=paths.app_dir / UPLOADS_DIR_NAME ,
         ) ,
         # <<< feature:files
+        transfer_max_bytes=file.transfer.max_bytes ,
         backups=BackupsConfig(
             enabled=file.backups.enabled ,  # feature:backups
             dir=paths.app_dir / BACKUPS_DIR_NAME ,

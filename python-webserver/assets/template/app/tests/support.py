@@ -80,6 +80,8 @@ def sample_value( key: Any ) -> Any:
         "docker.memory": "512m" ,
         "docker.cpus": "2" ,
         "docker.tmpfs_size": "32m" ,
+        # Past 2 GiB: this key takes the signed 64-bit range (CFG-30).
+        "transfer.max_bytes": 3221225472 ,
     }
     if key.path in special:
         return special[ key.path ]

@@ -534,9 +534,20 @@ but stay consistent with the patterns already there:
   side's copy of a record it points at); otherwise set `NotMirrored` to say
   why.
 
+  Moving an account to another instance or server (`POST
+  /api/admin/users/{id}/export` and `/import`, capability `account_transfer`,
+  AUTH-79 to AUTH-88, and within one container `POST
+  /api/owner/instances/{iid}/users/{id}/move`, capability `account_move`,
+  INST-42) uses the same parts too: a `RegisterUserDataRecords`
+  part moves with nothing more. A part with its own `Copy` moves only when its
+  `UserData` also has an `Export` (write each record with `out.Write`) and an
+  `Import` (read them back with `in.Next`, new ids, references through the id
+  map); until then it is listed in `not_transferred` as "not transferable
+  yet". `server/models/transfer.go` has the bundle format and its checks.
+
   `server/models/user_data.go` has the types, and `UPGRADING.md` a whole
-  `Copy`. Leaving a kind of record unregistered means a duplicate starts
-  without it.
+  `Copy` and a whole `Export` / `Import`. Leaving a kind of record unregistered
+  means a duplicate or a move starts without it.
 - **A change to a stored record's shape** (a field renamed, split, or given a
   new meaning) gets a step at the end of `migrations` in
   `server/db/migrate.go`, once the app has data anyone cares about. A new
@@ -797,7 +808,14 @@ this section points there.
   `server/routes/account.go`, which `webserver-upgrade status` reads.
   `handlers.capabilities()` in the same file lists the parts that are on.
 - The rules and routes are `server/models/portal.go` and
-  `server/routes/portal.go`.
+  `server/routes/portal.go`; the data routes the portal calls are
+  `server/routes/user_data.go` (copy), `mirrors.go`, `transfer.go` (an
+  account moved between instances or servers as a bundle, capability
+  `account_transfer`, whose import is the one body `server.body_limit_bytes`
+  does not hold; `transfer.max_bytes` does), and `account_move.go` (the same
+  export piped into the same import inside the process, between two
+  instances of one container, from control: capability `account_move`,
+  INST-42 to INST-46, `server/models/move.go`).
 - `server/routes/portal_conformance_test.go` runs every contract route four
   ways (the portal's key, a user key, a viewer key, the owner and another
   admin), and `error_codes_test.go` walks the route table for codes. Keep both

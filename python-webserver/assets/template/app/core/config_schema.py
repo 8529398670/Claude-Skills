@@ -47,6 +47,11 @@ MAX_STRING_LENGTH = 1000
 MAX_LIST_ITEMS = 100
 
 
+# Int keys whose values may pass the signed 32-bit range (CFG-30): byte
+# counts past 2 GiB.
+WIDE_INT_KEYS = frozenset( { "transfer.max_bytes" } )
+
+
 @dataclass( frozen=True )
 class KeySchema:
     path: str  # "server.port"
@@ -281,7 +286,8 @@ def coerce( key: KeySchema , value: Any ) -> Any:
             if value != int( value ):
                 raise bad( "a whole number" )
             value = int( value )
-        if not -( 1 << 31 ) <= value <= ( 1 << 31 ) - 1:
+        bits = 63 if key.path in WIDE_INT_KEYS else 31
+        if not -( 1 << bits ) <= value <= ( 1 << bits ) - 1:
             raise bad( "a whole number in range" )
         return value
     if key.type == "string":

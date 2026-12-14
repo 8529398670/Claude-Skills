@@ -320,6 +320,8 @@ screen.
     asks for it
 
   Without `instance.key` it opens only with this container's `secret.key`.
+  One account, rather than a whole instance, moves to another instance by
+  export and import (AUTH-79 to AUTH-88).
   The export never holds `secret.key`: that would open every instance.
   Exporting is audited in the control log.
 - **INST-38** Restoring one instance puts an export (INST-37) back into the
@@ -360,6 +362,45 @@ screen.
 - **INST-39** Each instance's `app.db` migrates on its own when it is first
   opened after an upgrade, with its own pre-migration copy (DATA
   migrations). `control.db` has its own migration list.
+
+### Moving an account between instances (capability `account_move`)
+
+- **INST-42** `POST /api/owner/instances/{iid}/users/{user_id}/move` (the
+  owner's control session or a control key) moves one account of instance
+  `iid`, with what it made, into instance `to_iid` of the same container.
+  Body `{to_iid, into_user_id?, on_name_clash?, dry_run?, keep_source?}`.
+  It is AUTH-79's export piped straight into AUTH-79's import inside the
+  process: the same bundle, never written to disk or sent anywhere, so every
+  rule of AUTH-81 to AUTH-87 holds (new ids through the id map, names by
+  `on_name_clash`, files sealed again under the target's keys, all parts in
+  one target transaction, `not_transferred`), except that `transfer.max_bytes`
+  does not apply. This is the move ProjectPortal uses when both instances are
+  in one container; the export and import routes are for two containers.
+- **INST-43** The receiving account is `into_user_id` when given (merged
+  into, AUTH-85); otherwise the move creates it in the target, in the same
+  transaction as the import, with the source's `display_name`, `role`,
+  `expires_at` and, when it has one, `username`. Never copied: as AUTH-81.
+- **INST-44** Refusals, in this order, before anything is written: 404 when
+  `iid`, `to_iid` or either account does not exist; 400 `invalid` when
+  `to_iid` is `iid`, or `on_name_clash` is not `suffix`, `merge` or `skip`;
+  503 `instance_offline` / 410 `instance_purged` for either instance that is
+  not active (an archived one is 409 `conflict`); 409 `owner_seat` when either
+  account is a seat, 409 `conflict` when either is a service account; 409
+  `instance_full` when a new account would pass `max_accounts`; 409
+  `conflict` when the username is taken in the target; then the import's own
+  (413 `instance_quota`, 409 `unknown_part` cannot happen inside one build).
+- **INST-45** Unless `keep_source`, the source account is deleted (AUTH-24)
+  after the target transaction commits, in a transaction of its own; if that
+  delete fails the reply still answers 200 with `source_deleted: false`, and
+  the account is in both places until the caller deletes it. `dry_run` runs
+  the import and throws it away, creates nothing and deletes nothing.
+- **INST-46** Reply (200): `{dry_run, user_id, created, source_deleted,
+  parts: [{name, imported, merged, skipped, clashes}], not_transferred:
+  [{name, reason}]}`. `user_id` is the receiving account (0 on a dry run that
+  would create one). The control log gets `account moved` with both iids and
+  both account ids; the source writes `user data exported` and the target
+  `user data imported`, and their webhooks fire as AUTH-81 and AUTH-86 say.
+  `/api/me` lists `account_move` whenever the route exists.
 
 ### Moving a pre-instance app
 
@@ -402,7 +443,7 @@ cookie: seal("<scope>.<id>.<secret>")
 `"instance": {"id", "name"?}`. `name` is there only for the seat: nobody
 else in an instance learns what the owner calls it. `role` and
 `account_role` may now be `instance_admin`, and `kind` may be `owner`.
-`capabilities` adds `"instances"`, and `"instance_admin_sign_in"` while API
+`capabilities` adds `"instances"`, `"account_move"` (INST-42), and `"instance_admin_sign_in"` while API
 keys and `auth.portal` are on. `contract` is 4.
 
 Owner routes, for the owner's control session unless marked:
@@ -420,6 +461,7 @@ Owner routes, for the owner's control session unless marked:
 | `POST /api/owner/instances/{iid}/admins` (or a control key) | `{user_id, on}` | `{"ok": true}`. `on: false` makes them an admin. 409 for the seat, 403 for a service account, 404 for no such account, 503 `instance_offline` |
 | `POST /api/owner/instances/{iid}/enter` (owner session) | | `{"login_path"}`, one use, 60 seconds; 503 `instance_offline` while it is restored |
 | `POST /api/owner/control` (seat session) | | `{"login_path"}`, one use, 60 seconds; 404 to anyone but the seat |
+| `POST /api/owner/instances/{iid}/users/{user_id}/move` (or a control key) | `{to_iid, into_user_id?, on_name_clash?, dry_run?, keep_source?}` | INST-46; refusals INST-44 |
 | `POST /api/owner/instances/{iid}/export` (owner session) | `{include_key?}` | the archive (`application/gzip`, INST-37); 404 unknown, 410 `instance_purged` |
 | `GET /api/owner/storage` | | `{"disk_free_bytes"?, "disk_total_bytes"?, "instances": [{iid, bytes}]}`. `bytes` is the whole instance folder: database, files and log. Purged instances are left out. |
 | `POST /api/owner/instances/legacy-credentials/end` | | `{"ok": true}`. It cannot be turned back on; whether it is on is in `GET /api/owner/instances`. |

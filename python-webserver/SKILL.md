@@ -553,10 +553,25 @@ but stay consistent with the patterns already there:
   `sync.other(part, id)` finds the other side's copy of a record it points
   at); otherwise pass `not_mirrored="reason"`.
 
+  Moving an account to another instance or server (`POST
+  /api/admin/users/{id}/export` and `/import`, capability `account_transfer`,
+  AUTH-79 to AUTH-88, and within one container `POST
+  /api/owner/instances/{iid}/users/{id}/move`, capability `account_move`,
+  INST-42) uses the same parts too: a `register_user_data_records`
+  part moves with nothing more. A part with its own copy function moves only
+  when it is also registered with `export=` (write each record with
+  `out.write`) and `import_=` (read them back from the reader, new ids,
+  references through the id map); until then it is listed in
+  `not_transferred` as "not transferable yet". `app/models/transfer.py` has
+  the bundle format and its checks. Deleting the source afterwards with
+  `{"moved": true}` (AUTH-89) runs each part's `left=`, which removes what
+  its export carried; the records helper's parts and the template's own have
+  one, and a custom part without it keeps its records past the delete.
+
   `app/models/user_data.py` has the types, and the skill's own `UPGRADING.md` a whole copy
-  function. The module that registers must be imported at startup (a model
-  a route module imports is). Leaving a kind of record unregistered means a
-  duplicate starts without it.
+  function and a whole export / import pair. The module that registers must
+  be imported at startup (a model a route module imports is). Leaving a kind
+  of record unregistered means a duplicate or a move starts without it.
 - **A change to a stored record's shape** (a field renamed, split, or given a
   new meaning) gets a step at the end of `MIGRATIONS` in `app/core/db.py`, once
   the app has data anyone cares about. A new optional field or a new bucket
@@ -804,7 +819,14 @@ this section points there.
 - `GET /api/me` answers `"contract": 4`: `PORTAL_CONTRACT` in
   `app/routes/account.py`, which `webserver-upgrade status` reads.
   `capabilities()` in the same file lists the parts that are on.
-- The rules and routes are `app/models/portal.py` and `app/routes/portal.py`.
+- The rules and routes are `app/models/portal.py` and `app/routes/portal.py`;
+  the data routes the portal calls are `app/routes/user_data.py` (copy),
+  `mirrors.py`, `transfer.py` (an account moved between instances or
+  servers as a bundle, capability `account_transfer`, whose import is the one
+  body `server.body_limit_bytes` does not hold; `transfer.max_bytes` does),
+  and `account_move.py` (the same move between two instances of this
+  container in one control call, capability `account_move`, INST-42 to
+  INST-46).
 - `app/tests/test_portal_conformance.py` runs every contract route four ways
   (the portal's key, a user key, a viewer key, the owner and another admin),
   and `test_error_codes.py` walks the route table for codes. Keep both as they

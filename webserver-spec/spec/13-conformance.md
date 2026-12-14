@@ -33,6 +33,8 @@ port re-creates.
 | `webhook_cases.json` | `server/webhooks/webhook_cases.json` | `app/tests/webhook_cases.json` | `signatures`: exact `t=<ts>,v1=<hex>` header for a secret, timestamp and body; `blocked` / `allowed` / `urls`: which webhook target addresses are refused (see `08-background.md`) |
 | `yaml_edit_cases.json` | `server/config/testdata/yaml_edit_cases.json` | `app/tests/yaml_edit_cases.json` | Comment-preserving in-place edits of config.yaml: each case is `{name, input, edits:[{path, value}], deletes?, output}`, or `error` instead of `output` for an edit that must be refused (see `09-config.md`) |
 
+| `transfer_cases.json` | `server/models/testdata/transfer_cases.json` | `app/tests/transfer_cases.json` | Bundles each template must read the same way, written as entry lists the test packs into a tar.gz (`{{app}}` is replaced by the app's slug): a well-formed bundle with a `files` part, one file with its bytes and one without (both import it to the same counts and names); and the malformed ones (a `../` path, a link entry, `manifest.json` not first, a file no record names, a size that does not match, an unknown part, a newer `format`, another `app`), each with the code it must be refused with. A Go export read by the Python import, and back, is how the two prove one format |
+
 Vectors kept inside one template's tests only: the subkey derivation
 (`server/encryption/subkey_test.go`, Go). A port SHOULD reproduce it; moving it
 into a shared JSON file is an open question.
@@ -57,6 +59,7 @@ from this table; the third column is where the behavior is specified.
 | Invite links, PINs, name matching | `routes/invite_links_test.go`, `models/invite_link_test.go` | `test_invite_links.py` | 03 |
 | Guess limiter | `models/attempts_test.go` | `test_attempts.py` | 03 |
 | Copying an account's data, view links, mirrors (AUTH-55..76) | `routes/user_data_test.go`, `user_data_files_test.go`, `view_links_test.go`, `mirrors_test.go`, `mirror_files_test.go` | `test_user_data.py`, `test_user_data_files.py`, `test_view_links.py`, `test_mirrors.py`, `test_mirror_files.py` | 03 |
+| Moving an account between instances (AUTH-79..88, FILE-33) | `routes/transfer_test.go`, `transfer_files_test.go`; the bundle vectors in `transfer_cases.json` | `test_transfer.py`, `test_transfer_files.py`, same vectors | 03, 06 |
 | Admin user routes, owner ladder | `routes/admin_test.go`, `routes/actor_audit_test.go` | `test_admin_users.py`, `test_actor_audit.py` | 03 |
 | API keys, lineage, minting, rotation | `routes/api_keys_test.go`, `key_lineage_test.go`, `key_rotation_test.go`, `agent_keys_test.go` | `test_api_keys.py`, `test_key_lineage.py`, `test_key_minting.py`, `test_key_rotation.py`, `test_agent_keys.py` | 04 |
 | MCP, and every key route has a tool | `routes/mcp_test.go`, `mcp_parity_test.go`, `bulk_mcp_test.go`, `mcp_validation_test.go` | `test_mcp_parity.py` | 04 |
@@ -84,6 +87,7 @@ from this table; the third column is where the behavior is specified.
 | Control socket | `control/control_test.go` | (none: no socket) | 11 |
 | Instances: isolation walk over every route and tool, crypto binding, unknown-scope answers | `routes/instances_isolation_test.go`, `instances/instances_test.go` | `test_instances_isolation.py`, `test_instances.py` | 14 |
 | Instances: ladder, owner console, seat, limits, overrides | `routes/owner_instances_test.go`, `routes/instance_ladder_test.go`, `routes/instance_admin_test.go` | `test_owner_instances.py`, `test_instance_ladder.py`, `test_instance_admin.py` | 14 |
+| Instances: moving one account to another instance (INST-42..46) | `routes/account_move_test.go` | `test_account_move.py` | 14, 03 |
 | Instances: export and restoring one instance | `backup/restore_instance_test.go`, `routes/instances_isolation_test.go` (503 while offline) | `test_restore_instance.py` | 14 |
 | Instances: moving a pre-instance database, legacy credentials | `instances/instances_test.go` (the `Moving...`, `Old...`, `Legacy...` tests), `routes/legacy_use_test.go` | `test_instances.py` (the same cases) | 14 |
 

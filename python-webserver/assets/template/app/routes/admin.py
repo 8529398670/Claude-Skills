@@ -561,6 +561,10 @@ def set_user_expiry( request: Request , body: SetUserExpiry ) -> SetUserExpiryRe
     return SetUserExpiryReply( ok=True , expires_at=to_iso( expires_at ) )
 
 
+class DeleteUser( UserIDPath ):
+    moved: Annotated[ bool , Meta( description="true once the account moved to another instance and the import there answered: each kind of record then removes here what the move took along (AUTH-89)." ) ] = False
+
+
 class DeleteUserReply( Reply ):
     ok: bool
     removed: Revoked
@@ -575,7 +579,7 @@ class DeleteUserReply( Reply ):
     "an admin; nobody deletes the owner or themselves." ,  # feature:mcp
     mcp="admin_delete_user" , destructive=True ,  # feature:mcp
 )
-def delete_user( request: Request , body: UserIDPath ) -> DeleteUserReply:
+def delete_user( request: Request , body: DeleteUser ) -> DeleteUserReply:
     """Remove an account for good, together with every session, login link,
     and API key it held. Disabling is the reversible version; this is for an
     account that should not exist at all.
@@ -584,7 +588,7 @@ def delete_user( request: Request , body: UserIDPath ) -> DeleteUserReply:
     transaction. An admin-scoped API key may do it too, and the MCP tool is
     marked destructive so a client asks first."""
     try:
-        removed = credentials.delete_user( get_store( request ) , body.user_id , actor_from( request ).user.id )
+        removed = credentials.delete_user( get_store( request ) , body.user_id , actor_from( request ).user.id , moved=body.moved )
     except credentials.SelfDeleteError:
         raise Refused( 400 , "you cannot delete your own account" ) from None
     except credentials.OwnerProtectedError:
@@ -593,8 +597,11 @@ def delete_user( request: Request , body: UserIDPath ) -> DeleteUserReply:
         raise Refused( 403 , "only the owner can delete an admin account" , code=CODE_OWNER_REQUIRED ) from None
     if removed is None:
         raise Refused( 404 , "no such user" )
-    audit( request , KIND_ADMIN , "user deleted" , { "user_id": body.user_id } )
-    request.app.state.webhooks.emit( get_store( request ) , webhooks.EVENT_USER_DELETED , { "user_id": body.user_id } , actor=webhook_actor( request ) )  # feature:webhooks
+    detail: dict[ str , Any ] = { "user_id": body.user_id }
+    if body.moved:
+        detail[ "moved" ] = True
+    audit( request , KIND_ADMIN , "user deleted" , detail )
+    request.app.state.webhooks.emit( get_store( request ) , webhooks.EVENT_USER_DELETED , detail , actor=webhook_actor( request ) )  # feature:webhooks
     return DeleteUserReply( ok=True , removed=msgspec.convert( removed.to_dict() , Revoked ) )
 
 

@@ -28,6 +28,8 @@ class Discovery( RoutesTestCase ):
         self.assertIn( "user_data_copy" , me[ "capabilities" ] )
         self.assertIn( "view_links" , me[ "capabilities" ] )
         self.assertIn( "user_data_mirror" , me[ "capabilities" ] )
+        self.assertIn( "account_transfer" , me[ "capabilities" ] )
+        self.assertIn( "account_move" , me[ "capabilities" ] )
         # >>> feature:api_keys
         self.set_config( api_keys_enabled=True )
         _ , me = self.call( "GET" , "/api/me" , cookie=self.user_cookie )

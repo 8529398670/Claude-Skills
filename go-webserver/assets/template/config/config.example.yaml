@@ -345,6 +345,13 @@ files:
   # An upload that has had nothing new for this long is removed.
   abandoned_upload_hours: 24       # [live]
 
+# Moving one account to another instance of this app (ProjectPortal's "Move to
+# another instance"): the portal exports a bundle here and imports it there.
+transfer:
+  # The largest bundle an import reads, in bytes, both as sent and unpacked.
+  # It is exempt from server.body_limit_bytes. 2147483648 is 2 GiB.
+  max_bytes: 2147483648            # [live]
+
 # [scripts] Read by docker/run.sh, which applies a change the next time it
 # runs. Edit these on the host: inside the container they are read-only.
 docker:

@@ -29,6 +29,14 @@ CODE_INSTANCE_OFFLINE = "instance_offline"  # 503: the instance is being restore
 CODE_INSTANCE_PURGED = "instance_purged"  # 410: the instance was deleted for good
 CODE_TWO_FACTOR_NEEDED = "two_factor_needed"  # 403: the owner must turn two-factor on first
 
+# Moving an account to another instance (spec AUTH-80): what is wrong with a
+# transfer bundle an import was sent.
+CODE_BAD_BUNDLE = "bad_bundle"  # 400: not a well-formed bundle
+CODE_FORMAT_UNSUPPORTED = "format_unsupported"  # 409: a bundle format newer than this build reads
+CODE_APP_MISMATCH = "app_mismatch"  # 409: another app's bundle
+CODE_UNKNOWN_PART = "unknown_part"  # 409: a part this app has not registered
+CODE_TOO_LARGE = "too_large"  # 413: past transfer.max_bytes, as sent or unpacked
+
 # The whole list, in the contract's order.
 ERROR_CODES = (
     CODE_NOT_AUTHENTICATED , CODE_NOT_ADMIN , CODE_VIEW_ONLY , CODE_SESSION_ONLY , CODE_OWNER_REQUIRED ,
@@ -36,6 +44,7 @@ ERROR_CODES = (
     CODE_CONFLICT , CODE_RATE_LIMITED , CODE_FORBIDDEN , CODE_MAINTENANCE ,
     CODE_OWNER_SEAT , CODE_INSTANCE_FULL , CODE_INSTANCE_QUOTA , CODE_INSTANCE_OFFLINE , CODE_INSTANCE_PURGED ,
     CODE_TWO_FACTOR_NEEDED ,
+    CODE_BAD_BUNDLE , CODE_FORMAT_UNSUPPORTED , CODE_APP_MISMATCH , CODE_UNKNOWN_PART , CODE_TOO_LARGE ,
 )
 
 

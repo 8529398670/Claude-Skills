@@ -32,6 +32,10 @@ EVENT_USER_DELETED = "user.deleted"
 # POST /api/admin/users/{user_id}/copy-from (app/models/user_data.py), never on a
 # dry run.
 EVENT_USER_DATA_COPIED = "user.data_copied"
+# The export and import routes of moving an account (app/routes/transfer.py);
+# an import's never on a dry run.
+EVENT_USER_EXPORTED = "user.exported"
+EVENT_USER_IMPORTED = "user.imported"
 # The mirror routes (app/routes/mirrors.py). A sync sends nothing: it runs
 # every 30 seconds.
 EVENT_MIRROR_CREATED = "mirror.created"
@@ -54,6 +58,8 @@ EVENTS = [
     EVENT_USER_DISABLED ,
     EVENT_USER_DELETED ,
     EVENT_USER_DATA_COPIED ,
+    EVENT_USER_EXPORTED ,
+    EVENT_USER_IMPORTED ,
     EVENT_MIRROR_CREATED ,
     EVENT_MIRROR_DELETED ,
     EVENT_API_KEY_CREATED ,

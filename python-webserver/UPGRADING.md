@@ -4,6 +4,187 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After be179bf
+
+One upgrade; the contract stays 4.
+
+**Upgrade `account-transfer`: move an account to another instance or server (`POST /api/admin/users/{user_id}/export` and `/import`, capability `account_transfer`), or to another instance of the same container in one call (`POST /api/owner/instances/{iid}/users/{user_id}/move`, capability `account_move`).**
+Needs: `user-data-copy`. It is core (its files part comes and goes with the files feature).
+Marks: `"account_transfer"`, `"account_move"`, `left_records`, `after_commit`, `export_user_data`, `import_user_data`, `PartWriter`, `PipedBundle`, `EVENT_USER_EXPORTED`, `transfer:`
+Files: `app/models/transfer.py` (new), `app/models/transfer_files.py` (new, whole-file feature:files),
+`app/routes/transfer.py` (new), `app/tests/test_transfer.py` (new),
+`app/models/account_move.py` (new), `app/routes/account_move.py` (new), `app/tests/test_account_move.py` (new),
+`app/tests/test_transfer_files.py` (new, whole-file feature:files),
+`app/tests/transfer_cases.json` (new, shared with go-webserver byte for byte),
+`app/models/user_data.py`, `app/models/webhooks.py`, `app/core/db.py`, `app/core/error_codes.py`,
+`app/apidocs/__init__.py`, `app/core/config.py`, `app/core/config_live.py`, `config/defaults.yaml`,
+`config/config.example.yaml`, `app/routes/__init__.py`, `app/routes/account.py`,
+`app/tests/test_portal_contract.py`, `app/tests/test_portal_conformance.py`, `app/routes/logs.py`,
+`app/core/config_schema.py`, `app/tests/support.py`, `app/models/credentials.py`, `app/routes/admin.py`,
+`scripts/contract_check.sh`, the generated docs
+
+The export streams one account's data as a gzip'd tar (`manifest.json`,
+then `files/<id>`, then `parts/<name>.jsonl`) from one read snapshot; the
+import reads that bundle into an existing account on another instance or
+server, in one write transaction, with `on_name_clash` and `dry_run` as the
+copy has them (spec AUTH-79 to AUTH-88, FILE-33). ProjectPortal uses it only
+while `/api/me` lists `account_transfer`, so an app without it keeps
+working: the portal just cannot move accounts there. Within one container
+the portal calls the move instead while `/api/me` lists `account_move`
+(spec INST-42 to INST-46).
+
+- Copy the nine new files from the template as they are (cut
+  `transfer_files.py` and `test_transfer_files.py` in an app without
+  `files`, and the `# feature:...` lines of the tests with their features).
+  `transfer` goes in both the import list and `MODULES` of
+  `app/routes/__init__.py`, after `themes`, and `account_move` after
+  `account`.
+- `db.py`: `Store.reading()`, a read snapshot (the export's).
+- `user_data.py`: `UserData` gains `export` and `import_`, `transferable()`
+  and `not_transferred()`; `ExportFunction`, `ImportFunction` and
+  `NOT_TRANSFERABLE` are new. `register_user_data( name , copy , * ,
+  export=None , import_=None , mirror=None , not_mirrored="" )`: everything
+  after `copy` is keyword-only now, so a call that passed `mirror`
+  positionally names it. `template_parts()` gives themes `export=export_themes ,
+  import_=import_themes`, shortcuts `export_shortcuts` / `import_shortcuts`,
+  files `export_files` / `import_files` (from `transfer_files`, inside the
+  `feature:files` block). `register_user_data_records` sets `export` and
+  `import_`; its copy is split so the import shares `add_records`.
+- `webhooks.py`: `EVENT_USER_EXPORTED = "user.exported"`,
+  `EVENT_USER_IMPORTED = "user.imported"`, after `EVENT_USER_DATA_COPIED`
+  in both places (`# feature:webhooks` app only).
+- `error_codes.py`: `CODE_BAD_BUNDLE`, `CODE_FORMAT_UNSUPPORTED`,
+  `CODE_APP_MISMATCH`, `CODE_UNKNOWN_PART`, `CODE_TOO_LARGE`, appended to
+  `ERROR_CODES`; `apidocs/__init__.py`: the same five in `ErrorReply.code`
+  after `"forbidden"`, and `BINARY_TYPES` so `application/x-transfer+gzip`
+  documents as binary.
+- `config.py` / `config_live.py`: `transfer.max_bytes`
+  (`TransferSection`, `Config.transfer_max_bytes`, default 2 GiB, must be
+  positive, live). `config_schema.py`: `WIDE_INT_KEYS`, so the Settings
+  screen takes this key in the signed 64-bit range (CFG-30), and
+  `tests/support.py` samples it at 3221225472. `defaults.yaml` and `config.example.yaml`: the
+  `transfer:` section after `files:`.
+- The import's body is exempt from `server.body_limit_bytes` (HTTP-6): its
+  route nests a `RequestBodyLimitMiddleware` with no limit (the
+  `StreamedBody` guard in `routes/transfer.py`) and reads `request.stream()`
+  against `transfer.max_bytes` itself. Nothing changes in `main.py`.
+- `account.py`: `found.append( "account_transfer" )` then
+  `found.append( "account_move" )` last in `capabilities()`, and the
+  description ends `..., user_data_mirror, account_transfer, account_move.`
+  `test_portal_contract.py` asserts both are listed. `contract_check.sh`: the
+  PASS / WARN `account transfer:` and `account move:` lines after the
+  `mirrors:` ones; `test_portal_conformance.py` checks for both PASS lines.
+- **The move within one container** (INST-42 to INST-46).
+  `transfer.py`: `ExportStream.close()` (stop, then wait for the thread to
+  give its read snapshot back), `PipedBundle` (an `ExportStream` read as a
+  file), and `import_user_data( ... , into= )`, which answers the receiving
+  account inside the import's transaction. `account_move.py` runs INST-44's
+  refusals in order, then the export in its own thread piped into the
+  import with no size cap; without `into_user_id` the account is made in the
+  import's transaction (display name, role, expiry, username); after the
+  commit the source is deleted in a transaction of its own unless
+  `keep_source`. Either side failing closes the other. The route,
+  `routes/account_move.py`, is guarded as `POST
+  /api/owner/instances/{iid}/admins` is (`RequireControl`,
+  `RequireOwnerOrControlKey`, `mcp_http` for the control key). `logs.py`:
+  `audit` and `audit_as` take `scope=`, so the move writes `user data
+  exported` (and `user deleted`, or `moved account not deleted`) to the
+  source's log, `user data imported` to the target's, and `account moved`
+  to control's. Nothing is logged or sent on a dry run.
+- Run `scripts/api_docs.sh` for the docs (both routes are in `mcp.json`'s
+  `http_only`: a transfer bundle is a binary stream).
+- **The app's own parts.** A part registered with
+  `register_user_data_records` moves with nothing more. A part registered
+  with `register_user_data_not_copied` stays behind with its own reason. A
+  part with its own copy function and no `export=` / `import_=` is left
+  behind, listed in `not_transferred` as "not transferable yet", until it
+  has both. Those are the parts that need hand work: anything whose records
+  point at another part's, or live outside one bucket, or write outside the
+  database. For the `entries` part above:
+
+  ```python
+  from app.models.transfer import BadBundleError
+
+
+  def export_entries( tx: Transaction , user: User , out: Any ) -> None:
+      """One JSON object per entry. The records keep their own ids, which
+      the import maps to new ones."""
+      for _ , entry in tx.all( BUCKET_ENTRIES ):
+          if entry[ "user_id" ] == user.id and entry.get( "deleted_at" ) is None:
+              out.write( entry )
+
+
+  def import_entries( tx: Transaction , user: User , reader: Any , ids: IDMap , options: CopyOptions ) -> PartReport:
+      """Reads them back: each points at its playlist's new id, from the id
+      map the playlists part filled."""
+      report = PartReport()
+      for entry in reader:
+          if not isinstance( entry.get( "playlist_id" ) , int ):
+              raise BadBundleError( "entries: an entry without a playlist" )
+          playlist = ids.get( "playlists" , entry[ "playlist_id" ] )
+          if playlist is None:
+              report.skipped += 1  # its playlist was skipped as a clash
+              continue
+          new_id = tx.next_sequence( BUCKET_ENTRIES )
+          tx.put( BUCKET_ENTRIES , new_id , { **entry , "id": new_id , "user_id": user.id , "playlist_id": playlist } )
+          ids.set( "entries" , entry[ "id" ] , new_id )
+          report.copied += 1
+      return report
+
+
+  register_user_data( "entries" , copy_entries , export=export_entries , import_=import_entries )
+  ```
+
+  `reader` yields each line as a dict and refuses (400 `bad_bundle`) a line
+  that is not a JSON object; the import checks the line count itself. A
+  record the part cannot take is refused with `BadBundleError( "..." )`,
+  never skipped silently. Nothing is written to disk by a part on a dry run
+  (`options.dry_run`): the whole transaction is rolled back after. Never
+  write a credential or a secret into a part.
+- **A part never copied that still moves** (AUTH-87). Records shared inside
+  one instance but owned by one person (a board in a todo app) are
+  registered as not copied, so a copy never hands out a second owner, and
+  may still move with their owner:
+  `register_user_data_not_copied( "boards" , "shared with the team" ,
+  export=export_boards , import_=import_boards )`. Copy-from keeps listing
+  it under `not_copied`, a mirror leaves it out, and an export, import or
+  move takes it along (it is not in `not_transferred`). Which records go is
+  the part's choice; the house rule is that what the account owns alone
+  moves, what it owns and shares is copied for it (the others keep the
+  original), and what others own stays. `user_data.py`: `transferable()` no
+  longer needs a copy function, `not_transferred()` is empty for any part
+  that moves, and `register_user_data_not_copied` takes keyword-only
+  `export` and `import_`.
+- **Deleting an account that moved away** (AUTH-89). `POST
+  /api/admin/users/{user_id}/delete` takes `{"moved": true}` (and the bulk
+  delete per item): whoever relayed a move sends it after the import's 200,
+  and the move's own source delete (INST-45) always counts as moved. Then
+  each part's `left( tx , user )` runs inside the delete's transaction,
+  before the account goes, and removes what the part's export carried. The
+  audit entry and `user.deleted` carry `moved: true`; without it a delete
+  is unchanged. `register_user_data` and `register_user_data_not_copied`
+  take `left=`; `register_user_data_records` parts and the template's own
+  have one (themes and shortcuts clear the account's own; files removes its
+  records, and their bytes once the delete has committed, through the new
+  `Transaction.after_commit` in `db.py`). `credentials.delete_user` takes
+  `moved=`. A custom part with no `left` keeps AUTH-24's behaviour (its
+  records outlive the account). Write one by the same house rule as its
+  export: what the account owned alone goes, what it owned and shared stays
+  with the others (hand its ownership to one of them), what others own
+  stays. For the `entries` part above:
+
+  ```python
+  def left_entries( tx: Transaction , user: User ) -> None:
+      tx.delete_where( BUCKET_ENTRIES , lambda _key , entry: entry[ "user_id" ] == user.id )
+
+
+  register_user_data( "entries" , copy_entries , export=export_entries , import_=import_entries , left=left_entries )
+  ```
+- **Test:** `python -m unittest app.tests.test_transfer app.tests.test_account_move app.tests.test_portal_contract app.tests.test_portal_conformance app.tests.test_config_schema`
+  passes (plus `app.tests.test_transfer_files` with `files`). Then export a
+  real account, import it into an empty account on another instance with
+  `dry_run=true` first, and check each part's counts and `not_transferred`.
+
 ## After 37994d2
 
 Three upgrades; the contract stays 4.

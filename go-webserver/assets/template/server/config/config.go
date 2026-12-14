@@ -121,6 +121,7 @@ type File struct {
 	Metrics MetricsSection `yaml:"metrics"` // feature:metrics
 	Webhooks WebhooksSection `yaml:"webhooks"` // feature:webhooks
 	Files    FilesSection    `yaml:"files"` // feature:files
+	Transfer TransferSection `yaml:"transfer"`
 	Docker DockerSection `yaml:"docker"`
 	Build  BuildSection  `yaml:"build"`
 }
@@ -232,6 +233,10 @@ type FilesSection struct {
 	AbandonedUploadHours int  `yaml:"abandoned_upload_hours"`
 }
 // <<< feature:files
+
+type TransferSection struct {
+	MaxBytes int64 `yaml:"max_bytes"`
+}
 
 type DockerSection struct {
 	Image       string `yaml:"image"`
@@ -474,6 +479,9 @@ type Config struct {
 	// Files is how uploads are limited; see models/file.go.
 	Files FilesConfig
 	// <<< feature:files
+	// Transfer is how large an account transfer bundle may be; see
+	// models/transfer.go.
+	Transfer TransferConfig
 
 	// file and raw are what this was built from, for NewHolder.
 	file *File
@@ -540,6 +548,13 @@ type FilesConfig struct {
 	UploadsDir string
 }
 // <<< feature:files
+
+// TransferConfig is config.yaml's transfer section, resolved.
+type TransferConfig struct {
+	// MaxBytes is the most an import reads of a bundle, both as sent and
+	// as unpacked.
+	MaxBytes int64
+}
 
 // >>> feature:webhooks
 // WebhooksConfig is config.yaml's webhooks section, resolved.
@@ -881,6 +896,7 @@ func ( file *File ) Validate() ( err error ) {
 	check( file.Files.AbandonedUploadHours > 0 , "files.abandoned_upload_hours must be positive" )
 	check( file.Files.Enabled == false || server.BodyLimitBytes >= FileChunkBytes , "server.body_limit_bytes must be at least %d while files.enabled is on: that is the size of one piece of an upload" , FileChunkBytes )
 	// <<< feature:files
+	check( file.Transfer.MaxBytes > 0 , "transfer.max_bytes must be positive" )
 	instances := file.Instances
 	check( instances.PurgeAfterDays >= 1 , "instances.purge_after_days must be at least 1, got %d" , instances.PurgeAfterDays )
 	check( instances.MaxOpen >= 1 , "instances.max_open must be at least 1, got %d" , instances.MaxOpen )
@@ -1338,6 +1354,7 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 			UploadsDir:        filepath.Join( paths.AppDir , UploadsDirName ),
 		},
 		// <<< feature:files
+		Transfer: TransferConfig{ MaxBytes: file.Transfer.MaxBytes },
 		Instances: InstancesConfig{
 			OwnerTwoFactorRequired:   file.Instances.OwnerTwoFactorRequired,
 			PurgeAfter:               time.Duration( file.Instances.PurgeAfterDays ) * 24 * time.Hour,
