@@ -213,6 +213,8 @@ When you change `assets/template/`, add an entry to `UPGRADING.md` in this skill
 `static/` and `config/language.yaml` are not in it: both skills share them from
 `../webserver-frontend/template/`, which `scaffold.py` copies in after the template.
 Change them there, and add the entry to `../webserver-frontend/UPGRADING.md`.
+Run `scripts/restyle.py assets/template` after changing the template's Python;
+the spec tests fail while it is not spaced.
 
 `--features` is `all` (the default from Step 1b), the list the user left after naming what to leave out, comma-separated, or `none`. It sets
 those switches in `config/defaults.yaml`, so `config.yaml`, the example, and a fresh
@@ -233,6 +235,11 @@ Each project also gets **its own port and its own session cookie name**:
 browsers share cookies across every port on `localhost`, so two projects
 that both used `session` would keep signing each other out no matter which
 ports they ran on. Do not reset either to a shared value.
+
+To change the port later, run `scripts/run.sh config port 23456` for your own
+or `scripts/run.sh config port random` for a new free one. That one command
+sets the server and Docker ports together, in `config.yaml`, `defaults.yaml`,
+`config.example.yaml` and `.skill-origin.yaml`.
 
 ### What you get
 
@@ -347,7 +354,8 @@ ports they ran on. Do not reset either to a shared value.
     vendor/                   # self-hosted libs: Bootstrap 5, Bootstrap Icons (see its README)
   scripts/
     run.sh, run.bat           # local run: (re)starts the server; with args, the CLI
-    login.sh, login.bat       # the owner's login link, from whatever is live
+    login.sh, login.bat       # the owner's login link, from whatever is live;
+                              # login.sh 3, --new "Grace" [--admin], --list
                               # (starts the server right there if nothing is)
     api_docs.sh               # rewrites config/api.json, mcp.json, api.md and mcp.md
     contract_check.sh         # checks a live app against the portal contract (key on stdin)
@@ -356,6 +364,7 @@ ports they ran on. Do not reset either to a shared value.
     Dockerfile                # built with the project root as context
     build.sh, run.sh          # build the image; build + run the container
     restore.sh, rotate-key.sh # put a backup back; move to a new secret key
+    login.sh                  # login links from the container: owner, 3, --new "Grace", --list
     lib.sh                    # shared by both (sourced)
   misc/vendor.sh              # downloads a library into static/vendor/
   .gitignore, .gitattributes, .dockerignore   # .dockerignore: what the build context leaves out
@@ -366,6 +375,13 @@ ports they ran on. Do not reset either to a shared value.
 This is the part specific to what the user asked for, so use judgment --
 but stay consistent with the patterns already there:
 
+- **Python is spaced like the Go template:** a space inside every bracket and
+  on both sides of every comma -- `f( a , b )`, `rows[ 0 ]`, `{ "a": 1 }`,
+  `dict[ str , int ]` -- while an empty pair stays closed (`f()`, `[]`) and a
+  keyword argument or default keeps a tight `=` (`f( a , key=1 )`). Write new
+  code that way. `python3 ~/.claude/skills/python-webserver/scripts/restyle.py
+  <file or folder>` spaces existing code; it changes only whitespace between
+  tokens, never strings, f-strings or comments.
 - **A feature that was left off and turns out to be needed** is already in the
   project. Switch it on (Settings, or `scripts/run.sh config set files.enabled
   true`). Never rebuild something the template has, and never scaffold again to
@@ -523,11 +539,11 @@ but stay consistent with the patterns already there:
   the reason. Parts run in registration order, after the template's own:
 
   ```python
-  from app.models.user_data import register_user_data, register_user_data_not_copied, register_user_data_records
+  from app.models.user_data import register_user_data , register_user_data_not_copied , register_user_data_records
 
-  register_user_data_records("playlists", BUCKET_PLAYLISTS)
-  register_user_data("entries", copy_entries)  # reads ids.get("playlists", old)
-  register_user_data_not_copied("games", "shared with other players")
+  register_user_data_records( "playlists" , BUCKET_PLAYLISTS )
+  register_user_data( "entries" , copy_entries )  # reads ids.get("playlists", old)
+  register_user_data_not_copied( "games" , "shared with other players" )
   ```
 
   Mirrors use the same parts: a `register_user_data_records` part is
@@ -710,7 +726,9 @@ docker/rotate-key.sh --yes     # move to a new secret key
 docker/restart.sh              # restart it, no rebuild, wait until healthy
 docker/logs.sh                 # follow its log (any docker logs flags)
 docker/update.sh               # git pull (master/main, fast-forward), then docker/run.sh
-scripts/login.sh --docker      # a fresh owner login link from the container
+docker/login.sh                # a fresh owner login link from the container
+docker/login.sh --new "Grace"  # a new normal account and its link (--admin for an admin)
+docker/login.sh --list         # every account, to find someone's id; docker/login.sh 3
 ```
 
 Every flag on the `docker run` comes from the `docker:` section of

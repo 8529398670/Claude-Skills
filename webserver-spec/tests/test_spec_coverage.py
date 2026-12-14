@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -262,6 +264,15 @@ class SkillDocs(unittest.TestCase):
                         self.assertIn("deviations.md", line, "a by-design difference names no deviations.md entry")
 
 
+class PythonStyle(unittest.TestCase):
+    """The Python template is spaced like the Go one (python-webserver/scripts/restyle.py)."""
+
+    def test_template_is_spaced(self) -> None:
+        script = SKILLS / "python-webserver" / "scripts" / "restyle.py"
+        done = subprocess.run([sys.executable, "-B", str(script), "--check", str(TEMPLATES["python"])], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, "not spaced -- run restyle.py on:\n" + done.stdout + done.stderr)
+
+
 class SharedCopies(unittest.TestCase):
     """What both skills use, they use from one place, or carry byte for byte."""
 
@@ -272,6 +283,10 @@ class SharedCopies(unittest.TestCase):
             with self.subTest(template=flavour):
                 own = [name for name in ("static", "config/language.yaml") if (template / name).exists()]
                 self.assertEqual(own, [], "a template carries its own copy of the shared frontend")
+
+    def test_docker_login_is_identical(self) -> None:
+        name = Path("docker") / "login.sh"
+        self.assertEqual((TEMPLATES["go"] / name).read_bytes(), (TEMPLATES["python"] / name).read_bytes())
 
     def test_cloudflare_stub_is_identical(self) -> None:
         name = Path("references") / "deploy-cloudflare.md"

@@ -447,17 +447,17 @@ remembered about them, and the owner's Jobs screen (`GET /api/owner/jobs`,
 `POST /api/owner/jobs/<name>/run`) shows them and starts one by hand.
 
 ```python
-def send_digest() -> tuple[str, str]:                   # fn() -> (note, error)
+def send_digest() -> tuple[ str , str ]:                   # fn() -> (note, error)
     sent = 0
 
-    def visit(instance, store):
+    def visit( instance , store ):
         nonlocal sent
-        sent += digest.send(store)
+        sent += digest.send( store )
 
-    failures = manager.each(visit)
-    return f"sent {sent}", "; ".join(f"{iid}: {failures[iid]}" for iid in sorted(failures))
+    failures = manager.each( visit )
+    return f"sent {sent}" , "; ".join( f"{iid}: {failures[iid]}" for iid in sorted( failures ) )
 
-registry.register("send-digest", 86400, send_digest)
+registry.register( "send-digest" , 86400 , send_digest )
 ```
 
 There is no server-wide store, so a job that touches app data visits each
@@ -541,11 +541,11 @@ screen. The Jobs screen is the worked example.
 
 ```python
 # Wherever the thing changes, after it is saved (a route, from any thread):
-request.app.state.changes.tell(scope_from(request) or "", "orders")
+request.app.state.changes.tell( scope_from( request ) or "" , "orders" )
 
 # A job, for one instance it visited, or for every scope:
-notifier.tell(instance.iid, "orders")
-notifier.tell_everyone("jobs")               # main.py, registry.on_change
+notifier.tell( instance.iid , "orders" )
+notifier.tell_everyone( "jobs" )               # main.py, registry.on_change
 ```
 
 ```js
@@ -649,21 +649,21 @@ on the repository's site. Nobody edits them by hand.
 typed handler beside its code (`app/apidocs/route.py`), with its method and path first:
 
 ```python
-class CreateUser(Request):
-    display_name: Annotated[str, Meta(min_length=1, max_length=80, extra={"error": "display name must be 1-80 characters"})]
-    role: Annotated[Literal["admin", "user"], Meta(extra={"error": "role must be admin or user"})]
+class CreateUser( Request ):
+    display_name: Annotated[ str , Meta( min_length=1 , max_length=80 , extra={ "error": "display name must be 1-80 characters" } ) ]
+    role: Annotated[ Literal[ "admin" , "user" ] , Meta( extra={ "error": "role must be admin or user" } ) ]
     max_uses: MaxUses | None = None
     expires_in_minutes: ExpiresInMinutes | None = None
 
 @route(
-    "POST /api/admin/users", summary="Create an account",
-    tag="Admin", role=ADMIN, status=201,
+    "POST /api/admin/users" , summary="Create an account" ,
+    tag="Admin" , role=ADMIN , status=201 ,
     description="Make a new account and its first login link, to hand to the person. role is admin or user. "
-    "Answers with user_id and the link.",
-    mcp_note="Answers with login_url (open it to sign in; ...), expires_at and max_uses. ...",  # feature:mcp
-    mcp="admin_create_user", call=with_login_url,  # feature:mcp
+    "Answers with user_id and the link." ,
+    mcp_note="Answers with login_url (open it to sign in; ...), expires_at and max_uses. ..." ,  # feature:mcp
+    mcp="admin_create_user" , call=with_login_url ,  # feature:mcp
 )
-def create_user(request: Request, body: CreateUser) -> CreateUserReply:
+def create_user( request: Request , body: CreateUser ) -> CreateUserReply:
     ...
 ```
 
@@ -966,15 +966,15 @@ have run on it. `open_store` runs whatever is missing, in order, before anything
 else sees the data.
 
 ```python
-def split_name(tx: Transaction) -> None:
-    for key, record in tx.all(BUCKET_USERS):
-        first, _, last = record.pop("name").partition(" ")
-        record.update(first=first, last=last)
-        tx.put(BUCKET_USERS, key, record)
+def split_name( tx: Transaction ) -> None:
+    for key , record in tx.all( BUCKET_USERS ):
+        first , _ , last = record.pop( "name" ).partition( " " )
+        record.update( first=first , last=last )
+        tx.put( BUCKET_USERS , key , record )
 
 
-MIGRATIONS: list[Migration] = [
-    Migration("users: split name into first and last", split_name),
+MIGRATIONS: list[ Migration ] = [
+    Migration( "users: split name into first and last" , split_name ) ,
 ]
 ```
 

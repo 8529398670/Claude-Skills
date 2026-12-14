@@ -106,9 +106,14 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
 
 ### scripts/login.sh
 
-- **OPS-13** `scripts/login.sh [USER_ID] [--uses N|unlimited] [--expires 30m|12h|7d|never] [--docker|--local] [--no-start] [--background]`
+- **OPS-13** `scripts/login.sh [USER_ID | --new NAME [--admin|--viewer] | --list] [--uses N|unlimited] [--expires 30m|12h|7d|never] [--docker|--local] [--no-start] [--background]`
   prints a login link for the account (default id 1) from whichever deployment
-  of this checkout is live, then says which one it used. `-h` and `--help` print
+  of this checkout is live, then says which one it used. `--new NAME` creates
+  an account (role `user`, or `admin`/`viewer` with that flag) and prints its
+  first link (`manage create-login`); `--list` prints every account (`manage
+  list-users`) and never starts a server. `--admin` or `--viewer` without
+  `--new`, or a user id with `--new`, is an error. Every flag is passed to
+  `manage` in its `--name` form, which both CLIs accept. `-h` and `--help` print
   its header. Any other argument is an error naming what was expected; `--uses`
   and `--expires` without a value are errors. A missing config exits 1 saying to
   run `scripts/run.sh` first. The link comes from `manage reissue-login`, so it
@@ -293,6 +298,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `run.sh [--accept-docker-changes]` | build, then replace the container (OPS-30..36) |
   | `restart.sh` | `docker restart`, wait healthy, print `Ready:`; no rebuild; picks up a `config.yaml` an editor replaced by rename |
   | `logs.sh [docker logs flags]` | `docker logs -f`, default `--tail 200` |
+  | `login.sh [USER_ID \| --new NAME [--admin\|--viewer] \| --list] [--uses N] [--expires D]` | the same choices as `scripts/login.sh` (OPS-13), always from the container through `docker exec`; needs nothing on the host but Docker, and reads the app's command in the container from `docker/lib.sh` (`APP_IN_CONTAINER`), so the script is the same in every template |
   | `update.sh [--accept-docker-changes]` | only on `master` or `main`: `git pull --ff-only origin <branch>`, then `docker/run.sh`; a failed pull stops before any rebuild |
   | `restore.sh <backup> [old-key]` | OPS-38 |
   | `rotate-key.sh --yes` | OPS-39 |
@@ -695,9 +701,9 @@ docker/run.sh
 | Our-server test | command line equals this checkout's binary | command line ends `-m app` and cwd is this checkout (`is_ours`; macOS framework builds re-exec the interpreter, so the venv path is not in `ps`) |
 | Ready poll | 80 x 0.25 s | 40 x 0.5 s |
 | Banner extras | `control` line: socket path, or `off ... manage needs the server stopped` | `code` line: Python changes need `scripts/run.sh` again, `static/` edits only a reload |
-| `scripts/login.sh` flag passing | `--uses`/`--expires` become `-uses`/`-expires` | passed through as `--uses`/`--expires`; `--user-id` |
+| `scripts/login.sh` flag passing | passed through as `--uses`/`--expires`, `--user-id`, `--name`, `--role` (Go's flag package takes `--` too) | the same |
 | `login.sh --background` link source | socket on: `manage reissue-login` after start; socket off: link goes into the database **before** the server starts (database present) or is taken from the log's `LOGIN LINK` block (fresh database) | `manage reissue-login` after start in every case |
-| `login.sh` docker mode | `docker exec <c> /app/server manage reissue-login -user-id N ...` | `docker exec <c> python -m app manage reissue-login --user-id N ...` |
+| `login.sh` docker mode | `docker exec <c> /app/server manage ...` | `docker exec <c> python -m app manage ...` |
 | `scripts/build.sh`, `build` section, `config shell build` | yes (OPS-21..23) | none: runs from the checkout or the container |
 | Image base | `golang:1.26-alpine` builder, `alpine:3.24` runtime; `CGO_ENABLED=0 go build -tags container -trimpath -ldflags "-s -w -X ..."` to `/app/server`; `ENTRYPOINT ["/app/server"]`; the container layout is a build tag (`server/config/layout_container.go`, `layout_host.go`) | `python:3.14-alpine` both stages; `pip install --only-binary=:all: --prefix=/install`; copies `app/`, `static/`, `config/language.yaml`, `defaults.yaml`, `example_header.yaml`, `config/api.json`; writes `app/core/layout_pinned.py` (from `layout_container.py`) and `app/build_info.py`; `compileall` (the filesystem is read-only, so no `.pyc` can be written later); removes `pip`; `ENTRYPOINT ["python", "-u", "-m", "app"]` (`-u`: the first-run link reaches `docker logs` at once) |
 | Frontend in the image | embedded in the binary (`go:embed`); no `static/` directory | `static/` copied in; `server.static_dir` defaults to it |

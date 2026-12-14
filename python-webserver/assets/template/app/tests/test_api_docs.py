@@ -11,20 +11,20 @@ from __future__ import annotations
 
 import unittest
 
-from app.apidocs.generate import CONFIG, documents, spec
+from app.apidocs.generate import CONFIG , documents , spec
 
 
-class APIDocs(unittest.TestCase):
-    def test_every_route_is_documented(self) -> None:
-        self.assertEqual(spec()[1], [])
+class APIDocs( unittest.TestCase ):
+    def test_every_route_is_documented( self ) -> None:
+        self.assertEqual( spec()[ 1 ] , [] )
 
-    def test_the_api_docs_are_current(self) -> None:
+    def test_the_api_docs_are_current( self ) -> None:
         stale = []
-        for name, want in documents().items():
+        for name , want in documents().items():
             path = CONFIG / name
-            if not path.is_file() or path.read_text(encoding="utf-8") != want:
-                stale.append(f"config/{name} is out of date: run scripts/api_docs.sh")
-        self.assertEqual(stale, [])
+            if not path.is_file() or path.read_text( encoding="utf-8" ) != want:
+                stale.append( f"config/{name} is out of date: run scripts/api_docs.sh" )
+        self.assertEqual( stale , [] )
 
 
 if __name__ == "__main__":

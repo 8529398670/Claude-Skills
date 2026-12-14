@@ -4,6 +4,42 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 37994d2
+
+Two upgrades; the contract stays 4.
+
+**Upgrade `config-port`: one command sets the port everywhere.**
+Needs: nothing.
+Marks: `config port`, `func commandPort`
+Files: none new
+
+- `config port <number|random>` sets `server.port` and `docker.host_port`
+  together in `config.yaml` and, run from a checkout, in `config/defaults.yaml`,
+  `config/config.example.yaml` and `.skill-origin.yaml`. `random` picks a free
+  port in 20000-39999, as `scaffold.py` does. Every committed file is checked
+  for the expected port lines before any is written.
+- Run it as `scripts/run.sh config port random` or `scripts/run.sh config port 23456`.
+- **Test:** `scripts/run.sh config port random`, then `git diff` shows the same new
+  port in `defaults.yaml`, `config.example.yaml` and `.skill-origin.yaml`, and
+  `scripts/run.sh config check` passes.
+
+**Upgrade `easy-logins`: login links for anyone in one command, the same in Go and Python.**
+Needs: nothing.
+Marks: `APP_IN_CONTAINER`, `--new "Grace"`
+Files: `docker/login.sh`
+
+- `scripts/login.sh --new "Grace"` makes a normal account and prints its first
+  link (`--admin` or `--viewer` for those roles); `--list` shows every
+  account. `scripts/login.sh 3` still mints a link for account 3.
+- New `docker/login.sh` does the same against the running container, with
+  nothing but Docker on the host (no Go toolchain or venv). `docker/lib.sh`
+  gains `APP_IN_CONTAINER`, the app's command inside the container.
+- `scripts/login.bat` takes the same `--new`, `--admin`, `--viewer` and
+  `--list`.
+- Flags go to `manage` in their `--name` form in both templates.
+- **Test:** `scripts/login.sh --list`, `scripts/login.sh --new "Test"`, and with
+  the container up, `docker/login.sh --list`.
+
 ## After ccc7351
 
 One upgrade; the contract stays 4.

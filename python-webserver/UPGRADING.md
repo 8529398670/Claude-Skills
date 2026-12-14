@@ -6,7 +6,39 @@ in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
 ## After 37994d2
 
-One upgrade; the contract stays 4.
+Three upgrades; the contract stays 4.
+
+**Upgrade `config-port`: one command sets the port everywhere.**
+Needs: nothing.
+Marks: `config port`, `def command_port`
+Files: none new
+
+- `config port <number|random>` sets `server.port` and `docker.host_port`
+  together in `config.yaml` and, run from a checkout, in `config/defaults.yaml`,
+  `config/config.example.yaml` and `.skill-origin.yaml`. `random` picks a free
+  port in 20000-39999, as `scaffold.py` does. Every committed file is checked
+  for the expected port lines before any is written.
+- Run it as `scripts/run.sh config port random` or `scripts/run.sh config port 23456`.
+- **Test:** `scripts/run.sh config port random`, then `git diff` shows the same new
+  port in `defaults.yaml`, `config.example.yaml` and `.skill-origin.yaml`, and
+  `scripts/run.sh config check` passes.
+
+**Upgrade `easy-logins`: login links for anyone in one command, the same in Go and Python.**
+Needs: nothing.
+Marks: `APP_IN_CONTAINER`, `--new "Grace"`
+Files: `docker/login.sh`
+
+- `scripts/login.sh --new "Grace"` makes a normal account and prints its first
+  link (`--admin` or `--viewer` for those roles); `--list` shows every
+  account. `scripts/login.sh 3` still mints a link for account 3.
+- New `docker/login.sh` does the same against the running container, with
+  nothing but Docker on the host (no Go toolchain or venv). `docker/lib.sh`
+  gains `APP_IN_CONTAINER`, the app's command inside the container.
+- `scripts/login.bat` takes the same `--new`, `--admin`, `--viewer` and
+  `--list`.
+- Flags go to `manage` in their `--name` form in both templates.
+- **Test:** `scripts/login.sh --list`, `scripts/login.sh --new "Test"`, and with
+  the container up, `docker/login.sh --list`.
 
 **Upgrade `tell-from-any-thread`: `changes.tell` and `tell_everyone` are safe from a worker thread.**
 Needs: nothing.
@@ -31,6 +63,13 @@ loop. Go's `Tell` has always been safe from any goroutine.
 - Behavior: an app route or job that already called `tell` off the loop now
   delivers its nudge promptly. Nothing else changes.
 - **Test:** `python -m unittest app.tests.test_changes app.tests.test_jobs_routes` passes.
+
+**Spacing only, in every Python file.** The template's Python is now spaced
+like the Go template's (`f( a , b )`, `rows[ 0 ]`, `{ "a": 1 }`) by
+`scripts/restyle.py`, which changes only whitespace between tokens. Nothing
+behaves differently. Existing apps do not need the new style: an update past
+this commit brings it to the files an app has not edited, and where a file
+conflicts only because of spacing, keep the app's side.
 
 ## After ccc7351
 

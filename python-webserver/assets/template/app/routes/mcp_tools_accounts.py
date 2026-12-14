@@ -15,7 +15,7 @@ config/mcp.json.
 """
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any , Callable
 
 import msgspec
 
@@ -23,44 +23,44 @@ from app.core.config import Config  # feature:two_factor|invite_links
 from app.mcp.registry import Call
 
 
-def base_url(call: Call) -> str:
+def base_url( call: Call ) -> str:
     """The address this agent reached /mcp at."""
-    return str(call.request.base_url).rstrip("/")
+    return str( call.request.base_url ).rstrip( "/" )
 
 
-def with_full_url(call: Call, reply: Any, path_field: str, url_field: str) -> dict[str, Any]:
+def with_full_url( call: Call , reply: Any , path_field: str , url_field: str ) -> dict[ str , Any ]:
     """The route's reply with url_field added beside path_field, the full
     address, from the address this agent reached /mcp at."""
-    row = msgspec.to_builtins(reply)
-    return {**row, url_field: base_url(call) + row[path_field]}
+    row = msgspec.to_builtins( reply )
+    return { **row , url_field: base_url( call ) + row[ path_field ] }
 
 
-def with_login_url(call: Call, body: Any, serve: Callable[[Any, Any], Any]) -> dict[str, Any]:
+def with_login_url( call: Call , body: Any , serve: Callable[ [ Any , Any ] , Any ] ) -> dict[ str , Any ]:
     """The call of a tool for a route that mints a login link: the route's
     reply with login_url added. The HTTP routes answer with login_path only
     (see admin.create_user for why)."""
-    return with_full_url(call, serve(call.request, body), "login_path", "login_url")
+    return with_full_url( call , serve( call.request , body ) , "login_path" , "login_url" )
 
 
-def with_view_url(call: Call, body: Any, serve: Callable[[Any, Any], Any]) -> dict[str, Any]:
+def with_view_url( call: Call , body: Any , serve: Callable[ [ Any , Any ] , Any ] ) -> dict[ str , Any ]:
     """with_login_url for a view link: view_url beside view_path."""
-    return with_full_url(call, serve(call.request, body), "view_path", "view_url")
+    return with_full_url( call , serve( call.request , body ) , "view_path" , "view_url" )
 
 
 # >>> feature:two_factor
-def two_factor_on(cfg: Config) -> bool:
+def two_factor_on( cfg: Config ) -> bool:
     return cfg.two_factor_enabled
 
 
 # <<< feature:two_factor
 # >>> feature:invite_links
-def invite_links_on(cfg: Config) -> bool:
+def invite_links_on( cfg: Config ) -> bool:
     return cfg.invite_links_enabled
 
 
-def with_join_url(call: Call, body: Any, serve: Callable[[Any, Any], Any]) -> dict[str, Any]:
+def with_join_url( call: Call , body: Any , serve: Callable[ [ Any , Any ] , Any ] ) -> dict[ str , Any ]:
     """with_login_url for an invite link: join_url beside join_path."""
-    return with_full_url(call, serve(call.request, body), "join_path", "join_url")
+    return with_full_url( call , serve( call.request , body ) , "join_path" , "join_url" )
 
 
 # <<< feature:invite_links

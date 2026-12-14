@@ -414,8 +414,12 @@ Running it again from another terminal is how you restart. With arguments it
 runs the binary with them and leaves the server alone; `manage` reaches the
 live server over its control socket.
 
-`scripts/login.sh` takes `--uses` and `--expires` and passes them on as
-`-uses` / `-expires`; `scripts/login.bat` takes the same. The local and
+`scripts/login.sh` takes `--uses` and `--expires` and passes them on unchanged
+(Go's flag package takes `--uses` as well as `-uses`); `scripts/login.bat` takes
+the same. `--new "Grace"` (with `--admin` or `--viewer` for those roles) makes
+a new account and prints its link, and `--list` shows every account.
+`docker/login.sh` does all of it against the container with nothing but
+Docker on the host. The local and
 container deployments keep separate databases, so it always says which one the
 link is for.
 

@@ -232,6 +232,11 @@ browsers share cookies across every port on `localhost`, so two projects
 that both used `session` would keep signing each other out no matter which
 ports they ran on. Do not reset either to a shared value.
 
+To change the port later, run `scripts/run.sh config port 23456` for your own
+or `scripts/run.sh config port random` for a new free one. That one command
+sets the server and Docker ports together, in `config.yaml`, `defaults.yaml`,
+`config.example.yaml` and `.skill-origin.yaml`.
+
 ### What you get
 
 ```
@@ -348,7 +353,8 @@ ports they ran on. Do not reset either to a shared value.
     vendor/                   # self-hosted libs: Bootstrap 5, Bootstrap Icons (see its README)
   scripts/
     run.sh, run.bat           # local run: (re)starts the server; with args, the CLI
-    login.sh, login.bat       # the owner's login link, from whatever is live
+    login.sh, login.bat       # the owner's login link, from whatever is live;
+                              # login.sh 3, --new "Grace" [--admin], --list
                               # (starts the server right there if nothing is)
     api_docs.sh               # rewrites config/api.json, mcp.json, api.md and mcp.md
     contract_check.sh         # checks a live app against the portal contract (key on stdin)
@@ -358,6 +364,7 @@ ports they ran on. Do not reset either to a shared value.
     Dockerfile                # built with the project root as context
     build.sh, run.sh          # build the image; build + run the container
     restore.sh, rotate-key.sh # put a backup back; move to a new secret key
+    login.sh                  # login links from the container: owner, 3, --new "Grace", --list
     lib.sh                    # shared by both (sourced)
   misc/vendor.sh              # downloads a library into static/vendor/
   .gitignore, .gitattributes, .dockerignore   # .dockerignore: what the build context leaves out
@@ -696,7 +703,9 @@ docker/rotate-key.sh --yes     # move to a new secret key
 docker/restart.sh              # restart it, no rebuild, wait until healthy
 docker/logs.sh                 # follow its log (any docker logs flags)
 docker/update.sh               # git pull (master/main, fast-forward), then docker/run.sh
-scripts/login.sh --docker      # a fresh owner login link from the container
+docker/login.sh                # a fresh owner login link from the container
+docker/login.sh --new "Grace"  # a new normal account and its link (--admin for an admin)
+docker/login.sh --list         # every account, to find someone's id; docker/login.sh 3
 ```
 
 Every flag on the `docker run` comes from the `docker:` section of

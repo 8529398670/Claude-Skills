@@ -8,14 +8,14 @@ import subprocess
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_themes.js"
+SCRIPT = Path( __file__ ).resolve().parents[ 2 ] / "scripts" / "check_themes.js"
 
 
-class ThemesTest(unittest.TestCase):
-    @unittest.skipIf(shutil.which("node") is None, "node is not installed")
-    def test_every_theme_is_readable(self) -> None:
-        done = subprocess.run(["node", str(SCRIPT)], capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
+class ThemesTest( unittest.TestCase ):
+    @unittest.skipIf( shutil.which( "node" ) is None , "node is not installed" )
+    def test_every_theme_is_readable( self ) -> None:
+        done = subprocess.run( [ "node" , str( SCRIPT ) ] , capture_output=True , text=True )
+        self.assertEqual( done.returncode , 0 , done.stderr )
 
 
 if __name__ == "__main__":

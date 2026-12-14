@@ -325,6 +325,15 @@ Where state lives on disk (the app dir) is decided here too.
   already in place prints that and writes nothing. Otherwise it prints when the
   change takes effect: live ("a running server applies it within seconds"),
   scripts ("used the next time the scripts run") or restart.
+- **CFG-41a** `config port <number|random>` sets `server.port` and
+  `docker.host_port` to the same value in one command: in the config file in
+  use (as CFG-41 writes it) and, when run from a checkout, in
+  `config/defaults.yaml`, `config/config.example.yaml` and
+  `.skill-origin.yaml`. `random` picks a port in 20000-39999 that nothing on
+  127.0.0.1 is listening on, the range the scaffolder uses. A number outside
+  1-65535 is refused; one already in use is set with a note. Each committed
+  file MUST hold exactly its expected port lines (two, two and one) or nothing
+  is written.
 - **CFG-42** The server's own commands run before the HTTP stack: `config` MUST
   work on a machine where the server has never run and where no `secret.key`
   exists, because `docker/run.sh` and `scripts/build.sh` call it first.
