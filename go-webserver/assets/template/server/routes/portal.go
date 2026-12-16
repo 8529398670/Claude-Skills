@@ -216,12 +216,3 @@ func ( handlers *Handlers ) portalOwnerLoginLink( c fiber.Ctx , in *apidoc.None 
 	reply = &ownerLoginLinkReply{ loginLinkReply: newLoginLinkReply( credential , info ) , UserID: owner_id }
 	return
 }
-
-// >>> feature:two_factor
-// twoFactorOffHint finishes a two_factor_needed refusal when the server has
-// two-factor switched off, since the owner cannot turn it on until it is.
-func ( handlers *Handlers ) twoFactorOffHint() string {
-	if handlers.cfg().TwoFactorEnabled { return "" }
-	return "; two-factor sign-in is off on this server, so switch two_factor on in Settings first"
-}
-// <<< feature:two_factor

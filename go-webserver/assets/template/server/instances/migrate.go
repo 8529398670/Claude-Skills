@@ -1,7 +1,6 @@
 package instances
 
 import (
-	errors "errors"
 	fmt "fmt"
 	log "log"
 	os "os"
@@ -85,15 +84,12 @@ func moveLegacy( cfg *config.Config , iid string ) ( err error ) {
 	root := Root( cfg.SecretKey , iid )
 
 	// 1. The instance database: a copy, re-sealed, then given its name. A
-	// copy left half re-sealed by a cut is started again.
+	// copy left half re-sealed by a cut is started again. Rekey also reads a
+	// database sealed the old way, so one that old moves in the same start.
 	instance_path := DatabasePath( cfg.AppDir , iid )
 	if exists( instance_path ) == false {
 		partial := instance_path + ".partial"
 		os.Remove( partial )
-		if db.SealedTheOldWay( cfg.DatabasePath ) {
-			err = errors.New( "app.db is sealed the old way; start the previous version once to bring it up to date" )
-			return
-		}
 		if err = db.CopyFile( cfg.DatabasePath , partial ); err != nil { return }
 		if err = db.Rekey( partial , cfg.SecretKey , root , cfg.EncryptAtRest , models.RekeyRecord( cfg.SecretKey , root ) ); err != nil { return }
 		if err = os.Rename( partial , instance_path ); err != nil { return }
@@ -144,8 +140,20 @@ func moveLegacy( cfg *config.Config , iid string ) ( err error ) {
 	return
 }
 
+// describeMove reads a copy: opening app.db itself would bring an old one up
+// to date, and a dry run changes nothing.
 func describeMove( cfg *config.Config , iid string ) ( err error ) {
-	store , err := db.OpenPath( cfg.DatabasePath , cfg.SecretKey , cfg.EncryptAtRest )
+	scratch , err := os.MkdirTemp( cfg.AppDir , "instances.dry-run-" )
+	if err != nil { return }
+	defer os.RemoveAll( scratch )
+	copy_path := filepath.Join( scratch , config.DatabaseFileName )
+	release , err := db.Exclusive( cfg.DatabasePath )
+	if err != nil { return }
+	err = db.CopyFile( cfg.DatabasePath , copy_path )
+	release()
+	if err != nil { return }
+	if err = db.Rekey( copy_path , cfg.SecretKey , cfg.SecretKey , cfg.EncryptAtRest , models.RekeyRecord( cfg.SecretKey , cfg.SecretKey ) ); err != nil { return }
+	store , err := db.OpenPath( copy_path , cfg.SecretKey , cfg.EncryptAtRest )
 	if err != nil { return }
 	defer store.Close()
 	users , err := models.ListUsers( store )

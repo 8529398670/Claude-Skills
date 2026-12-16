@@ -79,15 +79,15 @@ type meReply struct {
 
 func ( meReply ) APIName() ( name string ) { name = "Me"; return }
 
-// >>> feature:api_keys
-// meKey is what /api/me says about the calling key, so an outside tool knows
-// before it clicks whether the key can make keys, and when it stops working.
 // meInstance is the instance a credential belongs to.
 type meInstance struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty" jsonschema_description:"The owner's name for it: for the owner only."`
 }
 
+// >>> feature:api_keys
+// meKey is what /api/me says about the calling key, so an outside tool knows
+// before it clicks whether the key can make keys, and when it stops working.
 type meKey struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -233,15 +233,15 @@ func ( handlers *Handlers ) capabilities() ( result []string ) {
 	if keys { result = append( result , "key_minting" ) }
 	if handlers.inviteLinksOn() { result = append( result , "invite_links" ) } // feature:invite_links
 	if keys { result = append( result , "key_sign_in" ) }
-	if keys && handlers.cfg().PortalEnabled { result = append( result , "service_accounts" ) }
+	if keys && handlers.cfg().PortalEnabled { result = append( result , "service_accounts" ) } // feature:api_keys
 	if keys { result = append( result , "key_grants" ) }
 	result = append( result , "error_codes" )
 	if keys { result = append( result , "key_rotation" ) }
 	result = append( result , "admin_sessions" ) // feature:sessions
-	if handlers.cfg().PortalOn() { result = append( result , "owner_sign_in" ) }
+	if handlers.cfg().PortalOn() { result = append( result , "owner_sign_in" ) } // feature:api_keys
 	result = append( result , "user_theme" ) // feature:appearance
 	result = append( result , "instances" )
-	if handlers.cfg().PortalOn() { result = append( result , "instance_admin_sign_in" ) }
+	if handlers.cfg().PortalOn() { result = append( result , "instance_admin_sign_in" ) } // feature:api_keys
 	result = append( result , "user_data_copy" )
 	result = append( result , "view_links" )
 	result = append( result , "user_data_mirror" )

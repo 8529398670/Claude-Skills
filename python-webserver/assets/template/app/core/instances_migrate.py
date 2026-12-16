@@ -9,6 +9,7 @@ It runs on the first start of a build with instances, before serving
 from __future__ import annotations
 
 import os
+import tempfile
 from datetime import datetime , timezone
 from pathlib import Path
 
@@ -104,13 +105,12 @@ def _move( cfg: config.Config , iid: str , server_lock_path: Path | None ) -> No
     root = instances.root( cfg.secret_key , iid )
 
     # 1. The instance database: a copy, re-sealed, then given its name. A
-    # copy left half re-sealed by a cut is started again.
+    # copy left half re-sealed by a cut is started again. rekey also reads a
+    # database sealed the old way, so one that old moves in the same start.
     instance_path = instances.database_path( app_dir , iid )
     if not _exists( instance_path ):
         partial = instance_path.with_name( instance_path.name + ".partial" )
         partial.unlink( missing_ok=True )
-        if db.sealed_the_old_way( cfg.database_path ):
-            raise RuntimeError( "app.db is sealed the old way; start the previous version once to bring it up to date" )
         # A consistent copy, -wal included, made 0600.
         db.Store( cfg.database_path , cfg.secret_key , cfg.encrypt_at_rest ).snapshot( partial )
         db.rekey( partial , cfg.secret_key , root , cfg.encrypt_at_rest , sealed.rekey_record( cfg.secret_key , root ) )
@@ -164,11 +164,17 @@ def _move( cfg: config.Config , iid: str , server_lock_path: Path | None ) -> No
 
 
 def _describe( cfg: config.Config , iid: str ) -> None:
-    from app.models import users
+    from app.models import sealed , users
 
-    store = db.Store( cfg.database_path , cfg.secret_key , cfg.encrypt_at_rest )
-    everyone = users.list_users( store )
-    owner_id = users.get_owner_id( store )
+    # Read from a copy: an old app.db has to be brought up to date before it
+    # can be read, and a dry run changes nothing.
+    with tempfile.TemporaryDirectory( prefix="instances.dry-run-" , dir=cfg.app_dir ) as scratch:
+        copy = Path( scratch ) / cfg.database_path.name
+        db.Store( cfg.database_path , cfg.secret_key , cfg.encrypt_at_rest ).snapshot( copy )
+        db.rekey( copy , cfg.secret_key , cfg.secret_key , cfg.encrypt_at_rest , sealed.rekey_record( cfg.secret_key , cfg.secret_key ) )
+        store = db.open_store( copy , cfg.secret_key , cfg.encrypt_at_rest )
+        everyone = users.list_users( store )
+        owner_id = users.get_owner_id( store )
     owner = "(none)"
     for user in everyone:
         if user.id == owner_id:

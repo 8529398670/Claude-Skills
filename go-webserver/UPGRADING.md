@@ -4,6 +4,39 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 2291077
+
+Fixes only, no upgrade; the contract stays 4.
+
+`server/instances/migrate.go`: the move to instances (INST-40) refused an
+`app.db` sealed the old way, from before records were bound to their place, and
+asked for "the previous version" to be started first. An app updated straight
+past that version had none, so it could not start. The move now reads such a
+database itself, in one start, and leaves the kept copy as it was. `manage
+migrate-instances --dry-run` used to re-seal such an `app.db` (keeping an
+`app.db.before-reseal-*` copy); it now reads a temporary copy, which it removes.
+No config, no migration. An app that has already moved is not affected. Test:
+`server/instances/instances_test.go`.
+
+An app without API keys (`api_keys` pruned) compiles and passes its tests again.
+`server/routes/account.go`: `meInstance` is outside the `api_keys` block, and
+the three portal capabilities are inside it. `twoFactorOffHint` moved from
+`server/routes/portal.go`, which such an app does not have, to
+`server/routes/owner_instances.go`. An app with API keys behaves as before. The
+tests that use a key are marked (`instances_test.go`,
+`instances_isolation_test.go`, `user_data_test.go`), and so is what
+`user_data_test.go` and `transfer_test.go` read only for shortcuts or themes.
+
+`server/brand/brand_test.go`: `TestEveryAccentIsReadable` checks the Mono theme,
+so it is marked `appearance`: an app without that part has only Default, and the
+test failed there. `server/routes/instances_isolation_test.go` takes its routes
+from the code, as Python's does, not from `config/api.json`, which an app without
+`openapi` lacks.
+
+`server/routes/owner_instances.go`: the `portal_key` field's schema is tagged
+`x-feature=api_keys`, so an app without API keys does not keep `NewAPIKey` in
+`config/api.json`. Run `scripts/api_docs.sh`.
+
 ## After 96c5cac
 
 Test fix only, no upgrade. `server/routes/mcp_parity_test.go`: the test that `/api/me` gives

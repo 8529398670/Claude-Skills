@@ -96,7 +96,7 @@ type createdInstanceReply struct {
 	// The first instance admin's login link, to hand to them.
 	AdminUserID uint64 `json:"admin_user_id"`
 	loginLinkReply
-	PortalKey *newAPIKeyReply `json:"portal_key,omitempty" jsonschema_description:"Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it."` // feature:api_keys
+	PortalKey *newAPIKeyReply `json:"portal_key,omitempty" jsonschema_description:"Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it." jsonschema_extras:"x-feature=api_keys"` // feature:api_keys
 }
 
 // createInstance makes an instance: its database, its seat, and its first
@@ -545,3 +545,12 @@ func ( handlers *Handlers ) returnToControl( c fiber.Ctx , in *apidoc.None ) ( r
 	reply = &link
 	return
 }
+
+// >>> feature:two_factor
+// twoFactorOffHint finishes a two_factor_needed refusal when the server has
+// two-factor switched off, since the owner cannot turn it on until it is.
+func ( handlers *Handlers ) twoFactorOffHint() string {
+	if handlers.cfg().TwoFactorEnabled { return "" }
+	return "; two-factor sign-in is off on this server, so switch two_factor on in Settings first"
+}
+// <<< feature:two_factor

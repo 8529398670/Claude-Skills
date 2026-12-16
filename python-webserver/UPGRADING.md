@@ -4,6 +4,28 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 2291077
+
+Fixes only, no upgrade; the contract stays 4.
+
+`app/core/instances_migrate.py`: the move to instances (INST-40) refused an
+`app.db` sealed the old way, from before records were bound to their place, and
+asked for "the previous version" to be started first. An app updated straight
+past that version had none, so it could not start. The move now reads such a
+database itself, in one start, and leaves the kept copy as it was. `manage
+migrate-instances --dry-run` used to fail on such an `app.db`; it now reads a
+temporary copy, which it removes. No config, no migration. An app that has
+already moved is not affected. Test: `app/tests/test_instances.py`.
+
+`app/routes/owner_instances.py`: the `portal_key` field's schema is tagged
+`x-feature=api_keys`, so an app without API keys does not keep `NewAPIKey` in
+`config/api.json`. Run `scripts/api_docs.sh`.
+
+Tests only: `test_every_accent_is_readable` in `app/tests/test_brand.py` is marked
+`appearance` (an app without that part has no Mono theme), and the key in
+`app/tests/test_changes.py` is marked `api_keys`. Both failed in an app without
+the part.
+
 ## After 96c5cac
 
 Test fix only, no upgrade. `app/tests/test_mcp_parity.py`: the test that `/api/me` gives

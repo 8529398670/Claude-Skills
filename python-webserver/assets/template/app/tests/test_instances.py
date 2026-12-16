@@ -5,13 +5,14 @@ and a server from before instances is moved into one without anyone losing
 their way in. Go twin: server/instances/instances_test.go."""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from dataclasses import replace
 from datetime import datetime , timedelta , timezone
 from pathlib import Path
 
-from app.core import config , db , instances , instances_migrate
+from app.core import config , db , encryption , instances , instances_migrate
 from app.models import login_tokens , users
 from app.models import api_keys  # feature:api_keys
 from app.models.sign_in import SignInRules
@@ -202,6 +203,41 @@ class LegacyServerTest( InstancesTestCase ):
         manager = self.open_manager()
         self.assertEqual( [ row.iid for row in manager.active() ] , [ iid ] )
         self.assertFalse( ( self.cfg.app_dir / instances_migrate.JOURNAL_NAME ).exists() , "journal left behind" )
+
+    def seal_the_old_way( self ) -> None:
+        """Rewrite app.db as a version before sealing 2 left it: every record
+        under secret.key itself, bound to nothing."""
+        key = self.cfg.secret_key
+        store = db.Store( self.cfg.database_path , key , True )
+        with store._write() as connection:
+            for bucket in db._buckets_in( connection ):
+                table = db._table( bucket )
+                for record_key , value in connection.execute( f"SELECT key, value FROM {table}" ).fetchall():
+                    plain = json.dumps( store.decode( bucket , record_key , value ) ).encode()
+                    connection.execute( f"UPDATE {table} SET value = ? WHERE key = ?" , ( encryption.xchacha_encrypt_bytes( key , plain ) , record_key ) )
+            connection.execute( "DROP TABLE sealing" )
+        self.assertTrue( db.sealed_the_old_way( self.cfg.database_path ) )
+
+    def test_an_old_sealed_server_moves_in_one_start( self ) -> None:
+        """A server that never ran a version with today's sealing moves in one
+        start (spec INST-40), and its old database is kept as it was."""
+        _ , alice , key = self.legacy_server()
+        self.seal_the_old_way()
+        manager = self.open_manager()
+        [ moved ] = manager.active()
+        store = self.acquire( manager , moved.iid )
+        self.assertEqual( users.get_user( store , alice.id ).display_name , "Alice" )
+        self.assertIsNotNone( api_keys.load_api_key( store , key ) , "the old key stopped working" )  # feature:api_keys
+        [ kept ] = [ path for path in self.cfg.app_dir.glob( "app.db.before-instances-*" ) if not path.name.endswith( ( "-wal" , "-shm" ) ) ]
+        self.assertTrue( db.sealed_the_old_way( kept ) , "the move changed the old database" )
+
+    def test_a_dry_run_reads_an_old_sealed_database( self ) -> None:
+        self.legacy_server()
+        self.seal_the_old_way()
+        before = self.cfg.database_path.read_bytes()
+        instances_migrate.move_legacy( self.cfg , dry_run=True )
+        self.assertEqual( self.cfg.database_path.read_bytes() , before , "a dry run changed app.db" )
+        self.assertEqual( list( self.cfg.app_dir.glob( "instances.dry-run-*" ) ) , [] , "a dry run left its copy behind" )
 
     def test_a_dry_run_changes_nothing( self ) -> None:
         self.legacy_server()

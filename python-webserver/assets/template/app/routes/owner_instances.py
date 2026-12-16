@@ -143,7 +143,7 @@ class CreatedInstanceReply( LoginLinkReply ):
     iid: str
     # The first instance admin's login link, to hand to them.
     admin_user_id: int
-    portal_key: Annotated[ NewAPIKey | None , Meta( description="Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it." ) ] | UnsetType = UNSET  # feature:api_keys
+    portal_key: Annotated[ NewAPIKey | None , Meta( description="Only when a control key made the instance: an admin key, shown only now, for a service account of the same name inside it." , extra_json_schema={ "x-feature": "api_keys" } ) ] | UnsetType = UNSET  # feature:api_keys
 
 
 def instance_refusal( cause: Exception ) -> Refused:

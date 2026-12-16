@@ -3,18 +3,18 @@ Go's twin is server/brand/brand_test.go."""
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
+import shutil  # feature:appearance
+import subprocess  # feature:appearance
 import tempfile
 import unittest
-from dataclasses import asdict
+from dataclasses import asdict  # feature:appearance
 from pathlib import Path
 
 from app.core import brand
 from app.routes.brand import OWN_ICON , PATHS , Icons
 from app.tests.route_support import RoutesTestCase
 
-SCRIPTS = Path( __file__ ).resolve().parents[ 2 ] / "scripts"
+SCRIPTS = Path( __file__ ).resolve().parents[ 2 ] / "scripts"  # feature:appearance
 
 
 class BrandTest( unittest.TestCase ):
@@ -61,6 +61,7 @@ class BrandTest( unittest.TestCase ):
                 made = brand.from_settings( "x" , accent , look=look )
                 self.assertGreaterEqual( brand.contrast( made.ink , made.accent ) , 4.5 , ( look , accent ) )
 
+    # >>> feature:appearance
     @unittest.skipUnless( shutil.which( "node" ) , "node is not installed" )
     def test_every_accent_is_readable( self ) -> None:
         """theme.js builds the Mono theme from the accent; check_themes.js
@@ -75,6 +76,7 @@ class BrandTest( unittest.TestCase ):
             capture_output=True , text=True , timeout=60 ,
         )
         self.assertEqual( result.returncode , 0 , result.stdout + result.stderr )
+    # <<< feature:appearance
 
     def test_every_file_is_made( self ) -> None:
         files = brand.build( brand.from_settings( "Petal Check" ) )

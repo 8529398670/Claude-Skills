@@ -413,6 +413,9 @@ screen.
   3. Re-seal every record, and every sealed field (`files.key`,
      `totp_secret`, `totp_pending`, `webhooks.secret`), under the instance's
      subkeys. File bytes are not rewritten: only their per-file key is.
+     A database sealed the old way (its records bound to nothing) is read
+     that way here, so it moves in the same start, and the kept copy stays
+     as it was.
   4. Create `control.db`, with the instance's `password_salt` copied into its
      `meta`. Make the control owner from the old owner: display name,
      username, password hash, two-factor secret and recovery codes.
@@ -425,8 +428,8 @@ screen.
   8. Old logs stay where they are, as the control log.
 
   A failure at any step stops the server with the reason, and leaves the
-  pre-migration copy in place. A dry run prints what it would do and changes
-  nothing.
+  pre-migration copy in place. A dry run reads a temporary copy, prints
+  what it would do and changes nothing.
 
 ## Wire formats
 

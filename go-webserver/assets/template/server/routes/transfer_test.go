@@ -414,7 +414,7 @@ func TestAnAccountMovesToAnotherInstance( t *testing.T ) {
 	songs := songsOf( t , other_store , arrival.ID )
 	if moved[ "Road trip" ] == nil || moved[ "Favorites" ] == nil || moved[ "Road trip" ].ID == road.ID || len( moved[ "Road trip" ].Songs ) != 2 { t.Fatalf( "playlists %v" , moved ) }
 	if len( songs ) != 1 || songs[ 0 ].PlaylistID != moved[ "Road trip" ].ID { t.Fatalf( "songs %+v, Road trip %+v" , songs , moved[ "Road trip" ] ) }
-	stored , _ := models.GetUser( other_store , arrival.ID )
+	stored , _ := models.GetUser( other_store , arrival.ID ) // feature:shortcuts|appearance
 	if stored.Shortcuts[ "search" ] != "Mod+K" { t.Fatalf( "shortcuts %v" , stored.Shortcuts ) } // feature:shortcuts
 	if len( stored.Themes ) != 1 || stored.ThemeID != "mine" || stored.ThemesBuiltIns != 3 { t.Fatalf( "themes %+v" , stored ) } // feature:appearance
 	// Nothing changed at the source.

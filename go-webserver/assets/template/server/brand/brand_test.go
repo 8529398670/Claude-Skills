@@ -2,10 +2,10 @@ package brand
 
 import (
 	bytes "bytes"
-	json "encoding/json"
+	json "encoding/json" // feature:appearance
 	image "image"
 	png "image/png"
-	exec "os/exec"
+	exec "os/exec" // feature:appearance
 	testing "testing"
 )
 
@@ -48,6 +48,7 @@ func TestInkReadsOnEveryAccent( t *testing.T ) {
 	}
 }
 
+// >>> feature:appearance
 // Every palette color, as the Mono theme, holds to the same contrast as
 // the built-in themes: theme.js's own maths, run by scripts/check_themes.js.
 func TestEveryAccentIsReadable( t *testing.T ) {
@@ -61,6 +62,7 @@ func TestEveryAccentIsReadable( t *testing.T ) {
 	output , err := exec.Command( node , "../../scripts/check_themes.js" , string( list ) ).CombinedOutput()
 	if err != nil { t.Fatalf( "%s" , output ) }
 }
+// <<< feature:appearance
 
 func TestEveryFileIsMade( t *testing.T ) {
 	files := Build( From( "TodoBoard" , "" , "" , "" ) , nil )

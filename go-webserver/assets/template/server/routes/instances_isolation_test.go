@@ -36,7 +36,7 @@ import (
 
 // The isolation walk (spec 14-instances.md, conformance "Instances:
 // isolation walk"). Instance B holds a canary in every kind of record it
-// can. Every route in config/api.json, and every tool in config/mcp.json, is
+// can. Every documented route, and every tool in config/mcp.json, is
 // called with each of instance A's credentials -- the seat, an instance
 // admin, an admin, a user, and a key -- with ids 1 to 3 and each of B's own
 // record ids in every id slot, and a header naming B on every request. Then:
@@ -47,7 +47,7 @@ import (
 //   - B's database and files are byte for byte what they were;
 //   - a credential of A's relabelled with B's id signs in nowhere.
 //
-// A new route or tool is walked the moment it is in api.json or mcp.json.
+// A new route or tool is walked the moment it is declared or in mcp.json.
 
 // walkSkipped are the routes the walk does not call, each for a reason.
 var walkSkipped = map[string]string{
@@ -406,7 +406,9 @@ func TestEveryRouteKeepsInstancesApart( t *testing.T ) {
 		schema map[ string ]any
 	}
 	operations := []operation{}
-	for path , methods := range loadJSON( t , "api.json" )[ "paths" ].( map[ string ]any ) {
+	// From the code, not config/api.json, which an app without openapi lacks.
+	spec , _ := apiSpec( t )
+	for path , methods := range spec[ "paths" ].( map[ string ]any ) {
 		for method , raw := range methods.( map[ string ]any ) {
 			details , ok := raw.( map[ string ]any )
 			if ok == false { continue }
@@ -420,7 +422,7 @@ func TestEveryRouteKeepsInstancesApart( t *testing.T ) {
 		if ( operations[ a ].method == http.MethodGet ) != ( operations[ b ].method == http.MethodGet ) { return operations[ a ].method == http.MethodGet }
 		return operations[ a ].method + operations[ a ].path < operations[ b ].method + operations[ b ].path
 	} )
-	if len( operations ) < 10 { t.Fatalf( "only %d routes in api.json" , len( operations ) ) }
+	if len( operations ) < 10 { t.Fatalf( "only %d routes" , len( operations ) ) }
 
 	ways := []bool{ false }
 	ways = append( ways , true ) // feature:api_keys
@@ -520,8 +522,10 @@ func TestAnInstanceBeingRestoredAnswers503AndTheOthersServe( t *testing.T ) {
 	if status != fiber.StatusServiceUnavailable || strings.Contains( raw , "instance_offline" ) == false { t.Fatalf( "B while offline: %d %s" , status , raw ) }
 	if strings.Contains( raw , "CANARY" ) { t.Fatalf( "the 503 says who: %s" , raw ) }
 	if status , _ := walk.call( t , walk.people[ 0 ] , false , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK { t.Fatalf( "A while B is offline: %d" , status ) }
+	// >>> feature:api_keys
 	// A made-up secret for B gets the same 503: nothing past the scope is read.
 	forged := &walkCredential{ label: "forged" }
-	forged.key = walk.other.IID + ".1.forged" // feature:api_keys
-	if status , _ := walk.call( t , forged , true , http.MethodGet , "/api/me" , nil ); status != fiber.StatusServiceUnavailable { t.Fatalf( "a forged key for B while offline: %d" , status ) } // feature:api_keys
+	forged.key = walk.other.IID + ".1.forged"
+	if status , _ := walk.call( t , forged , true , http.MethodGet , "/api/me" , nil ); status != fiber.StatusServiceUnavailable { t.Fatalf( "a forged key for B while offline: %d" , status ) }
+	// <<< feature:api_keys
 }

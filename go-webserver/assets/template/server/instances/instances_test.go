@@ -1,12 +1,15 @@
 package instances
 
 import (
+	bytes "bytes"
 	errors "errors"
 	os "os"
 	filepath "path/filepath"
 	strings "strings"
 	testing "testing"
 	time "time"
+
+	bolt "go.etcd.io/bbolt"
 
 	config "{{MODULE_PATH}}/server/config"
 	db "{{MODULE_PATH}}/server/db"
@@ -166,9 +169,11 @@ func legacyServer( t *testing.T , cfg *config.Config ) ( owner *models.User , al
 	owner , _ = models.CreateUser( store , "Claire" , models.RoleAdmin )
 	alice , _ = models.CreateUser( store , "Alice" , models.RoleUser )
 	if _ , err = models.EnsureOwner( store ); err != nil { t.Fatal( err ) }
+	// >>> feature:api_keys
 	key , _ , err = models.IssueAPIKey( store , alice.ID , "script" , models.RoleUser , 0 )
 	if err != nil { t.Fatal( err ) }
 	if strings.Count( key , "." ) != 1 { t.Fatalf( "legacy keys are two-part: %s" , key ) }
+	// <<< feature:api_keys
 	os.MkdirAll( filepath.Join( cfg.AppDir , config.StorageDirName , config.FilesDirName ) , 0o700 )
 	os.WriteFile( filepath.Join( cfg.AppDir , config.StorageDirName , config.FilesDirName , "f1" ) , []byte( "bytes" ) , 0o600 )
 	return
@@ -185,7 +190,9 @@ func TestMovingAnOldServerKeepsEveryoneWorking( t *testing.T ) {
 	if legacy_iid , on := manager.Legacy(); legacy_iid != iid || on == false { t.Fatal( "legacy credentials should be on for the moved instance" ) }
 
 	store := acquire( t , manager , iid )
-	if found , user := models.LoadAPIKey( store , key ); found == nil || user == nil || user.ID != alice.ID { t.Fatal( "the old key stopped working" ) }
+	if found , err := models.GetUser( store , alice.ID ); err != nil || found.DisplayName != "Alice" { t.Fatalf( "%+v %v" , found , err ) }
+	if found , user := models.LoadAPIKey( store , key ); found == nil || user == nil || user.ID != alice.ID { t.Fatal( "the old key stopped working" ) } // feature:api_keys
+	_ = key // feature:!api_keys
 	seat , err := models.GetUser( store , owner.ID )
 	if err != nil || seat.IsSeat() == false { t.Fatalf( "%+v %v" , seat , err ) }
 
@@ -200,9 +207,10 @@ func TestMovingAnOldServerKeepsEveryoneWorking( t *testing.T ) {
 
 	// Turning legacy credentials off is for good.
 	if err = manager.EndLegacy(); err != nil { t.Fatal( err ) }
-	if found , _ := models.LoadAPIKey( store , key ); found != nil { t.Fatal( "the old key works after legacy credentials ended" ) }
+	if found , _ := models.LoadAPIKey( store , key ); found != nil { t.Fatal( "the old key works after legacy credentials ended" ) } // feature:api_keys
 }
 
+// >>> feature:api_keys
 // A second instance never takes credentials from before instances.
 func TestOldCredentialsNeverReachANewInstance( t *testing.T ) {
 	cfg := testConfig( t )
@@ -211,6 +219,67 @@ func TestOldCredentialsNeverReachANewInstance( t *testing.T ) {
 	other , _ := manager.Create( "Other" )
 	store := acquire( t , manager , other.IID )
 	if found , _ := models.LoadAPIKey( store , key ); found != nil { t.Fatal( "a legacy key resolved in a new instance" ) }
+}
+// <<< feature:api_keys
+
+// A server that never ran a version with today's sealing moves in one start
+// (spec INST-40), and app.db is kept exactly as it was.
+func TestAnOldSealedServerMovesInOneStart( t *testing.T ) {
+	cfg := testConfig( t )
+	_ , alice , key := legacyServer( t , cfg )
+	sealTheOldWay( t , cfg )
+	before , err := os.ReadFile( cfg.DatabasePath )
+	if err != nil { t.Fatal( err ) }
+
+	manager := openManager( t , cfg )
+	store := acquire( t , manager , manager.Active()[ 0 ].IID )
+	if found , err := models.GetUser( store , alice.ID ); err != nil || found.DisplayName != "Alice" { t.Fatalf( "%+v %v" , found , err ) }
+	if found , user := models.LoadAPIKey( store , key ); found == nil || user == nil || user.ID != alice.ID { t.Fatal( "the old key stopped working" ) } // feature:api_keys
+	_ = key // feature:!api_keys
+	kept , _ := filepath.Glob( cfg.DatabasePath + ".before-instances-*" )
+	if len( kept ) != 1 { t.Fatalf( "%d copies of the old database, want 1" , len( kept ) ) }
+	if after , _ := os.ReadFile( kept[ 0 ] ); bytes.Equal( before , after ) == false { t.Fatal( "the old database was changed by the move" ) }
+}
+
+func TestADryRunLeavesAnOldSealedDatabaseAlone( t *testing.T ) {
+	cfg := testConfig( t )
+	legacyServer( t , cfg )
+	sealTheOldWay( t , cfg )
+	before , _ := os.ReadFile( cfg.DatabasePath )
+	listed , _ := os.ReadDir( cfg.AppDir )
+	if err := MoveLegacy( cfg , true ); err != nil { t.Fatal( err ) }
+	if after , _ := os.ReadFile( cfg.DatabasePath ); bytes.Equal( before , after ) == false { t.Fatal( "the dry run changed app.db" ) }
+	if left , _ := os.ReadDir( cfg.AppDir ); len( left ) != len( listed ) { t.Fatalf( "the dry run left files behind: %v" , left ) }
+}
+
+// sealTheOldWay rewrites app.db as a version before sealing 2 left it: every
+// record under secret.key itself, bound to nothing.
+func sealTheOldWay( t *testing.T , cfg *config.Config ) {
+	t.Helper()
+	handle , err := bolt.Open( cfg.DatabasePath , 0o600 , nil )
+	if err != nil { t.Fatal( err ) }
+	defer handle.Close()
+	record_key := encryption.SubKey( cfg.SecretKey , encryption.PurposeDB )
+	err = handle.Update( func( tx *bolt.Tx ) ( tx_err error ) {
+		tx_err = tx.ForEach( func( name []byte , bucket *bolt.Bucket ) ( bucket_err error ) {
+			if string( name ) == db.BucketSchema { return }
+			changed := map[ string ][]byte{}
+			bucket_err = bucket.ForEach( func( key []byte , value []byte ) ( record_err error ) {
+				bound := append( append( append( []byte{} , name... ) , 0 ) , key... )
+				plain , record_err := encryption.ChaChaDecryptBound( record_key , value , bound )
+				if record_err != nil { return }
+				changed[ string( key ) ] , record_err = encryption.ChaChaEncryptBytes( cfg.SecretKey , plain )
+				return
+			} )
+			for key , value := range changed {
+				if bucket_err == nil { bucket_err = bucket.Put( []byte( key ) , value ) }
+			}
+			return
+		} )
+		if tx_err == nil { tx_err = tx.Bucket( []byte( db.BucketSchema ) ).Delete( []byte( "sealing" ) ) }
+		return
+	} )
+	if err != nil { t.Fatal( err ) }
 }
 
 func TestAMoveCutShortResumesIntoTheSameInstance( t *testing.T ) {

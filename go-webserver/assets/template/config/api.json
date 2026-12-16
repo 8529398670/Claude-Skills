@@ -13421,7 +13421,8 @@
                         {
                           "type": "null"
                         }
-                      ]
+                      ],
+                      "x-feature": "api_keys"
                     },
                     "unlimited": {
                       "type": "boolean"

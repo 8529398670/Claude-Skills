@@ -27,6 +27,9 @@ import tempfile
 from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parent.parent.parent
+# Per package. Go's own limit is 10 minutes, which server/routes passes when
+# several sets run at once.
+GO_TIMEOUT = "45m"
 LANGUAGE_SECTION = re.compile(r"([a-z0-9_]+):")
 LANGUAGE_KEY = re.compile(r"  ([a-z0-9_]+):")
 LITERAL_KEY = re.compile(r'I18n\.get\(\s*"([^"]+)"\s*\)')
@@ -36,6 +39,11 @@ GLOBAL_OBJECT = re.compile(r"^const ([A-Z]\w*) = \{", re.MULTILINE)
 # and a use of one anywhere else.
 API_MEMBER = re.compile(r"^  (?:async\s+)?([A-Za-z_]\w*)\s*[(:]", re.MULTILINE)
 API_USE = re.compile(r"\bApi\.([A-Za-z_]\w*)")
+SCRIPT_SOURCE = re.compile(r'src="/js/([^"]+)"')
+# A script the server makes, named by its path in the server's own code
+# (server/brand/handler.go, app/core/brand.py). src="/js/..." is a page loading
+# one, as the error page does, which does not make it.
+MADE_SCRIPT = re.compile(r'(?<!=)"/js/([^"]+)"')
 COMMENT = re.compile(r"(?:^|[ \t])//(?:[ \t].*)?$", re.MULTILINE)
 
 
@@ -78,6 +86,12 @@ def run(command: list[str], cwd: Path, timeout: int = 3000) -> tuple[bool, str]:
 
 
 def tail(text: str) -> str:
+    """What failed, as far as the output says: Go's failing tests by name, each
+    with what it said, or else the last lines that look like an error."""
+    every = text.splitlines()
+    named = [at for at, line in enumerate(every) if line.lstrip().startswith("--- FAIL") or line.startswith("panic: test timed out")]
+    if named:
+        return "\n".join(line for at in named[:10] for line in every[at:at + 3])
     lines = [line for line in text.splitlines() if line.startswith(("FAIL", "--- FAIL", "ERROR:", "#", "vet:")) or ".go:" in line or "Error" in line]
     return "\n".join((lines or text.splitlines())[-12:])
 
@@ -96,26 +110,39 @@ def language_keys(path: Path) -> set[str]:
     return keys
 
 
-def frontend_problems(skill: str, project: Path) -> list[str]:
-    """What the pruned page would trip over: a key, an element, a script or a
-    global that went with a feature while something still asks for it. A key built
-    at run time, like "logs.kind_" + kind, is not literal, so it is not looked at."""
-    page = (project / "static" / "index.html").read_text(encoding="utf-8")
+def made_scripts(project: Path) -> set[str]:
+    """The scripts the server makes itself, like brand.js, so not in static/js."""
+    sources = [path for path in (project / "server").rglob("*.go") if not path.name.endswith("_test.go")]
+    sources += [path for path in (project / "app").rglob("*.py") if "tests" not in path.parts[len(project.parts):]]
+    return {name for path in sources for name in MADE_SCRIPT.findall(path.read_text(encoding="utf-8"))}
+
+
+def frontend_problems(project: Path) -> list[str]:
+    """What the pruned pages would trip over: a key, an element, a script or a
+    global that went with a feature while something still asks for it. A script's
+    elements are looked for on each page that loads it. A key built at run time,
+    like "logs.kind_" + kind, is not literal, so it is not looked at."""
+    pages = {path.name: path.read_text(encoding="utf-8") for path in sorted((project / "static").glob("*.html"))}
     scripts = {path.name: COMMENT.sub("", path.read_text(encoding="utf-8")) for path in (project / "static" / "js").glob("*.js")}
     keys = language_keys(project / "config" / "language.yaml")
-    ids = set(re.findall(r'\bid="([^"]+)"', page))
     problems: list[str] = []
 
-    wanted = set(re.findall(r'\bdata-i18n="([^"]+)"', page)) | set(re.findall(r'\bdata-empty="([^"]+)"', page))
-    for value in re.findall(r'\bdata-i18n-attr="([^"]+)"', page):
-        wanted |= {pair.split(":", 1)[1] for pair in value.split(",")}
-    problems += [f"index.html: no language key {key}" for key in sorted(wanted - keys)]
     for script, text in sorted(scripts.items()):
         problems += [f"{script}: no language key {key}" for key in sorted(set(LITERAL_KEY.findall(text)) - keys)]
-        problems += [f"{script}: no element #{element}" for element in sorted(set(LITERAL_ID.findall(text)) - ids)]
-
-    for source in sorted(set(re.findall(r'src="/js/([^"]+)"', page)) - set(scripts)):
-        problems.append(f"index.html: loads /js/{source}, which is gone")
+    served = set(scripts) | made_scripts(project)
+    loaded: set[str] = set()
+    for name, page in pages.items():
+        wanted = set(re.findall(r'\bdata-i18n="([^"]+)"', page)) | set(re.findall(r'\bdata-empty="([^"]+)"', page))
+        for value in re.findall(r'\bdata-i18n-attr="([^"]+)"', page):
+            wanted |= {pair.split(":", 1)[1] for pair in value.split(",")}
+        problems += [f"{name}: no language key {key}" for key in sorted(wanted - keys)]
+        ids = set(re.findall(r'\bid="([^"]+)"', page))
+        sources = set(SCRIPT_SOURCE.findall(page))
+        loaded |= sources
+        problems += [f"{name}: loads /js/{source}, which is gone" for source in sorted(sources - served)]
+        for script in sorted(sources & set(scripts)):
+            problems += [f"{script}: no element #{element} on {name}" for element in sorted(set(LITERAL_ID.findall(scripts[script])) - ids)]
+    problems += [f"{script}: no page loads it" for script in sorted(set(scripts) - loaded)]
 
     template = SKILLS / "webserver-frontend" / "template" / "static" / "js"
     defined = {name for text in scripts.values() for name in GLOBAL_OBJECT.findall(text)}
@@ -149,7 +176,7 @@ def check(skill: str, name: str, cut: set[str], arguments: argparse.Namespace, b
         ok, output = run(["node", "--check", str(script)], project)
         if not ok:
             return name, False, output[-400:]
-    problems = frontend_problems(skill, project)
+    problems = frontend_problems(project)
     if problems:
         return name, False, "\n".join(problems[:20])
     if arguments.frontend_only:
@@ -160,7 +187,7 @@ def check(skill: str, name: str, cut: set[str], arguments: argparse.Namespace, b
     # find nothing to rewrite: the template's copies are current.
     if skill == "go-webserver":
         regenerate = ["go", "test", "./server/routes", "-run", "^TestAPIDocsAreCurrent$", "-count=1", "-update"]
-        steps = [["go", "vet", "./..."]] + ([] if arguments.no_tests else [regenerate, ["go", "test", "./..."]])
+        steps = [["go", "vet", "./..."]] + ([] if arguments.no_tests else [regenerate, ["go", "test", "-timeout", GO_TIMEOUT, "./..."]])
     else:
         regenerate = [arguments.python, "-m", "app.apidocs"]
         steps = [[arguments.python, "-m", "compileall", "-q", "app"]] + ([] if arguments.no_tests else [regenerate, [arguments.python, "-m", "unittest", "discover", "app/tests"]])

@@ -257,8 +257,10 @@ class RouteTest( RoutesTestCase , unittest.IsolatedAsyncioTestCase ):
         exchange , task = asgi_request( self.app , PATH , "" , query="topics=jobs" )
         await asyncio.wait_for( task , 5 )
         self.assertEqual( exchange.status , 401 )
+        # >>> feature:api_keys
         status , _ = self.call( "GET" , f"{PATH}?topics=jobs" , key=self.user_key )
         self.assertIn( status , ( 401 , 403 ) )
+        # <<< feature:api_keys
         self.assertEqual( len( self.hub().clients ) , 0 )
 
     async def test_over_the_cap( self ) -> None:

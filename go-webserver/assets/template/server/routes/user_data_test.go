@@ -3,9 +3,9 @@ package routes
 import (
 	json "encoding/json" // feature:webhooks
 	errors "errors"
-	http "net/http"
+	http "net/http" // feature:api_keys
 	testing "testing"
-	time "time"
+	time "time" // feature:api_keys
 
 	fiber "github.com/gofiber/fiber/v3"
 	bolt "go.etcd.io/bbolt"
@@ -180,12 +180,12 @@ func TestCopyingIsAllOrNothing( t *testing.T ) {
 	owner := fixture.signIn( t , fixture.owner.ID )
 	if status , reply := send( t , owner , copyPath( bob.ID ) , fiber.Map{ "from_user_id": fixture.alice.ID } ); status != fiber.StatusInternalServerError { t.Fatalf( "%d %v" , status , reply ) }
 	if got := playlistsOf( t , fixture.store , bob.ID ); len( got ) != 0 { t.Fatalf( "a failed copy left %v" , got ) }
-	stored , _ := models.GetUser( fixture.store , bob.ID )
+	stored , _ := models.GetUser( fixture.store , bob.ID ) // feature:shortcuts
 	if len( stored.Shortcuts ) != 0 { t.Fatalf( "a failed copy left shortcuts: %v" , stored.Shortcuts ) } // feature:shortcuts
 	remove()
 	status , reply := send( t , owner , copyPath( bob.ID ) , fiber.Map{ "from_user_id": fixture.alice.ID } )
 	if status != fiber.StatusOK || part( t , reply , "playlists" )[ "copied" ] != float64( 1 ) { t.Fatalf( "%d %v" , status , reply ) }
-	stored , _ = models.GetUser( fixture.store , bob.ID )
+	stored , _ = models.GetUser( fixture.store , bob.ID ) // feature:shortcuts
 	if stored.Shortcuts[ "search" ] != "Mod+K" { t.Fatalf( "shortcuts: %v" , stored.Shortcuts ) } // feature:shortcuts
 }
 
