@@ -64,10 +64,7 @@ code were corrected.
 
 Delete an entry once both templates follow the rule and test it.
 
-- **HTTP-32 and the last part of AUTH-9** (no cookie on a cacheable reply, and
-  no renewal by one), written 2026-12-20. Python follows them. Go still renews
-  in `resolveSession` (`server/security/security.go`) before the route runs, and
-  sends the cookie on whatever reply comes next.
+None now.
 
 ## Differences that remain
 
@@ -79,6 +76,9 @@ Delete an entry once both templates follow the rule and test it.
 - Client address: Go skips an invalid entry in the proxy header, Python stops at
   it. Only malformed headers see the difference.
 - 429: Python sends `Retry-After`; whether Go's limiter does is unverified.
+- A streamed reply (a file download, a live stream, an export) renews the session
+  in Python and not in Go, whose database can make a write wait for a read the
+  stream holds (AUTH-9).
 - Restore: Python requires `schema_version` in a backup manifest, Go tolerates
   it missing.
 - Webhook delivery: Go reads up to 64 KiB of the receiver's answer and discards

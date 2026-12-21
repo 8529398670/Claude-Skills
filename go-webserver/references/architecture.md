@@ -493,8 +493,13 @@ devices is PORTAL-9 in `11-ops.md`. In Go:
   just after the session is made, since every way of signing in ends there and
   the transaction that makes it has no request to read. They are best effort,
   and optional, so a session from before they existed still loads.
-- **Last seen** is written at most every 15 minutes, by `Guard.resolveSession`,
-  for the same reason as an API key's last use (bolt's single writer). It is not
+- **Last seen** is written, and the session renewed, at most every 15 minutes, by
+  `Guard.renewSession`, for the same reason as an API key's last use (bolt's
+  single writer). It runs after the route, so a route sees `LastSeenAt` as it
+  was. A reply a shared cache may keep renews nothing and carries no cookie
+  (HTTP-32): a route that sets its own `Cache-Control` needs nothing extra. Nor
+  does a streamed reply, since what feeds it may hold a read transaction that a
+  write would wait for. The write is not
   in `LoadSession`: a stream re-checking its session is not the person being
   there.
 - The ladder for an admin ending or reading someone's sessions is

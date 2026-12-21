@@ -12,7 +12,9 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	db "{{MODULE_PATH}}/server/db"
+	instances "{{MODULE_PATH}}/server/instances"
 	jobs "{{MODULE_PATH}}/server/jobs" // feature:jobs
+	middleware "{{MODULE_PATH}}/server/middleware"
 	models "{{MODULE_PATH}}/server/models"
 )
 
@@ -368,6 +370,151 @@ func TestLoggingOutOnARequestThatExtendsStillClearsTheCookie( t *testing.T ) {
 	cookie := client.cookieOn( t , http.MethodPost , "/api/logout" , `{"csrf_token":"`+csrf+`"}` )
 	if cookie == nil || cookie.Value != "" {
 		t.Fatalf( "cookie: %+v" , cookie )
+	}
+}
+
+// due is a browser whose next request may renew its session.
+func ( fixture *authFixture ) due( t *testing.T ) ( client *browser , session_id string ) {
+	t.Helper()
+	fixture.cfg.SessionMaxAge = 24 * time.Hour
+	client = fixture.signIn( t , fixture.alice.ID )
+	session_id = fixture.age( t , fixture.alice.ID , 2 * time.Hour , 10 * time.Minute )
+	return
+}
+
+// renewed is whether a session's record moved since age backdated it.
+func ( fixture *authFixture ) renewed( t *testing.T , session_id string ) ( result bool ) {
+	t.Helper()
+	stored := &models.Session{}
+	if err := fixture.store.Get( db.BucketSessions , []byte( session_id ) , stored ); err != nil { t.Fatal( err ) }
+	seen := time.Since( *stored.LastSeenAt ) < 30 * time.Minute
+	extended := time.Until( stored.ExpiresAt ) > 30 * time.Minute
+	if seen != extended { t.Fatalf( "half renewed: seen %v, extended %v" , seen , extended ) }
+	result = seen
+	return
+}
+
+// behind puts one route of the test's own behind the middleware that renews.
+func ( fixture *authFixture ) behind( handler fiber.Handler ) {
+	fixture.app = fiber.New()
+	fixture.app.Use( middleware.NoStore() )
+	fixture.app.Use( fixture.handlers.Guard.LoadUser )
+	fixture.app.Get( "/" , handler )
+}
+
+// HTTP-32 and AUTH-9: a cache that kept a font with this cookie on it would
+// sign the next visitor in. The record waits too, so the next reply that may
+// carry the cookie renews both.
+func TestACacheableReplyDoesNotRenew( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	request , _ := http.NewRequest( http.MethodGet , "/font.woff2" , nil )
+	request.Header.Set( "Cookie" , client.cookie )
+	response , err := fixture.app.Test( request , fiber.TestConfig{ Timeout: 10 * time.Second } )
+	if err != nil { t.Fatal( err ) }
+	if cache := response.Header.Get( "Cache-Control" ); response.StatusCode != http.StatusOK || strings.Contains( cache , "public" ) == false {
+		t.Fatalf( "status %d, Cache-Control %q" , response.StatusCode , cache )
+	}
+	if cookies := response.Header.Values( "Set-Cookie" ); len( cookies ) != 0 { t.Fatalf( "a cacheable reply carries a cookie: %v" , cookies ) }
+	if fixture.renewed( t , session_id ) { t.Fatal( "renewed with no cookie to show for it" ) }
+
+	if client.cookieOn( t , http.MethodGet , "/api/me" , "" ) == nil || fixture.renewed( t , session_id ) == false {
+		t.Fatal( "the next reply did not renew" )
+	}
+}
+
+func TestAPageTheBrowserAloneMayKeepRenews( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	if client.cookieOn( t , http.MethodGet , "/" , "" ) == nil || fixture.renewed( t , session_id ) == false {
+		t.Fatal( "index.html is private, and did not renew" )
+	}
+}
+
+func TestWhichRepliesRenew( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , _ := fixture.due( t )
+	var values []string
+	fixture.behind( func( c fiber.Ctx ) ( err error ) {
+		c.Response().Header.Del( fiber.HeaderCacheControl )
+		for _ , value := range values { c.Response().Header.Add( fiber.HeaderCacheControl , value ) }
+		err = c.SendString( "ok" )
+		return
+	} )
+	for _ , check := range []struct{ values []string ; renews bool }{
+		{ nil , false } ,
+		{ []string{ "" } , false } ,
+		{ []string{ "no-store" } , true } ,
+		{ []string{ "private, no-cache" } , true } ,
+		{ []string{ "No-Store, Private" } , true } ,
+		{ []string{ "max-age=60" , "private" } , true } ,
+		{ []string{ "public, max-age=604800" } , false } ,
+		{ []string{ "max-age=60" } , false } ,
+		{ []string{ "no-cache" } , false } ,
+		{ []string{ `private="x-name", max-age=60` } , false } , // only that header is private
+	} {
+		values = check.values
+		session_id := fixture.age( t , fixture.alice.ID , 2 * time.Hour , 10 * time.Minute )
+		sent := client.cookieOn( t , http.MethodGet , "/" , "" ) != nil
+		if sent != check.renews || fixture.renewed( t , session_id ) != check.renews {
+			t.Errorf( "Cache-Control %q: cookie %v, want %v" , check.values , sent , check.renews )
+		}
+	}
+}
+
+// A refusal before the route moves the record and the cookie together.
+func TestARefusedRequestThatRenewsSendsTheCookie( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	if err := fixture.handlers.Instances.SetLimits( fixture.store.Scope() , instances.Limits{ RequestsPerMinute: 1 } ); err != nil { t.Fatal( err ) }
+	status := 0
+	for attempt := 0; attempt < 4 && status != http.StatusTooManyRequests; attempt++ {
+		status , _ = client.do( t , http.MethodGet , "/api/me" , nil )
+	}
+	if status != http.StatusTooManyRequests { t.Fatalf( "never refused: %d" , status ) }
+	fixture.age( t , fixture.alice.ID , 2 * time.Hour , 10 * time.Minute )
+	if client.cookieOn( t , http.MethodGet , "/api/me" , "" ) == nil || fixture.renewed( t , session_id ) == false {
+		t.Fatal( "the refusal did not renew" )
+	}
+}
+
+func TestASessionEndedByItsOwnRequestIsNotRenewed( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	fixture.behind( func( c fiber.Ctx ) ( err error ) {
+		fixture.store.Delete( db.BucketSessions , []byte( session_id ) )
+		err = c.SendString( "ok" )
+		return
+	} )
+	if cookie := client.cookieOn( t , http.MethodGet , "/" , "" ); cookie != nil { t.Fatalf( "the ended session's cookie went out again: %+v" , cookie ) }
+	if len( fixture.sessionsOf( t , fixture.alice.ID ) ) != 0 { t.Fatal( "the session came back" ) }
+}
+
+// BindScope ties the request to another database, and the session is not in it.
+func TestARequestThatMovedToAnotherScopeDoesNotRenew( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	fixture.behind( func( c fiber.Ctx ) ( err error ) {
+		if _ , err = fixture.handlers.Guard.BindScope( c , "c" ); err != nil { return }
+		err = c.SendString( "ok" )
+		return
+	} )
+	if cookie := client.cookieOn( t , http.MethodGet , "/" , "" ); cookie != nil || fixture.renewed( t , session_id ) {
+		t.Fatalf( "renewed: %+v" , cookie )
+	}
+}
+
+// What feeds a stream may hold a read transaction until the reply is sent
+// (exportUserData), and a write can wait for that transaction to end.
+func TestAStreamedReplyDoesNotRenew( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	client , session_id := fixture.due( t )
+	fixture.behind( func( c fiber.Ctx ) ( err error ) {
+		c.Response().SetBodyStream( strings.NewReader( "ok" ) , -1 )
+		return
+	} )
+	if cookie := client.cookieOn( t , http.MethodGet , "/" , "" ); cookie != nil || fixture.renewed( t , session_id ) {
+		t.Fatalf( "renewed: %+v" , cookie )
 	}
 }
 

@@ -388,8 +388,7 @@ func ( guard *Guard ) SetSessionCookie( c fiber.Ctx , credential string ) ( err 
 
 // writeSessionCookie is the one place the cookie's attributes are spelled, so
 // the copy sent when a session extends cannot drift from the one sent at
-// sign-in. A later cookie of the same name on this response replaces it, so
-// logging out or switching account on a request that extended still wins.
+// sign-in.
 func ( guard *Guard ) writeSessionCookie( c fiber.Ctx , sealed string , lifetime time.Duration ) {
 	c.Cookie( &fiber.Cookie{
 		Name:     guard.cfg().SessionCookieName(),
@@ -441,6 +440,7 @@ func ( guard *Guard ) DecryptCookie( raw string ) ( credential string , err erro
 func ( guard *Guard ) LoadUser( c fiber.Ctx ) ( err error ) {
 	defer release( c )
 	var actor *Actor
+	sealed := "" // the session cookie, when it is what named the actor
 	// >>> feature:api_keys
 	// A request that names a key in its Authorization header acts as that key
 	// and nothing else, even from a browser that is signed in: a script using
@@ -449,13 +449,21 @@ func ( guard *Guard ) LoadUser( c fiber.Ctx ) ( err error ) {
 	if hasBearer( c ) {
 		actor = guard.resolveAPIKey( c )
 	} else {
-		actor = guard.resolveSession( c )
+		actor , sealed = guard.resolveSession( c )
 	}
 	// <<< feature:api_keys
-	actor = guard.resolveSession( c ) // feature:!api_keys
+	actor , sealed = guard.resolveSession( c ) // feature:!api_keys
 	if actor != nil {
 		c.Locals( keyActor , actor )
 	}
+	store := BoundStore( c )
+	err = guard.answer( c , actor )
+	if sealed != "" { guard.renewSession( c , sealed , store , actor.Session ) }
+	return
+}
+
+// answer refuses a request its scope may not make now, or hands it on.
+func ( guard *Guard ) answer( c fiber.Ctx , actor *Actor ) ( err error ) {
 	// A credential for an instance being restored is answered 503 without
 	// its secret being checked: only someone who already holds the instance
 	// id learns that a restore is running (spec INST-38). The page itself
@@ -478,6 +486,43 @@ func ( guard *Guard ) LoadUser( c fiber.Ctx ) ( err error ) {
 		return
 	}
 	err = c.Next()
+	return
+}
+
+// renewSession renews the session (AUTH-9) once the reply is made, when its
+// headers say whether it may carry the cookie. The record and the cookie move
+// together or not at all: the browser drops the cookie at its own expiry, so
+// extending only the record would still sign this person out when that
+// arrived. Nothing is renewed, and the next reply does it, when
+//
+//   - a shared cache may keep the reply (HTTP-32);
+//   - the route set the cookie itself: logging out or switching account wins;
+//   - the request moved to another database (BindScope), which does not hold
+//     this session;
+//   - the reply is a stream. What feeds it may hold a read transaction until
+//     the reply is sent (exportUserData), and a write that has to grow the
+//     database waits for every reader: each would wait for the other.
+func ( guard *Guard ) renewSession( c fiber.Ctx , sealed string , store *db.Store , session *models.Session ) {
+	if c.Response().IsBodyStream() || sharedCacheMayKeep( c ) || BoundStore( c ) != store { return }
+	if len( c.Response().Header.PeekCookie( guard.cfg().SessionCookieName() ) ) > 0 { return }
+	if models.TouchSession( store , session , guard.cfg().SessionTTL , guard.cfg().SessionMaxAge ) {
+		guard.writeSessionCookie( c , sealed , time.Until( session.ExpiresAt ) )
+	}
+}
+
+// sharedCacheMayKeep is whether a proxy or CDN may keep this reply for the
+// next visitor, so it must not carry a cookie (spec HTTP-32): Cache-Control
+// says neither private nor no-store. private="name" covers only that header,
+// so it does not count. middleware.NoStore sets no-store before LoadUser runs,
+// so a reply with no Cache-Control is one whose route took it off.
+func sharedCacheMayKeep( c fiber.Ctx ) ( result bool ) {
+	result = true
+	for _ , value := range c.Response().Header.PeekAll( fiber.HeaderCacheControl ) {
+		for _ , directive := range strings.Split( string( value ) , "," ) {
+			directive = strings.ToLower( strings.TrimSpace( directive ) )
+			if directive == "private" || directive == "no-store" { result = false }
+		}
+	}
 	return
 }
 
@@ -566,7 +611,9 @@ func ControlAllowed( method string , path string ) ( ok bool ) {
 	return
 }
 
-func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
+// resolveSession is the account the session cookie names, and the cookie's
+// value for renewSession: a copy, since c's own changes with the request.
+func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor , sealed string ) {
 	raw := c.Cookies( guard.cfg().SessionCookieName() )
 	if raw == "" { return }
 
@@ -591,11 +638,7 @@ func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 	}
 	guard.bind( c , scope , store , give_back )
 
-	// The browser drops the cookie at its own expiry, so extending only the
-	// record would still sign this person out when that arrived.
-	if models.TouchSession( store , session , guard.cfg().SessionTTL , guard.cfg().SessionMaxAge ) {
-		guard.writeSessionCookie( c , raw , time.Until( session.ExpiresAt ) )
-	}
+	sealed = strings.Clone( raw )
 	actor = &Actor{ User: user , Session: session , Role: user.Role }
 	// A view link's session is the account seen read-only (models.ViewLink).
 	if session.ViewLinkID != "" { actor.Role = models.RoleViewer }

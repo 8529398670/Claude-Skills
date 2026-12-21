@@ -55,6 +55,7 @@ in, are `04-api-keys-mcp.md`.
   the new `Max-Age`. A request whose reply a shared cache may keep (HTTP-32)
   MUST NOT renew: neither field is written and no cookie is sent. So whether to
   renew is decided once the reply's headers are known, and before they are sent.
+  A server MAY also leave a request with a streamed reply unrenewed.
 - **AUTH-10** Signing in on a browser that already holds a session MUST delete
   that old session record server-side, not only replace the cookie.
 - **AUTH-11** Signing out (`POST /api/logout`) deletes the session record and
@@ -801,6 +802,10 @@ POST /api/login/password
   the record alone too means the next page or API reply renews both, with no
   "cookie still owed" to store. An image is never the only sign of a person: the
   page that asked for it makes requests of its own.
+- **A streamed reply may skip renewing (AUTH-9).** What feeds the stream may hold
+  a read transaction until the reply is sent, and in some databases (bolt) a
+  write can wait for that read to end, which never comes: the reply is waiting
+  for the write. The next ordinary reply renews.
 - **Last seen is not written by a stream (AUTH-9).** A stream re-checking its
   session is not the person being there, so only a real request moves last seen.
 - **Session records are best effort (AUTH-13).** The address and browser are

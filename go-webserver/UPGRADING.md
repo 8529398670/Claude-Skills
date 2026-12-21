@@ -4,6 +4,35 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After f3c0de6
+
+Security fix, no upgrade; the contract stays 4. Every app needs it.
+
+`server/security/security.go`: a renewed session cookie went out on whatever
+reply came next, including an image or font marked `Cache-Control: public`. A
+proxy or CDN that kept that reply with its cookie could sign the next visitor
+in. The session is now renewed after the route, once the reply's headers are
+known, and not at all when a shared cache may keep the reply; the next reply
+that may carry the cookie renews both (spec AUTH-9, HTTP-32). It covers an
+app's own cacheable routes too, with nothing to add to them. Also fixed: a
+session ended by its own request, or left behind in another instance, could be
+sent its cookie again.
+
+- `renewSession` and `sharedCacheMayKeep` are new, `answer` is the second half
+  of `LoadUser`, and `resolveSession` no longer calls `models.TouchSession` and
+  also returns the cookie's value.
+- A streamed reply (a file download, a live stream, an export) does not renew:
+  the write could wait for a read transaction the stream holds.
+- `server/models/session.go`: a comment only.
+- Code of the app's own that expects `LoadUser` to have recorded use before the
+  route runs has to change. The template has none.
+- An app whose own `main.go` does not use `middleware.NoStore` never renews on a
+  reply without a `Cache-Control`; add it, as the template has it.
+
+No config, no migration, no change to the generated docs. Tests:
+`server/routes/sessions_test.go`, and `server/routes/fixture_test.go`, whose app
+now has `middleware.NoStore` and a font.
+
 ## After 2291077
 
 Fixes only, no upgrade; the contract stays 4.

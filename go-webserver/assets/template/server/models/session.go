@@ -217,8 +217,10 @@ func sessionExpiry( session *Session , now time.Time , ttl time.Duration , max_a
 // would mean asking an admin for a new link. extended says the end moved, which
 // is the caller's cue to send the cookie again: it has its own expiry.
 //
-// It is called for requests a person made, not from LoadSession: a live stream
-// re-checking its session every few seconds is not the person being there.
+// It is called once a request's reply is made (Guard.renewSession), not from
+// LoadSession: a live stream re-checking its session every few seconds is not
+// the person being there. The request may have ended this very session by then:
+// nothing is written, and extended is false.
 // Failures are ignored for the same reason as touchAPIKey.
 func TouchSession( store *db.Store , session *Session , ttl time.Duration , max_age time.Duration ) ( extended bool ) {
 	now := time.Now().UTC()

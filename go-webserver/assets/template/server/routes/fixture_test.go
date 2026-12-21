@@ -17,6 +17,7 @@ import (
 	db "{{MODULE_PATH}}/server/db"
 	encryption "{{MODULE_PATH}}/server/encryption"
 	instances "{{MODULE_PATH}}/server/instances"
+	middleware "{{MODULE_PATH}}/server/middleware"
 	models "{{MODULE_PATH}}/server/models"
 	security "{{MODULE_PATH}}/server/security"
 	static "{{MODULE_PATH}}/server/static"
@@ -87,11 +88,14 @@ func newAuthFixture( t *testing.T ) ( fixture *authFixture ) {
 	manager , store , owner := testInstance( t , cfg )
 	alice , _ := models.CreateUser( store , "Alice" , models.RoleUser )
 
-	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
+	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } , "font.woff2": { Data: []byte( "font" ) } } )
 	settings := config.NewStaticHolder( cfg )
 	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
+	// As in main.go: a session renews only on a reply that says no-store or
+	// private (Guard.renewSession).
+	app.Use( middleware.NoStore() )
 	handlers.Register( app )
 	fixture = &authFixture{ app: app , store: store , cfg: cfg , owner: owner , alice: alice , handlers: handlers }
 	return
