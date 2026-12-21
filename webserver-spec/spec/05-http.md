@@ -214,7 +214,8 @@ section that owns it (the last table); how credentials are checked is
 
 - **HTTP-22** Every reply carries `Cache-Control: no-store, private` and
   `Vary: Cookie, Authorization` **by default**; only the static asset rule below
-  loosens it. Pages served by a route (login, join, docs) keep `no-store`, no ETag.
+  loosens it, and an app's own route whose reply is the same for everyone (map
+  tiles). Pages served by a route (login, join, docs) keep `no-store`, no ETag.
 - **HTTP-23** Static files are served from the app's `static/` folder for GET and HEAD:
   - text types (`.html .htm .css .js .mjs .json .svg .txt .map .xml .webmanifest
     .yaml .yml`): `Cache-Control: private, no-cache`, a weak ETag
@@ -223,6 +224,10 @@ section that owns it (the last table); how credentials are checked is
   - every other file: `public, max-age=604800` (7 days) with
     `Vary: Accept-Encoding`.
   - A path containing `..` or a dotfile segment is 404; `.well-known` is allowed.
+- **HTTP-32** A reply that a shared cache may keep MUST NOT carry `Set-Cookie`,
+  for any cookie. That is every reply whose final `Cache-Control` has neither
+  `private` nor `no-store`, whatever its status and whichever route set it. The
+  session cookie waits for a reply that may carry it (AUTH-9).
 - **HTTP-24** There is **no blanket single-page-app fallback**. `index.html` is
   served only for the screen paths the page itself declares (`data-path="/..."`
   in `index.html`) and for `/signed-out/invalid`, `/signed-out/expired` and
@@ -623,4 +628,10 @@ request
   re-downloaded on every view. If this ever costs too much CPU (very large JS,
   very high traffic), the fix is smaller static output, not caching the text
   assets -- that would reintroduce exactly the staleness this avoids.
+- **No cookie on a cacheable reply (HTTP-32).** A cache that kept an image
+  together with the session cookie of whoever asked for it first would sign the
+  next visitor in as that person. `Vary: Cookie` does not prevent it: some CDNs
+  ignore `Vary`, and static files send `Vary: Accept-Encoding` only. The rule is
+  written as "neither `private` nor `no-store`" rather than "`public`", so a
+  route that sends only `no-cache` or `max-age` is covered too.
 - **Health, ready and metrics, and maintenance:** `08-background.md` Why.

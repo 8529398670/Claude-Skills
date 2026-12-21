@@ -53,7 +53,7 @@ from this table; the third column is where the behavior is specified.
 |---|---|---|---|
 | Login links, reuse, expiry, races | `routes/login_links_test.go`, `models/login_token_test.go` | `test_login_tokens.py` | 03 |
 | Who handed out a way in, what survives losing the right | `routes/ways_in_test.go` | `test_ways_in.py` | 03, 04 |
-| Sessions and devices | `routes/sessions_test.go` | `test_sessions.py` | 03 |
+| Sessions and devices; a renewal waits for a reply that is not cacheable (AUTH-9, HTTP-32) | `routes/sessions_test.go` | `test_sessions.py` | 03 |
 | Passwords | `routes/passwords_test.go` | `test_passwords.py` | 03 |
 | Two-factor | `routes/two_factor_test.go` | `test_two_factor.py` (its fixture lives in `test_passwords.py`) | 03 |
 | Invite links, PINs, name matching | `routes/invite_links_test.go`, `models/invite_link_test.go` | `test_invite_links.py` | 03 |

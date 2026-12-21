@@ -60,6 +60,16 @@ the Python Dockerfile's doc files, and the whole frontend (`static/`,
 byte-identical between the two. The docs and comments that contradicted the
 code were corrected.
 
+## Rules the templates do not follow yet
+
+Delete an entry once both templates follow the rule and test it.
+
+- **HTTP-32 and the last part of AUTH-9** (no cookie on a cacheable reply, and
+  no renewal by one), written 2026-12-20. Both templates renew before the route
+  runs and send the cookie on whatever reply comes next: Go in `resolveSession`
+  (`server/security/security.go`), Python in `_resolve_session` and
+  `LoadActor._sending_cookie` (`app/core/security.py`).
+
 ## Differences that remain
 
 - Timestamps in replies: Go writes nanoseconds with `Z`, Python microseconds

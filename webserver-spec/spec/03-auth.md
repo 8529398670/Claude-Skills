@@ -52,7 +52,9 @@ in, are `04-api-keys-mcp.md`.
   `last_seen_at` is written and `expires_at` moves to
   `min(now + auth.session_ttl_seconds, created_at + auth.session_max_age_seconds)`,
   never earlier than it already was. When it moves, the cookie is re-sent with
-  the new `Max-Age`.
+  the new `Max-Age`. A request whose reply a shared cache may keep (HTTP-32)
+  MUST NOT renew: neither field is written and no cookie is sent. So whether to
+  renew is decided once the reply's headers are known, and before they are sent.
 - **AUTH-10** Signing in on a browser that already holds a session MUST delete
   that old session record server-side, not only replace the cookie.
 - **AUTH-11** Signing out (`POST /api/logout`) deletes the session record and
@@ -793,6 +795,12 @@ POST /api/login/password
   (logging out, switching account) wins. Set the two equal for a session that
   ends at a fixed age: a short limit costs an admin's time, because someone whose
   session ends needs a new link.
+- **A cacheable reply does not renew the session (AUTH-9, HTTP-32).** Dropping
+  only the cookie would waste the renewal: the record's end has moved, nothing
+  moves it again for 15 minutes, and the browser keeps the old expiry. Leaving
+  the record alone too means the next page or API reply renews both, with no
+  "cookie still owed" to store. An image is never the only sign of a person: the
+  page that asked for it makes requests of its own.
 - **Last seen is not written by a stream (AUTH-9).** A stream re-checking its
   session is not the person being there, so only a real request moves last seen.
 - **Session records are best effort (AUTH-13).** The address and browser are
