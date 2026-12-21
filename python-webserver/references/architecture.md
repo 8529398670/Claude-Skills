@@ -484,6 +484,11 @@ creates it.
 ## Sessions: seeing and ending your own
 
 Rules: AUTH-9, AUTH-13 in `03-auth.md`; the session fields are in `02-data-model.md`.
+Use is recorded and the session renewed by `LoadActor._renewing`
+(`app/core/security.py`) as the reply starts, not before the route runs, so a
+route sees `last_seen_at` as it was. A reply a shared cache may keep renews
+nothing and carries no cookie (HTTP-32): a route that sets its own
+`Cache-Control` needs nothing extra.
 The code is `app/routes/sessions.py` and `static/js/sessions.js`; a key may use
 the same routes (`list_my_sessions`, `revoke_my_session`,
 `revoke_my_other_sessions`).

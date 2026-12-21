@@ -255,6 +255,11 @@ def session_expiry( session: Session , now: datetime , ttl_seconds: int , max_ag
     return max( min( now + timedelta( seconds=ttl_seconds ) , limit ) , session.expires_at )
 
 
+def touch_due( session: Session , now: datetime ) -> bool:
+    """Whether the last recorded use is old enough to write a new one."""
+    return session.last_seen_at is None or now - session.last_seen_at >= SESSION_TOUCH_INTERVAL
+
+
 def touch_session( store: Store , session: Session , ttl_seconds: int , max_age_seconds: int ) -> bool:
     """Record use at most once per SESSION_TOUCH_INTERVAL, and move the
     session's end out in the same write, so someone using the app every day is
@@ -262,12 +267,14 @@ def touch_session( store: Store , session: Session , ttl_seconds: int , max_age_
     would mean asking an admin for a new link. True means the end moved, which
     is the caller's cue to send the cookie again: it has its own expiry.
 
-    Called when a request is resolved, not from load_session, so re-checking
-    an open stream does not count as the person doing something. Failures are
+    Called by LoadActor once a reply's headers are known, not from
+    load_session, so re-checking an open stream does not count as the person
+    doing something. The request may have ended this very session by then:
+    nothing is written, and the answer is False. Failures are
     ignored on purpose, like api_keys._touch: a timestamp is not worth failing
     a request for."""
     now = utc_now()
-    if session.last_seen_at is not None and now - session.last_seen_at < SESSION_TOUCH_INTERVAL:
+    if not touch_due( session , now ):
         return False
     expires = session_expiry( session , now , ttl_seconds , max_age_seconds )
 
@@ -276,7 +283,8 @@ def touch_session( store: Store , session: Session , ttl_seconds: int , max_age_
         record[ "expires_at" ] = to_iso( expires )
 
     try:
-        store.update_value( BUCKET_SESSIONS , session.id , mutate )
+        if store.update_value( BUCKET_SESSIONS , session.id , mutate ) is None:
+            return False
     except Exception:  # noqa: BLE001 -- bookkeeping only, see above
         return False
     session.last_seen_at = now

@@ -16,7 +16,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any , Callable
+from typing import Any , Callable , Iterable
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -30,7 +30,7 @@ from app.core.db import Store
 from app.core.error_codes import CODE_INSTANCE_OFFLINE , CODE_RATE_LIMITED , CODE_KEY_MINTING_OFF , CODE_NOT_ADMIN , CODE_NOT_AUTHENTICATED , CODE_NOT_FOUND , CODE_SESSION_ONLY , CODE_VIEW_ONLY , error_body
 from app.models import utc_now
 from app.models.api_keys import APIKey , load_api_key , narrow_role  # feature:api_keys
-from app.models.sessions import DUMMY_SHA256 , Session , destroy_session , load_session , touch_session
+from app.models.sessions import DUMMY_SHA256 , Session , destroy_session , load_session , touch_due , touch_session
 from app.models.users import ROLE_ADMIN , ROLE_VIEWER , User , get_owner_id , is_admin_role
 
 # Auth method names, as reported by /api/me. Worth exposing so a client can
@@ -51,9 +51,6 @@ class Actor:
     role: str
     session: Session | None = None
     api_key: APIKey | None = None  # feature:api_keys
-    # This request moved the session's end, so the response carries the cookie
-    # again. See LoadActor.
-    session_extended: bool = False
 
     @property
     def is_admin( self ) -> bool:
@@ -142,6 +139,19 @@ def _write_session_cookie( response: Response , cfg: Config , sealed: str , max_
         httponly=True ,
         samesite="strict" ,
     )
+
+
+def shared_cache_may_keep( headers: Iterable[ tuple[ bytes , bytes ] ] ) -> bool:
+    """Whether a proxy or CDN may keep a reply with these headers for the next
+    visitor, so it must not carry a cookie (spec HTTP-32): Cache-Control says
+    neither private nor no-store. private="name" covers only that header, so
+    it does not count. No Cache-Control at all is not cacheable here: the
+    NoStore middleware, outside LoadActor, adds no-store to that reply."""
+    values = [ value.decode( "latin-1" ) for key , value in headers if key.lower() == b"cache-control" ]
+    if not values:
+        return False
+    directives = { part.strip().lower() for part in ",".join( values ).split( "," ) }
+    return directives.isdisjoint( { "private" , "no-store" } )
 
 
 def clear_session_cookie( response: Response , cfg: Config ) -> None:
@@ -405,9 +415,8 @@ def _resolve_session( manager: instances.Manager , cfg: Config , cookies: dict[ 
         note_legacy( manager , "session" , credential )
     bound.bind( scope or _legacy_scope( manager ) , store , release )
     session , user = loaded
-    extended = touch_session( store , session , cfg.session_ttl_seconds , cfg.session_max_age_seconds )
     # A view link's session is the account seen read-only (models.view_links).
-    return Actor( user=user , role=ROLE_VIEWER if session.view_link_id else user.role , session=session , session_extended=extended )
+    return Actor( user=user , role=ROLE_VIEWER if session.view_link_id else user.role , session=session )
 
 
 def _dummy_sha256( credential: str ) -> None:
@@ -649,12 +658,12 @@ class LoadActor:
                 resolve_actor , self.manager , cfg , dict( request.cookies ) , request.headers.get( "authorization" , "" ) , bound
             )
             request.state.actor = actor
+            if actor is not None and actor.session is not None and touch_due( actor.session , utc_now() ):
+                send = self._renewing( send , cfg , request.cookies[ cfg.session_cookie_name ] , actor.session , bound )
             refusal = self._refusal( request , actor , bound , cfg )
             if refusal is not None:
                 await refusal( scope , receive , send )
                 return
-            if actor is not None and actor.session_extended:
-                send = self._sending_cookie( send , request.cookies[ cfg.session_cookie_name ] , actor.session )
             await self.app( scope , receive , send )
         finally:
             bound.release()
@@ -683,27 +692,39 @@ class LoadActor:
             return _refuse( 404 , "not_found" , CODE_NOT_FOUND )
         return None
 
-    def _sending_cookie( self , send: Send , sealed: str , session: Session ) -> Send:
-        """The browser drops the cookie at its own expiry, so extending only
-        the record would still sign this person out when that arrived. Unless
-        the route set the cookie itself: logging out or switching account on
-        the request that extended has to win, and two headers for one cookie
-        would leave the answer to their order."""
-        cfg = self.settings.get()
-        carrier = Response()
-        _write_session_cookie( carrier , cfg , sealed , int( ( session.expires_at - utc_now() ).total_seconds() ) )
-        header = next( item for item in carrier.raw_headers if item[ 0 ] == b"set-cookie" )
+    def _renewing( self , send: Send , cfg: Config , sealed: str , session: Session , bound: Binding ) -> Send:
+        """Renew the session (AUTH-9) as the reply starts, once its headers
+        say whether it may carry the cookie. The record and the cookie move
+        together or not at all: the browser drops the cookie at its own
+        expiry, so extending only the record would still sign this person out
+        when that arrived. Nothing is renewed when
+
+        - a shared cache may keep the reply (HTTP-32): the next one renews;
+        - the route set the cookie itself: logging out or switching account
+          has to win, and two headers for one cookie would leave the answer to
+          their order;
+        - the request moved to another database (bind_scope), which does not
+          hold this session."""
+        store = bound.store
         name = cfg.session_cookie_name.encode( "latin-1" ) + b"="
 
-        async def send_with_cookie( message: Message ) -> None:
+        async def send_renewing( message: Message ) -> None:
             if message[ "type" ] == "http.response.start":
                 headers = list( message.get( "headers" , [] ) )
-                if not any( key.lower() == b"set-cookie" and value.startswith( name ) for key , value in headers ):
-                    headers.append( header )
-                message[ "headers" ] = headers
+                sets_it = any( key.lower() == b"set-cookie" and value.startswith( name ) for key , value in headers )
+                if (
+                    not sets_it
+                    and not shared_cache_may_keep( headers )
+                    and bound.store is store
+                    and await run_in_threadpool( touch_session , store , session , cfg.session_ttl_seconds , cfg.session_max_age_seconds )
+                ):
+                    carrier = Response()
+                    _write_session_cookie( carrier , cfg , sealed , int( ( session.expires_at - utc_now() ).total_seconds() ) )
+                    headers.extend( item for item in carrier.raw_headers if item[ 0 ] == b"set-cookie" )
+                    message[ "headers" ] = headers
             await send( message )
 
-        return send_with_cookie
+        return send_renewing
 
 
 def actor_from( request: Request ) -> Actor | None:

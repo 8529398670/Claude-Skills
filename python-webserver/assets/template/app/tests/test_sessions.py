@@ -67,15 +67,6 @@ class TouchTest( RoutesTestCase ):
         credential = login_tokens.redeem_login_token( self.store , login , SignInRules( 3600 ) ).session_credential
         return credential , sessions.split_any_scope( credential )[ 0 ]
 
-    def resolve( self , cookie: dict[ str , str ] ):
-        """security.resolve_actor the way LoadActor calls it: bound to
-        whatever the credential names, and given back afterwards."""
-        bound = security.Binding()
-        try:
-            return security.resolve_actor( self.manager , self.cfg , cookie , "" , bound )
-        finally:
-            bound.release()
-
     def test_loading_a_session_is_not_activity( self ) -> None:
         credential , session_id = self.credential()
         sessions.load_session( self.store , credential )
@@ -83,16 +74,16 @@ class TouchTest( RoutesTestCase ):
 
     def test_a_request_touches_at_most_every_interval( self ) -> None:
         credential , session_id = self.credential()
-        cookie = { self.cfg.session_cookie_name: encryption.xchacha_encrypt_string( encryption.subkey( self.cfg.secret_key , encryption.PURPOSE_COOKIE ) , credential ) }
-        self.resolve( cookie )
+        cookie = self.sealed( credential )
+        self.ask( "/api/me" , cookie )
         first = self.record( session_id )[ "last_seen_at" ]
 
-        self.resolve( cookie )
+        self.ask( "/api/me" , cookie )
         self.assertEqual( self.record( session_id )[ "last_seen_at" ] , first )
 
         stale = to_iso( utc_now() - sessions.SESSION_TOUCH_INTERVAL - timedelta( seconds=1 ) )
         self.store.update_value( db.BUCKET_SESSIONS , session_id , lambda record: record.update( last_seen_at=stale ) )
-        self.resolve( cookie )
+        self.ask( "/api/me" , cookie )
         self.assertGreater( self.record( session_id )[ "last_seen_at" ] , stale )
 
     def age( self , session_id: str , signed_in: timedelta , remaining: timedelta ) -> None:
@@ -106,6 +97,16 @@ class TouchTest( RoutesTestCase ):
 
     def sealed( self , credential: str ) -> str:
         return f"{self.cfg.session_cookie_name}={encryption.xchacha_encrypt_string(encryption.subkey(self.cfg.secret_key, encryption.PURPOSE_COOKIE), credential)}"
+
+    def ask( self , path: str , cookie: str ):
+        return TestClient( self.app , raise_server_exceptions=False ).get( path , headers={ "Cookie": cookie } )
+
+    def due( self ) -> tuple[ str , str ]:
+        """A session the next request may renew: its cookie and its id."""
+        self.set_config( session_ttl_seconds=3600 , session_max_age_seconds=86400 )
+        credential , session_id = self.credential()
+        self.age( session_id , timedelta( hours=2 ) , timedelta( minutes=10 ) )
+        return self.sealed( credential ) , session_id
 
     def session_cookies( self , response ) -> list[ str ]:
         name = self.cfg.session_cookie_name + "="
@@ -166,11 +167,94 @@ class TouchTest( RoutesTestCase ):
         self.assertEqual( len( cookies ) , 1 , cookies )
         self.assertIn( "max-age=0" , cookies[ 0 ].lower() )
 
+    def test_a_cacheable_reply_does_not_renew( self ) -> None:
+        """HTTP-32 and AUTH-9: a cache that kept a font with this cookie on it
+        would sign the next visitor in. The record waits too, so the next
+        reply that may carry the cookie renews both."""
+        cookie , session_id = self.due()
+        before = self.record( session_id )
+        response = self.ask( "/vendor/fonts/bootstrap-icons.woff2" , cookie )
+        self.assertEqual( response.status_code , 200 )
+        self.assertIn( "public" , response.headers[ "cache-control" ] )
+        self.assertNotIn( "set-cookie" , response.headers )
+        self.assertEqual( self.record( session_id ) , before , "renewed with no cookie to show for it" )
+
+        self.assertEqual( len( self.session_cookies( self.ask( "/api/me" , cookie ) ) ) , 1 )
+        self.assertGreater( self.record( session_id )[ "expires_at" ] , before[ "expires_at" ] )
+
+    def test_a_page_the_browser_alone_may_keep_renews( self ) -> None:
+        cookie , _ = self.due()
+        response = self.ask( "/" , cookie )
+        self.assertIn( "private" , response.headers[ "cache-control" ] )
+        self.assertEqual( len( self.session_cookies( response ) ) , 1 )
+
+    def test_which_replies_a_shared_cache_may_keep( self ) -> None:
+        for value , kept in (
+            ( None , False ) ,  # NoStore fills it in, outside LoadActor
+            ( "no-store" , False ) ,
+            ( "private, no-cache" , False ) ,
+            ( "No-Store, Private" , False ) ,
+            ( "public, max-age=604800" , True ) ,
+            ( "max-age=60" , True ) ,
+            ( "no-cache" , True ) ,
+            ( "" , True ) ,
+            ( 'private="x-name", max-age=60' , True ) ,  # only that header is private
+        ):
+            headers = [] if value is None else [ ( b"Cache-Control" , value.encode() ) ]
+            with self.subTest( value ):
+                self.assertEqual( security.shared_cache_may_keep( headers ) , kept )
+        self.assertFalse( security.shared_cache_may_keep( [ ( b"cache-control" , b"max-age=60" ) , ( b"cache-control" , b"private" ) ] ) )
+
+    def test_a_refused_request_that_renews_sends_the_cookie( self ) -> None:
+        """LoadActor's own refusals used to move the record and drop the
+        cookie."""
+        cookie , session_id = self.due()
+        before = self.record( session_id )[ "expires_at" ]
+        refused = security._refuse( 429 , "too many requests" )
+        with mock.patch.object( security.LoadActor , "_refusal" , return_value=refused ):
+            response = self.ask( "/api/me" , cookie )
+        self.assertEqual( response.status_code , 429 )
+        self.assertEqual( len( self.session_cookies( response ) ) , 1 )
+        self.assertGreater( self.record( session_id )[ "expires_at" ] , before )
+
+    def test_a_session_ended_by_its_own_request_is_not_renewed( self ) -> None:
+        cookie , session_id = self.due()
+        real = security.LoadActor._refusal
+
+        def end_it( loader , *args ):
+            self.store.delete( db.BUCKET_SESSIONS , session_id )
+            return real( loader , *args )
+
+        with mock.patch.object( security.LoadActor , "_refusal" , end_it ):
+            response = self.ask( "/api/me" , cookie )
+        self.assertEqual( response.status_code , 200 )
+        self.assertEqual( self.session_cookies( response ) , [] )
+        self.assertIsNone( self.record( session_id ) )
+
+    def test_a_request_that_moved_to_another_scope_does_not_renew( self ) -> None:
+        """bind_scope ties the request to another database, and the session is
+        not in it."""
+        cookie , session_id = self.due()
+        before = self.record( session_id )
+
+        def move( loader , request , actor , bound , cfg ):
+            store , release = security.open_scope( self.manager , "c" )
+            bound.bind( "c" , store , release )
+            return security._refuse( 401 , "no" )
+
+        with mock.patch.object( security.LoadActor , "_refusal" , move ):
+            response = self.ask( "/api/me" , cookie )
+        self.assertEqual( response.status_code , 401 )
+        self.assertEqual( self.session_cookies( response ) , [] )
+        self.assertEqual( self.record( session_id ) , before )
+
     def test_a_failed_touch_does_not_fail_the_request( self ) -> None:
-        credential , _ = self.credential()
-        cookie = { self.cfg.session_cookie_name: encryption.xchacha_encrypt_string( encryption.subkey( self.cfg.secret_key , encryption.PURPOSE_COOKIE ) , credential ) }
-        with mock.patch.object( self.store , "update_value" , side_effect=RuntimeError( "locked" ) ):
-            self.assertIsNotNone( self.resolve( cookie ) )
+        cookie , _ = self.due()
+        with mock.patch.object( self.store , "update_value" , side_effect=RuntimeError( "locked" ) ) as update:
+            response = self.ask( "/api/me" , cookie )
+        update.assert_called()
+        self.assertEqual( response.status_code , 200 )
+        self.assertEqual( self.session_cookies( response ) , [] )
 
 
 # >>> feature:sessions

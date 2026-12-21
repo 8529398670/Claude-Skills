@@ -4,6 +4,33 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 73a783e
+
+Security fix, no upgrade; the contract stays 4. Every app needs it.
+
+`app/core/security.py`, `app/models/sessions.py`: a renewed session cookie went
+out on whatever reply came next, including an image or font marked
+`Cache-Control: public`. A proxy or CDN that kept that reply with its cookie
+could sign the next visitor in. The session is now renewed as the reply starts,
+once its headers are known, and not at all when a shared cache may keep the
+reply; the next reply that may carry the cookie renews both (spec AUTH-9,
+HTTP-32). It covers an app's own cacheable routes too, with nothing to add to
+them. Also fixed: `LoadActor`'s own refusals (429, 404) used up a renewal
+without sending the cookie, and a session ended by its own request could be
+sent its cookie again.
+
+- `security.py`: `shared_cache_may_keep` and `LoadActor._renewing` are new;
+  `LoadActor._sending_cookie` and `Actor.session_extended` are gone, and
+  `_resolve_session` no longer calls `touch_session`. `_renewing` wraps `send`
+  before `_refusal` runs.
+- `sessions.py`: `touch_due` is new, and `touch_session` answers False when the
+  record is gone.
+- Code of the app's own that reads `session_extended`, or expects
+  `resolve_actor` to record use, has to change. The template has none.
+
+No config, no migration, no change to the generated docs. Test:
+`app/tests/test_sessions.py`.
+
 ## After 2291077
 
 Fixes only, no upgrade; the contract stays 4.
