@@ -1,0 +1,11 @@
+root = true
+
+[*]
+indent_style = tab
+indent_size = tab
+tab_width = 5
+
+# YAML does not allow tabs; the others keep the spaces they are written with.
+[*.{yaml,yml,md,json,toml}]
+indent_style = space
+indent_size = 2

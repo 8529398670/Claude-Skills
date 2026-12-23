@@ -18,7 +18,7 @@ pub use manifest::{ Manifest , PROTOCOL_VERSIONS , Tool , instructions , manifes
 #[cfg( test )]
 pub use markdown::{ api_md , mcp_md };
 pub use schema::{
-    ApiType , Builder , Field , Place , describe , field_schema , is_empty , object , one_of , words,
+	ApiType , Builder , Field , Place , describe , field_schema , is_empty , object , one_of , words,
 };
 
 #[cfg( test )]

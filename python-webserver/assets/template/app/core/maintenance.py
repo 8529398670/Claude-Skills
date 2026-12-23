@@ -45,75 +45,75 @@ RETRY_SECONDS = 300
 # needs, and everything it takes to sign in and out, which is how the owner
 # gets back to the switch.
 ALWAYS = frozenset( {
-    "/api/health" ,
-    "/api/ready" ,
-    "/metrics" ,  # feature:metrics
-    "/api/language" ,
-    "/api/me" ,
-    "/api/logout" ,
-    "/api/login" ,
-    "/api/login/options" ,  # feature:passwords
-    "/api/login/two-factor" ,  # feature:two_factor
-    "/api/login/password" ,  # feature:passwords
+	"/api/health" ,
+	"/api/ready" ,
+	"/metrics" ,  # feature:metrics
+	"/api/language" ,
+	"/api/me" ,
+	"/api/logout" ,
+	"/api/login" ,
+	"/api/login/options" ,  # feature:passwords
+	"/api/login/two-factor" ,  # feature:two_factor
+	"/api/login/password" ,  # feature:passwords
 } )
 
 
 def allows( mode: str , method: str , path: str ) -> bool:
-    """Whether a request gets through for anyone. The path is normalised as in
-    budget_for, so the two templates agree.
+	"""Whether a request gets through for anyone. The path is normalised as in
+	budget_for, so the two templates agree.
 
-    read_only trusts a GET not to change anything, so a route that writes on a
-    GET must not rely on this. Invite links stay shut in both modes: joining
-    makes an account. /mcp is a POST either way, and one that cannot be sorted
-    into a read or a write."""
-    if mode == MAINTENANCE_NONE:
-        return True
-    normalised = path.lower()
-    if len( normalised ) > 1:
-        normalised = normalised.rstrip( "/" )
-    if normalised in ALWAYS or normalised == "/login" or normalised.startswith( "/login/" ):
-        return True
-    # A file the page loads, but not a page: /index.html is the app itself.
-    if static_asset( method , normalised ) and not normalised.endswith( ".html" ):
-        return True
-    if mode == MAINTENANCE_FULL:
-        return False
-    # >>> feature:invite_links
-    if normalised == "/join" or normalised.startswith( ( "/join/" , "/api/join/" ) ):
-        return False
-    # <<< feature:invite_links
-    return method in ( "GET" , "HEAD" )
+	read_only trusts a GET not to change anything, so a route that writes on a
+	GET must not rely on this. Invite links stay shut in both modes: joining
+	makes an account. /mcp is a POST either way, and one that cannot be sorted
+	into a read or a write."""
+	if mode == MAINTENANCE_NONE:
+		return True
+	normalised = path.lower()
+	if len( normalised ) > 1:
+		normalised = normalised.rstrip( "/" )
+	if normalised in ALWAYS or normalised == "/login" or normalised.startswith( "/login/" ):
+		return True
+	# A file the page loads, but not a page: /index.html is the app itself.
+	if static_asset( method , normalised ) and not normalised.endswith( ".html" ):
+		return True
+	if mode == MAINTENANCE_FULL:
+		return False
+	# >>> feature:invite_links
+	if normalised == "/join" or normalised.startswith( ( "/join/" , "/api/join/" ) ):
+		return False
+	# <<< feature:invite_links
+	return method in ( "GET" , "HEAD" )
 
 
 def owner_session( store: Store | None , actor: Any ) -> bool:
-    """Fails closed: no session, no exemption. store is the database the
-    request is bound to: the owner is the control owner there, or the seat
-    inside an instance (spec INST-21)."""
-    if actor is None or actor.session is None or store is None:
-        return False
-    return actor.user.id == users.get_owner_id( store )
+	"""Fails closed: no session, no exemption. store is the database the
+	request is bound to: the owner is the control owner there, or the seat
+	inside an instance (spec INST-21)."""
+	if actor is None or actor.session is None or store is None:
+		return False
+	return actor.user.id == users.get_owner_id( store )
 
 
 class Maintenance:
-    def __init__( self , app: ASGIApp , settings: Holder ) -> None:
-        self.app = app
-        self.settings = settings
+	def __init__( self , app: ASGIApp , settings: Holder ) -> None:
+		self.app = app
+		self.settings = settings
 
-    async def __call__( self , scope: Scope , receive: Receive , send: Send ) -> None:
-        if scope[ "type" ] != "http":
-            await self.app( scope , receive , send )
-            return
-        mode = self.settings.get().maintenance
-        request = Request( scope )
-        if allows( mode , request.method , request.url.path ):
-            await self.app( scope , receive , send )
-            return
-        if await run_in_threadpool( owner_session , bound_store( request ) , getattr( request.state , "actor" , None ) ):
-            await self.app( scope , receive , send )
-            return
-        headers = { "retry-after": str( RETRY_SECONDS ) }
-        if error_page.wanted( request ):
-            response = error_page.response( request , 503 , headers=headers )
-        else:
-            response = JSONResponse( error_body( 503 , "this app is in maintenance mode" , CODE_MAINTENANCE , maintenance=mode ) , status_code=503 , headers=headers )
-        await response( scope , receive , send )
+	async def __call__( self , scope: Scope , receive: Receive , send: Send ) -> None:
+		if scope[ "type" ] != "http":
+			await self.app( scope , receive , send )
+			return
+		mode = self.settings.get().maintenance
+		request = Request( scope )
+		if allows( mode , request.method , request.url.path ):
+			await self.app( scope , receive , send )
+			return
+		if await run_in_threadpool( owner_session , bound_store( request ) , getattr( request.state , "actor" , None ) ):
+			await self.app( scope , receive , send )
+			return
+		headers = { "retry-after": str( RETRY_SECONDS ) }
+		if error_page.wanted( request ):
+			response = error_page.response( request , 503 , headers=headers )
+		else:
+			response = JSONResponse( error_body( 503 , "this app is in maintenance mode" , CODE_MAINTENANCE , maintenance=mode ) , status_code=503 , headers=headers )
+		await response( scope , receive , send )

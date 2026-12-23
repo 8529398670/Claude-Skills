@@ -20,26 +20,26 @@ from dataclasses import dataclass
 
 @dataclass( frozen=True )
 class Layout:
-    config_file: str = ""
-    app_dir: str = ""
-    host: str = ""
+	config_file: str = ""
+	app_dir: str = ""
+	host: str = ""
 
 
 def _load() -> Layout:
-    try:
-        from app.core import layout_pinned  # type: ignore[attr-defined]
-    except ImportError:
-        return Layout()
-    return Layout(
-        config_file=layout_pinned.CONFIG_FILE ,
-        app_dir=layout_pinned.APP_DIR ,
-        host=layout_pinned.HOST ,
-    )
+	try:
+		from app.core import layout_pinned  # type: ignore[attr-defined]
+	except ImportError:
+		return Layout()
+	return Layout(
+		config_file=layout_pinned.CONFIG_FILE ,
+		app_dir=layout_pinned.APP_DIR ,
+		host=layout_pinned.HOST ,
+	)
 
 
 PINNED = _load()
 
 
 def in_container() -> bool:
-    """Whether this code is running from the container image."""
-    return PINNED.config_file != ""
+	"""Whether this code is running from the container image."""
+	return PINNED.config_file != ""

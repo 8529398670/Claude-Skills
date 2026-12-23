@@ -11,58 +11,58 @@
 // or finishes, whoever started it, so a run that outlives the request that
 // started it shows its result without the page asking again and again.
 const Jobs = {
-  async init( me ) {
-    if ( !me.is_owner ) return;
-    Dom.show( Dom.get( "jobs-panel" ) , true );
-    Changes.watch( "jobs" , { screen: "jobs" , refresh: () => this.refresh() } );
-    await this.refresh();
-  },
+	async init( me ) {
+		if ( !me.is_owner ) return;
+		Dom.show( Dom.get( "jobs-panel" ) , true );
+		Changes.watch( "jobs" , { screen: "jobs" , refresh: () => this.refresh() } );
+		await this.refresh();
+	},
 
-  label( job ) {
-    return I18n.get( "jobs.job_" + job.name.replace( /-/g , "_" ) ) || job.name;
-  },
+	label( job ) {
+		return I18n.get( "jobs.job_" + job.name.replace( /-/g , "_" ) ) || job.name;
+	},
 
-  status( job ) {
-    if ( job.running ) return Dom.badge( I18n.get( "jobs.status_running" ) , "primary" );
-    if ( job.interrupted ) return Dom.badge( I18n.get( "jobs.status_interrupted" ) , "warning" );
-    if ( job.last_ok === undefined ) return Dom.badge( I18n.get( "jobs.status_never" ) , "secondary" );
-    return job.last_ok
-      ? Dom.badge( I18n.get( "jobs.status_ok" ) , "success" )
-      : Dom.badge( I18n.get( "jobs.status_failed" ) , "danger" );
-  },
+	status( job ) {
+		if ( job.running ) return Dom.badge( I18n.get( "jobs.status_running" ) , "primary" );
+		if ( job.interrupted ) return Dom.badge( I18n.get( "jobs.status_interrupted" ) , "warning" );
+		if ( job.last_ok === undefined ) return Dom.badge( I18n.get( "jobs.status_never" ) , "secondary" );
+		return job.last_ok
+			? Dom.badge( I18n.get( "jobs.status_ok" ) , "success" )
+			: Dom.badge( I18n.get( "jobs.status_failed" ) , "danger" );
+	},
 
-  runButton( job ) {
-    return Dom.el( "button" , {
-      class: "btn btn-sm btn-outline-secondary text-nowrap",
-      text: I18n.get( "jobs.run_button" ),
-      attrs: job.running ? { disabled: "disabled" } : {},
-      on: { click: async () => {
-        try {
-          await Api.runJob( job.name );
-          await this.refresh();
-        } catch ( error ) { App.showError( error.message ); }
-      } },
-    } );
-  },
+	runButton( job ) {
+		return Dom.el( "button" , {
+			class: "btn btn-sm btn-outline-secondary text-nowrap",
+			text: I18n.get( "jobs.run_button" ),
+			attrs: job.running ? { disabled: "disabled" } : {},
+			on: { click: async () => {
+				try {
+					await Api.runJob( job.name );
+					await this.refresh();
+				} catch ( error ) { App.showError( error.message ); }
+			} },
+		} );
+	},
 
-  async refresh() {
-    let payload;
-    try {
-      payload = await Api.jobs();
-    } catch ( error ) {
-      App.showError( error.message );
-      return;
-    }
-    const body = Dom.get( "jobs-table" ).querySelector( "tbody" );
-    Dom.swap( body , ...payload.jobs.map( ( job ) => Dom.el( "tr" , { attrs: { "data-key": "job-" + job.name } , children: [
-        Dom.el( "td" , { text: this.label( job ) } ),
-        Dom.el( "td" , { children: [ this.status( job ) ] } ),
-        Dom.el( "td" , { children: [ Dom.when( job.last_finished || job.last_started , I18n.get( "jobs.never" ) ) ] } ),
-        Dom.el( "td" , { children: [ Dom.when( job.next_due , I18n.get( "jobs.never" ) ) ] } ),
-        Dom.el( "td" , { class: "small" , text: job.last_error || job.last_note || "" } ),
-        Dom.el( "td" , { children: [ this.runButton( job ) ] } ),
-      ] } ) ) );
-    if ( payload.jobs.length === 0 ) Pager.empty( Dom.get( "jobs-table" ) );
-    Pager.label( "jobs-table" );
-  },
+	async refresh() {
+		let payload;
+		try {
+			payload = await Api.jobs();
+		} catch ( error ) {
+			App.showError( error.message );
+			return;
+		}
+		const body = Dom.get( "jobs-table" ).querySelector( "tbody" );
+		Dom.swap( body , ...payload.jobs.map( ( job ) => Dom.el( "tr" , { attrs: { "data-key": "job-" + job.name } , children: [
+			Dom.el( "td" , { text: this.label( job ) } ),
+			Dom.el( "td" , { children: [ this.status( job ) ] } ),
+			Dom.el( "td" , { children: [ Dom.when( job.last_finished || job.last_started , I18n.get( "jobs.never" ) ) ] } ),
+			Dom.el( "td" , { children: [ Dom.when( job.next_due , I18n.get( "jobs.never" ) ) ] } ),
+			Dom.el( "td" , { class: "small" , text: job.last_error || job.last_note || "" } ),
+			Dom.el( "td" , { children: [ this.runButton( job ) ] } ),
+			] } ) ) );
+		if ( payload.jobs.length === 0 ) Pager.empty( Dom.get( "jobs-table" ) );
+		Pager.label( "jobs-table" );
+	},
 };

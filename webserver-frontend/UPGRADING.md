@@ -5,6 +5,13 @@ app's own skill. Add an entry whenever `template/` changes. The entry format is
 at the end of `go-webserver/UPGRADING.md`. Earlier frontend changes are listed
 in each skill's own `UPGRADING.md`.
 
+## After cd3768e
+
+**Indentation only, in every HTML, CSS and JavaScript file.** A level is now one tab, shown 5 wide by
+`.editorconfig` in the skills repo. Nothing behaves differently. Run
+`restyle.py` at the top of that repo on the app's `static/` before merging and it causes no
+conflicts.
+
 ## After 7e58581
 
 **Screens no longer open with a heading.** The sidebar already names the

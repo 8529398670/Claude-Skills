@@ -39,63 +39,63 @@ MCP_DOC = CODE_ROOT / "config" / "mcp.md"  # feature:mcp
 
 @dataclass( frozen=True )
 class Bundle:
-    static_dir: Path
-    language_yaml: bytes
-    # Where the above came from, for the startup log. Seeing which copy is in
-    # use is the fastest way to explain why an edit did or did not show up.
-    source: str
+	static_dir: Path
+	language_yaml: bytes
+	# Where the above came from, for the startup log. Seeing which copy is in
+	# use is the fastest way to explain why an edit did or did not show up.
+	source: str
 
 
 def resolve( static_dir: str , language_file: str ) -> Bundle:
-    if static_dir and Path( static_dir ).is_dir():
-        static_path = Path( static_dir ).resolve()
-        static_source = f"{static_path} (server.static_dir)"
-    else:
-        static_path = BUNDLED_STATIC
-        static_source = f"{static_path} (bundled)"
-    if not static_path.is_dir():
-        raise RuntimeError( f"no static directory at {static_dir!r} and none bundled at {BUNDLED_STATIC}" )
+	if static_dir and Path( static_dir ).is_dir():
+		static_path = Path( static_dir ).resolve()
+		static_source = f"{static_path} (server.static_dir)"
+	else:
+		static_path = BUNDLED_STATIC
+		static_source = f"{static_path} (bundled)"
+	if not static_path.is_dir():
+		raise RuntimeError( f"no static directory at {static_dir!r} and none bundled at {BUNDLED_STATIC}" )
 
-    if language_file and Path( language_file ).is_file():
-        language_path = Path( language_file ).resolve()
-        language_source = f"{language_path}"
-    else:
-        language_path = BUNDLED_LANGUAGE
-        language_source = f"{language_path} (bundled)"
-    try:
-        language_yaml = language_path.read_bytes()
-    except OSError as error:
-        raise RuntimeError( f"could not read language file {str(language_path)!r}: {error.strerror}" ) from None
-    if not language_yaml.strip():
-        raise RuntimeError( f"{language_path} is empty -- the UI would render with no text" )
+	if language_file and Path( language_file ).is_file():
+		language_path = Path( language_file ).resolve()
+		language_source = f"{language_path}"
+	else:
+		language_path = BUNDLED_LANGUAGE
+		language_source = f"{language_path} (bundled)"
+	try:
+		language_yaml = language_path.read_bytes()
+	except OSError as error:
+		raise RuntimeError( f"could not read language file {str(language_path)!r}: {error.strerror}" ) from None
+	if not language_yaml.strip():
+		raise RuntimeError( f"{language_path} is empty -- the UI would render with no text" )
 
-    return Bundle(
-        static_dir=static_path ,
-        language_yaml=language_yaml ,
-        source=f"static={static_source} language={language_source}" ,
-    )
+	return Bundle(
+		static_dir=static_path ,
+		language_yaml=language_yaml ,
+		source=f"static={static_source} language={language_source}" ,
+	)
 
 
 def check_static_dir( static_dir: str , *protected: Path | str | None ) -> None:
-    """Refuse a static directory that would hand a secret to anyone:
-    everything in it is served without signing in. protected is the config
-    directory, the state directory, secret.key and the database. The static
-    directory may not be one of them, sit inside one, or hold one.
+	"""Refuse a static directory that would hand a secret to anyone:
+	everything in it is served without signing in. protected is the config
+	directory, the state directory, secret.key and the database. The static
+	directory may not be one of them, sit inside one, or hold one.
 
-    config.yaml is file-only for this key (see config_live.FILE_ONLY_KEYS), so
-    only a person editing the file can get here -- but a typo there must stop
-    the server with a clear message rather than publish the key. A static_dir
-    that does not exist is fine: the bundled copy is served instead. Raises
-    RuntimeError."""
-    if not static_dir or not Path( static_dir ).is_dir():
-        return
-    static_path = Path( static_dir ).resolve()
-    for item in protected:
-        if not item or not Path( item ).exists():
-            continue
-        item_path = Path( item ).resolve()
-        if static_path.is_relative_to( item_path ) or item_path.is_relative_to( static_path ):
-            raise RuntimeError(
-                f"refusing to start: server.static_dir ({static_path}) would serve {item_path} to anyone "
-                "-- point static_dir at the frontend files only, in config.yaml"
-            )
+	config.yaml is file-only for this key (see config_live.FILE_ONLY_KEYS), so
+	only a person editing the file can get here -- but a typo there must stop
+	the server with a clear message rather than publish the key. A static_dir
+	that does not exist is fine: the bundled copy is served instead. Raises
+	RuntimeError."""
+	if not static_dir or not Path( static_dir ).is_dir():
+		return
+	static_path = Path( static_dir ).resolve()
+	for item in protected:
+		if not item or not Path( item ).exists():
+			continue
+		item_path = Path( item ).resolve()
+		if static_path.is_relative_to( item_path ) or item_path.is_relative_to( static_path ):
+			raise RuntimeError(
+				f"refusing to start: server.static_dir ({static_path}) would serve {item_path} to anyone "
+				"-- point static_dir at the frontend files only, in config.yaml"
+			)

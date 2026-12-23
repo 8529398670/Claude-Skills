@@ -19,9 +19,9 @@ mod tests;
 
 #[allow( unused_imports )]
 pub use entry::{
-    MSG_LIMIT,
-    ACTIONS , Actor , ClientBatch , ClientEvent , Entry , EventBudget , Kind , Level , RequestInfo , UiInfo,
-    bound_events , cut,
+	MSG_LIMIT,
+	ACTIONS , Actor , ClientBatch , ClientEvent , Entry , EventBudget , Kind , Level , RequestInfo , UiInfo,
+	bound_events , cut,
 };
 #[allow( unused_imports )]
 pub use files::{ DayFile , list as list_days , scan as scan_day , seal_line , valid_day };

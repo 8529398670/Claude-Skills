@@ -18,24 +18,24 @@ LENGTH = 16
 
 
 def of( scope: Scope ) -> str:
-    """This request's reference; empty outside RequestID."""
-    return ( scope.get( "state" ) or {} ).get( "request_id" , "" )
+	"""This request's reference; empty outside RequestID."""
+	return ( scope.get( "state" ) or {} ).get( "request_id" , "" )
 
 
 class RequestID:
-    def __init__( self , app: ASGIApp ) -> None:
-        self.app = app
+	def __init__( self , app: ASGIApp ) -> None:
+		self.app = app
 
-    async def __call__( self , scope: Scope , receive: Receive , send: Send ) -> None:
-        if scope[ "type" ] != "http":
-            await self.app( scope , receive , send )
-            return
-        reference = encryption.random_hex( LENGTH )
-        scope.setdefault( "state" , {} )[ "request_id" ] = reference
+	async def __call__( self , scope: Scope , receive: Receive , send: Send ) -> None:
+		if scope[ "type" ] != "http":
+			await self.app( scope , receive , send )
+			return
+		reference = encryption.random_hex( LENGTH )
+		scope.setdefault( "state" , {} )[ "request_id" ] = reference
 
-        async def send_with_id( message: Message ) -> None:
-            if message[ "type" ] == "http.response.start":
-                MutableHeaders( scope=message )[ HEADER ] = reference
-            await send( message )
+		async def send_with_id( message: Message ) -> None:
+			if message[ "type" ] == "http.response.start":
+				MutableHeaders( scope=message )[ HEADER ] = reference
+			await send( message )
 
-        await self.app( scope , receive , send_with_id )
+		await self.app( scope , receive , send_with_id )

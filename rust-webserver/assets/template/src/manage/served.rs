@@ -7,14 +7,14 @@ use crate::app::App;
 use crate::control::{ Reply , Request , dispatch };
 
 pub fn answer( app: &App , request: &Request ) -> Reply {
-    let route = "the running server".to_string();
-    let direct = Direct::new(
-        &app.instances,
-        &app.layout,
-        app.root_key(),
-        app.config(),
-        &request.scope,
-        route,
-    );
-    dispatch( &direct , request )
+	let route = "the running server".to_string();
+	let direct = Direct::new(
+		&app.instances,
+		&app.layout,
+		app.root_key(),
+		app.config(),
+		&request.scope,
+		route,
+	);
+	dispatch( &direct , request )
 }

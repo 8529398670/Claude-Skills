@@ -14,6 +14,6 @@ source docker/lib.sh
 load_last_deployment
 
 if [ $# -eq 0 ]; then
-  set -- --tail 200
+	set -- --tail 200
 fi
 exec docker logs -f "$@" "$docker_container"

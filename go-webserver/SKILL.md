@@ -377,8 +377,9 @@ but stay consistent with the patterns already there:
 
 - **Code is spaced one way:** a space inside every bracket and on both sides of
   a comma -- `f( a , b )`, `rows[ 0 ]` -- while an empty pair stays closed.
+  A level of indentation is one tab, in HTML, CSS and shell scripts too.
   Write it however it comes out, then run `python3 ~/.claude/skills/restyle.py
-  <file or folder>`: it changes only the spaces between tokens.
+  <file or folder>`: it changes only the spaces between tokens and the indentation.
 - **A feature that was left off and turns out to be needed** is already in the
   project. Switch it on (Settings, or `scripts/run.sh config set files.enabled
   true`). Never rebuild something the template has, and never scaffold again to

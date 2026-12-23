@@ -24,13 +24,13 @@ cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 # confirm_docker_changes in docker/lib.sh). Needed when there is no terminal.
 ACCEPT_DOCKER_CHANGES=false
 for arg in "$@"; do
-  case "$arg" in
-    --accept-docker-changes) ACCEPT_DOCKER_CHANGES=true ;;
-    *)
-      echo "usage: docker/run.sh [--accept-docker-changes]" >&2
-      exit 1
-      ;;
-  esac
+	case "$arg" in
+		--accept-docker-changes) ACCEPT_DOCKER_CHANGES=true ;;
+		*)
+			echo "usage: docker/run.sh [--accept-docker-changes]" >&2
+			exit 1
+			;;
+	esac
 done
 
 source docker/lib.sh
@@ -41,8 +41,8 @@ build_image
 # at -- secure_cookies and trust_proxy both depend on what sits in front of
 # this, and only the operator knows that.
 if [ ! -f "$CONFIG_FILE" ]; then
-  create_config
-  cat <<NOTE
+	create_config
+	cat <<NOTE
 
 Wrote ${CONFIG_FILE}
 and ${SECRET_FILE} (both mode 0600; secret.key holds a new key).
@@ -63,7 +63,7 @@ that can read the database. Most settings can be changed later from the
 owner's Settings screen while the container runs.
 
 NOTE
-  exit 0
+	exit 0
 fi
 
 # A config.yaml from before secret.key existed has the key inside it. Move it
@@ -89,19 +89,19 @@ resolve_data_dir
 # marker this script leaves).
 DATA_MARKER=".{{PROJECT_SLUG}}-data"
 case "$DATA_DIR" in
-  ""|"/"|"$HOME"|"$( dirname "$HOME" )")
-    echo "ERROR: docker.data_dir is ${DATA_DIR:-/}, which would hand that whole directory to" >&2
-    echo "       the container. Point it at a directory of its own, e.g. ./data." >&2
-    exit 1
-    ;;
+	""|"/"|"$HOME"|"$( dirname "$HOME" )")
+		echo "ERROR: docker.data_dir is ${DATA_DIR:-/}, which would hand that whole directory to" >&2
+		echo "       the container. Point it at a directory of its own, e.g. ./data." >&2
+		exit 1
+		;;
 esac
 if [ -d "$DATA_DIR" ] && [ -n "$( ls -A "$DATA_DIR" 2>/dev/null )" ] \
    && [ ! -e "${DATA_DIR}/${DATA_MARKER}" ] && [ ! -e "${DATA_DIR}/control.db" ] && [ ! -e "${DATA_DIR}/app.db" ]; then
-  echo "ERROR: docker.data_dir is ${DATA_DIR}, which is not empty and does not look" >&2
-  echo "       like this app's data (no control.db, no app.db, no ${DATA_MARKER})." >&2
-  echo "       This script would hand it to the container's user. If it really is" >&2
-  echo "       meant for this app, run: touch \"${DATA_DIR}/${DATA_MARKER}\"" >&2
-  exit 1
+	echo "ERROR: docker.data_dir is ${DATA_DIR}, which is not empty and does not look" >&2
+	echo "       like this app's data (no control.db, no app.db, no ${DATA_MARKER})." >&2
+	echo "       This script would hand it to the container's user. If it really is" >&2
+	echo "       meant for this app, run: touch \"${DATA_DIR}/${DATA_MARKER}\"" >&2
+	exit 1
 fi
 mkdir -p "$DATA_DIR"
 
@@ -113,13 +113,13 @@ DOCKER_LAST=".run/docker.last"
 # from config.example.yaml comes without one -- fine for a fresh install, not
 # for a database a new key cannot read.
 if [ ! -f "$SECRET_FILE" ]; then
-  if [ -f "${DATA_DIR}/control.db" ] || [ -f "${DATA_DIR}/app.db" ] || [ -d "${DATA_DIR}/instances" ]; then
-    echo "ERROR: ${SECRET_FILE} is missing, and ${DATA_DIR} holds databases." >&2
-    echo "       Restore secret.key from your backup: a new key cannot read them." >&2
-    exit 1
-  fi
-  create_secret
-  echo "Wrote ${SECRET_FILE} (mode 0600, a new key -- back it up with ${DATA_DIR})."
+	if [ -f "${DATA_DIR}/control.db" ] || [ -f "${DATA_DIR}/app.db" ] || [ -d "${DATA_DIR}/instances" ]; then
+		echo "ERROR: ${SECRET_FILE} is missing, and ${DATA_DIR} holds databases." >&2
+		echo "       Restore secret.key from your backup: a new key cannot read them." >&2
+		exit 1
+	fi
+	create_secret
+	echo "Wrote ${SECRET_FILE} (mode 0600, a new key -- back it up with ${DATA_DIR})."
 fi
 
 # The container's unprivileged user. Its uid is read back from the image rather
@@ -136,16 +136,16 @@ APP_GID="$( docker run --rm --entrypoint sh "$IMAGE_ID" -c 'id -g app' )"
 # the VM where no backup of this host will ever find it. Checking that the
 # file arrives as a file catches that before anything starts.
 if ! docker run --rm -v "${CONFIG_FILE}:/config.yaml:ro" -v "${SECRET_FILE}:/secret.key:ro" \
-     --entrypoint sh "$IMAGE_ID" -c 'test -f /config.yaml && test -f /secret.key' >/dev/null 2>&1; then
-  echo "" >&2
-  echo "ERROR: Docker cannot see ${CONFIG_FILE} and ${SECRET_FILE}" >&2
-  echo "" >&2
-  echo "       The project is probably outside the paths your Docker VM shares" >&2
-  echo "       with this host (colima shares your home directory; Docker Desktop:" >&2
-  echo "       Settings > Resources > File sharing). Move the project under a" >&2
-  echo "       shared path, or share this one, and re-run." >&2
-  echo "" >&2
-  exit 1
+	--entrypoint sh "$IMAGE_ID" -c 'test -f /config.yaml && test -f /secret.key' >/dev/null 2>&1; then
+	echo "" >&2
+	echo "ERROR: Docker cannot see ${CONFIG_FILE} and ${SECRET_FILE}" >&2
+	echo "" >&2
+	echo "       The project is probably outside the paths your Docker VM shares" >&2
+	echo "       with this host (colima shares your home directory; Docker Desktop:" >&2
+	echo "       Settings > Resources > File sharing). Move the project under a" >&2
+	echo "       shared path, or share this one, and re-run." >&2
+	echo "" >&2
+	exit 1
 fi
 
 # Make sure that user can read secret.key, and read and write config.yaml.
@@ -163,29 +163,29 @@ fi
 # container cannot change them -- there, the fix is the sudo line printed
 # below. So the result is tested rather than trusted.
 docker run --rm --user 0:0 -v "${CONFIG_FILE}:/config.yaml" -v "${SECRET_FILE}:/secret.key" \
-  --entrypoint sh "$IMAGE_ID" -c "chgrp ${APP_GID} /config.yaml /secret.key && chmod 660 /config.yaml && chmod 640 /secret.key" >/dev/null 2>&1 || true
+	--entrypoint sh "$IMAGE_ID" -c "chgrp ${APP_GID} /config.yaml /secret.key && chmod 660 /config.yaml && chmod 640 /secret.key" >/dev/null 2>&1 || true
 
 if ! docker run --rm --user "${APP_UID}:${APP_GID}" -v "${CONFIG_FILE}:/config.yaml:ro" -v "${SECRET_FILE}:/secret.key:ro" \
-     --entrypoint sh "$IMAGE_ID" -c 'cat /config.yaml /secret.key' >/dev/null 2>&1; then
-  echo "" >&2
-  echo "ERROR: the container runs as uid ${APP_UID}, which cannot read" >&2
-  echo "       ${CONFIG_FILE} and ${SECRET_FILE}" >&2
-  echo "" >&2
-  echo "       Grant its group access on the host and re-run:" >&2
-  echo "         sudo chgrp ${APP_GID} \"${CONFIG_FILE}\" \"${SECRET_FILE}\"" >&2
-  echo "         chmod 660 \"${CONFIG_FILE}\" && chmod 640 \"${SECRET_FILE}\"" >&2
-  echo "" >&2
-  exit 1
+	--entrypoint sh "$IMAGE_ID" -c 'cat /config.yaml /secret.key' >/dev/null 2>&1; then
+	echo "" >&2
+	echo "ERROR: the container runs as uid ${APP_UID}, which cannot read" >&2
+	echo "       ${CONFIG_FILE} and ${SECRET_FILE}" >&2
+	echo "" >&2
+	echo "       Grant its group access on the host and re-run:" >&2
+	echo "         sudo chgrp ${APP_GID} \"${CONFIG_FILE}\" \"${SECRET_FILE}\"" >&2
+	echo "         chmod 660 \"${CONFIG_FILE}\" && chmod 640 \"${SECRET_FILE}\"" >&2
+	echo "" >&2
+	exit 1
 fi
 
 # Writing config.yaml is optional: without it the Settings screen is
 # read-only and settings change only by editing the file on the host. The
 # probe opens it for writing without writing anything.
 if ! docker run --rm --user "${APP_UID}:${APP_GID}" -v "${CONFIG_FILE}:/config.yaml" \
-     --entrypoint sh "$IMAGE_ID" -c ': >> /config.yaml' >/dev/null 2>&1; then
-  echo "Note: the container cannot write ${CONFIG_FILE}, so the Settings screen"
-  echo "      will be read-only. To allow it: sudo chgrp ${APP_GID} \"${CONFIG_FILE}\" && chmod 660 \"${CONFIG_FILE}\""
-  echo ""
+	--entrypoint sh "$IMAGE_ID" -c ': >> /config.yaml' >/dev/null 2>&1; then
+	echo "Note: the container cannot write ${CONFIG_FILE}, so the Settings screen"
+	echo "      will be read-only. To allow it: sudo chgrp ${APP_GID} \"${CONFIG_FILE}\" && chmod 660 \"${CONFIG_FILE}\""
+	echo ""
 fi
 
 # Make sure the same user can write the data directory.
@@ -203,19 +203,19 @@ fi
 # directory, so the host-side touch works. The write probe below decides.
 touch "${DATA_DIR}/${DATA_MARKER}" 2>/dev/null || true
 docker run --rm --user 0:0 -v "${DATA_DIR}:/data" \
-  --entrypoint sh "$IMAGE_ID" -c "touch '/data/${DATA_MARKER}'; chown -R ${APP_UID}:${APP_GID} /data" >/dev/null 2>&1 || true
+	--entrypoint sh "$IMAGE_ID" -c "touch '/data/${DATA_MARKER}'; chown -R ${APP_UID}:${APP_GID} /data" >/dev/null 2>&1 || true
 
 if ! docker run --rm --user "${APP_UID}:${APP_GID}" -v "${DATA_DIR}:/data" \
-     --entrypoint sh "$IMAGE_ID" -c 'touch /data/.probe' >/dev/null 2>&1; then
-  echo "" >&2
-  echo "ERROR: the container runs as uid ${APP_UID}, which cannot write to" >&2
-  echo "       ${DATA_DIR}" >&2
-  echo "" >&2
-  echo "       Without this the container will crash-loop on 'permission denied'." >&2
-  echo "       Grant it on the host and re-run:" >&2
-  echo "         sudo chown -R ${APP_UID}:${APP_GID} \"${DATA_DIR}\"" >&2
-  echo "" >&2
-  exit 1
+	--entrypoint sh "$IMAGE_ID" -c 'touch /data/.probe' >/dev/null 2>&1; then
+	echo "" >&2
+	echo "ERROR: the container runs as uid ${APP_UID}, which cannot write to" >&2
+	echo "       ${DATA_DIR}" >&2
+	echo "" >&2
+	echo "       Without this the container will crash-loop on 'permission denied'." >&2
+	echo "       Grant it on the host and re-run:" >&2
+	echo "         sudo chown -R ${APP_UID}:${APP_GID} \"${DATA_DIR}\"" >&2
+	echo "" >&2
+	exit 1
 fi
 
 # The probe the container just wrote must be visible here. If it is not, the
@@ -224,72 +224,72 @@ fi
 DATA_SHARED=false
 [ -f "${DATA_DIR}/.probe" ] && DATA_SHARED=true
 docker run --rm --user "${APP_UID}:${APP_GID}" -v "${DATA_DIR}:/data" \
-  --entrypoint sh "$IMAGE_ID" -c 'rm -f /data/.probe' >/dev/null 2>&1 || true
+	--entrypoint sh "$IMAGE_ID" -c 'rm -f /data/.probe' >/dev/null 2>&1 || true
 if [ "$DATA_SHARED" != "true" ]; then
-  echo "" >&2
-  echo "ERROR: Docker cannot see ${DATA_DIR}" >&2
-  echo "" >&2
-  echo "       A file written there from inside the container did not appear on" >&2
-  echo "       this host, so the directory is outside the paths your Docker VM" >&2
-  echo "       shares. Point docker.data_dir under a shared path and re-run." >&2
-  echo "" >&2
-  exit 1
+	echo "" >&2
+	echo "ERROR: Docker cannot see ${DATA_DIR}" >&2
+	echo "" >&2
+	echo "       A file written there from inside the container did not appear on" >&2
+	echo "       this host, so the directory is outside the paths your Docker VM" >&2
+	echo "       shares. Point docker.data_dir under a shared path and re-run." >&2
+	echo "" >&2
+	exit 1
 fi
 
 EXISTING="$( docker ps -a --filter "name=^${docker_container}\$" --format '{{.Status}}' )"
 if [ -n "$EXISTING" ]; then
-  echo "Replacing the existing ${docker_container} container (${EXISTING})..."
-  docker rm -f "$docker_container" >/dev/null
+	echo "Replacing the existing ${docker_container} container (${EXISTING})..."
+	docker rm -f "$docker_container" >/dev/null
 fi
 
 # With our own container gone, anything still on the host port is something
 # else, and docker run would fail with a bind error after creating the
 # container. Name it instead.
 if command -v lsof >/dev/null 2>&1; then
-  # lsof exits 1 when nothing is listening -- the usual case -- and under
-  # pipefail that failure would end this script silently, before it starts
-  # the container. An empty answer is the one we want, so swallow it.
-  #
-  # Docker in a VM (Docker Desktop, Colima) closes the host port a moment after
-  # the container has gone, so give our own port up to 15 seconds to come free.
-  PORT_WAIT=0
-  [ -n "$EXISTING" ] && PORT_WAIT=15
-  while true; do
-    PORT_PID="$( lsof -nP -iTCP:"$docker_host_port" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true )"
-    if [ -z "$PORT_PID" ] || [ "$PORT_WAIT" -eq 0 ]; then break; fi
-    PORT_WAIT=$(( PORT_WAIT - 1 ))
-    sleep 1
-  done
-  if [ -n "$PORT_PID" ]; then
-    PORT_OWNER="$( ps -p "$PORT_PID" -o command= 2>/dev/null | awk '{ n = split( $1 , part , "/" ); $1 = part[ n ]; print }' | cut -c1-100 )"
-    OTHER_CONTAINER="$( docker ps --filter "publish=${docker_host_port}" --format '{{.Names}}' | head -n 1 )"
-    echo "" >&2
-    echo "ERROR: host port ${docker_host_port} (docker.host_port) is already in use by" >&2
-    echo "       ${OTHER_CONTAINER:+container ${OTHER_CONTAINER}, via }${PORT_OWNER:-unknown} (pid ${PORT_PID})." >&2
-    echo "" >&2
-    echo "       If that is scripts/run.sh serving this checkout locally, stop it first." >&2
-    echo "       Otherwise pick a free docker.host_port in ${CONFIG_FILE}." >&2
-    exit 1
-  fi
+	# lsof exits 1 when nothing is listening -- the usual case -- and under
+	# pipefail that failure would end this script silently, before it starts
+	# the container. An empty answer is the one we want, so swallow it.
+	#
+	# Docker in a VM (Docker Desktop, Colima) closes the host port a moment after
+	# the container has gone, so give our own port up to 15 seconds to come free.
+	PORT_WAIT=0
+	[ -n "$EXISTING" ] && PORT_WAIT=15
+	while true; do
+		PORT_PID="$( lsof -nP -iTCP:"$docker_host_port" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true )"
+		if [ -z "$PORT_PID" ] || [ "$PORT_WAIT" -eq 0 ]; then break; fi
+		PORT_WAIT=$(( PORT_WAIT - 1 ))
+		sleep 1
+	done
+	if [ -n "$PORT_PID" ]; then
+		PORT_OWNER="$( ps -p "$PORT_PID" -o command= 2>/dev/null | awk '{ n = split( $1 , part , "/" ); $1 = part[ n ]; print }' | cut -c1-100 )"
+		OTHER_CONTAINER="$( docker ps --filter "publish=${docker_host_port}" --format '{{.Names}}' | head -n 1 )"
+		echo "" >&2
+		echo "ERROR: host port ${docker_host_port} (docker.host_port) is already in use by" >&2
+		echo "       ${OTHER_CONTAINER:+container ${OTHER_CONTAINER}, via }${PORT_OWNER:-unknown} (pid ${PORT_PID})." >&2
+		echo "" >&2
+		echo "       If that is scripts/run.sh serving this checkout locally, stop it first." >&2
+		echo "       Otherwise pick a free docker.host_port in ${CONFIG_FILE}." >&2
+		exit 1
+	fi
 fi
 
 echo "Starting ${docker_container} on ${docker_bind_address}:${docker_host_port}..."
 docker run -d \
-  --name "$docker_container" \
-  --restart "$docker_restart" \
-  --stop-timeout 20 \
-  -p "$docker_publish" \
-  -v "${DATA_DIR}:/app/data" \
-  -v "${CONFIG_FILE}:${CONTAINER_CONFIG}" \
-  -v "${SECRET_FILE}:${CONTAINER_SECRET}:ro" \
-  --read-only \
-  --tmpfs "/tmp:rw,noexec,nosuid,size=${docker_tmpfs_size}" \
-  --cap-drop ALL \
-  --security-opt no-new-privileges:true \
-  --pids-limit "$docker_pids_limit" \
-  --memory "$docker_memory" \
-  --cpus "$docker_cpus" \
-  "${docker_image}:latest"
+	--name "$docker_container" \
+	--restart "$docker_restart" \
+	--stop-timeout 20 \
+	-p "$docker_publish" \
+	-v "${DATA_DIR}:/app/data" \
+	-v "${CONFIG_FILE}:${CONTAINER_CONFIG}" \
+	-v "${SECRET_FILE}:${CONTAINER_SECRET}:ro" \
+	--read-only \
+	--tmpfs "/tmp:rw,noexec,nosuid,size=${docker_tmpfs_size}" \
+	--cap-drop ALL \
+	--security-opt no-new-privileges:true \
+	--pids-limit "$docker_pids_limit" \
+	--memory "$docker_memory" \
+	--cpus "$docker_cpus" \
+	"${docker_image}:latest"
 
 # Running is not the same as working: wait for the image's own healthcheck
 # (wait_healthy in docker/lib.sh), and show why if it never passes.
@@ -344,33 +344,33 @@ What the flags above are doing:
 NOTE
 
 if [ "$server_secure_cookies" = "true" ] && [ "${docker_url#http://}" != "$docker_url" ]; then
-  echo "WARNING: server.secure_cookies is true but the address is ${docker_url}."
-  echo "         Over plain http the browser drops the session cookie and signing in"
-  echo "         silently does nothing. Put HTTPS in front and set server.public_url,"
-  echo "         or set secure_cookies: false for local use only."
-  echo ""
+	echo "WARNING: server.secure_cookies is true but the address is ${docker_url}."
+	echo "         Over plain http the browser drops the session cookie and signing in"
+	echo "         silently does nothing. Put HTTPS in front and set server.public_url,"
+	echo "         or set secure_cookies: false for local use only."
+	echo ""
 elif [ "$server_secure_cookies" = "false" ]; then
-  echo "Note: server.secure_cookies is false. Right for plain http://localhost; wrong"
-  echo "      behind an HTTPS proxy, where it should be true."
-  echo ""
+	echo "Note: server.secure_cookies is false. Right for plain http://localhost; wrong"
+	echo "      behind an HTTPS proxy, where it should be true."
+	echo ""
 fi
 if [ "$server_trust_proxy" = "false" ]; then
-  echo "Note: server.trust_proxy is false. Once a reverse proxy is in front, set it"
-  echo "      true and list the proxy's address in server.trusted_proxies, or the"
-  echo "      rate limiter sees every client as the proxy."
-  echo ""
+	echo "Note: server.trust_proxy is false. Once a reverse proxy is in front, set it"
+	echo "      true and list the proxy's address in server.trusted_proxies, or the"
+	echo "      rate limiter sees every client as the proxy."
+	echo ""
 fi
 
 # A fresh database makes the server create the owner and print their login
 # link to its log. Show it here rather than sending someone to dig for it.
 FIRST_LINK="$( docker logs "$docker_container" 2>&1 | grep -A 12 "LOGIN LINK -- first-run" || true )"
 if [ -n "$FIRST_LINK" ]; then
-  echo "This is a fresh database. The owner's one-time login link:"
-  echo ""
-  echo "$FIRST_LINK"
-  echo ""
+	echo "This is a fresh database. The owner's one-time login link:"
+	echo ""
+	echo "$FIRST_LINK"
+	echo ""
 else
-  echo "Existing databases (${DATA_DIR}/control.db and ${DATA_DIR}/instances/)."
+	echo "Existing databases (${DATA_DIR}/control.db and ${DATA_DIR}/instances/)."
 fi
 
 cat <<NOTE

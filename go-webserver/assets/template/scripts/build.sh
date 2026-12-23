@@ -35,23 +35,23 @@ cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 # Assigned before it is eval'd so that a config error stops the script:
 # `eval "$( failing )"` would quietly eval nothing and carry on.
 if ! BUILD_CONFIG="$( go run . config shell -file ./config/config.yaml build )"; then
-  echo "ERROR: could not read the build: section of config/config.yaml (above)." >&2
-  exit 1
+	echo "ERROR: could not read the build: section of config/config.yaml (above)." >&2
+	exit 1
 fi
 eval "$BUILD_CONFIG"
 if [ -f ./config/config.yaml ]; then
-  CONFIG_NOTE="$( pwd )/config/config.yaml"
+	CONFIG_NOTE="$( pwd )/config/config.yaml"
 else
-  CONFIG_NOTE="none yet -- the defaults in config/defaults.yaml"
+	CONFIG_NOTE="none yet -- the defaults in config/defaults.yaml"
 fi
 
 BINARY_NAME="$build_binary_name"
 OUTPUT_DIR="$build_output_dir"
 
 if [ $# -gt 0 ]; then
-  TARGETS=( "$@" )
+	TARGETS=( "$@" )
 else
-  read -r -a TARGETS <<< "$build_targets"
+	read -r -a TARGETS <<< "$build_targets"
 fi
 
 # Version metadata, stamped into the binary and readable later with
@@ -93,37 +93,37 @@ echo ""
 
 FAILED=()
 for TARGET in "${TARGETS[@]}"; do
-  GOOS="${TARGET%%/*}"
-  GOARCH="${TARGET##*/}"
+	GOOS="${TARGET%%/*}"
+	GOARCH="${TARGET##*/}"
 
-  OUTPUT="${OUTPUT_DIR}/${BINARY_NAME}_${VERSION}_${GOOS}_${GOARCH}"
-  [ "$GOOS" = "windows" ] && OUTPUT="${OUTPUT}.exe"
+	OUTPUT="${OUTPUT_DIR}/${BINARY_NAME}_${VERSION}_${GOOS}_${GOARCH}"
+	[ "$GOOS" = "windows" ] && OUTPUT="${OUTPUT}.exe"
 
-  printf "  %-22s " "${GOOS}/${GOARCH}"
-  if CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
-       go build -buildvcs=false -trimpath -ldflags="$LDFLAGS" -o "$OUTPUT" . 2>/tmp/build_err_$$; then
-    SIZE="$( du -h "$OUTPUT" | cut -f1 | tr -d ' ' )"
-    echo "ok  ${SIZE}  ${OUTPUT}"
-  else
-    echo "FAILED"
-    sed 's/^/      /' /tmp/build_err_$$ >&2
-    FAILED+=( "$TARGET" )
-  fi
-  rm -f /tmp/build_err_$$
+	printf "  %-22s " "${GOOS}/${GOARCH}"
+	if CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+		go build -buildvcs=false -trimpath -ldflags="$LDFLAGS" -o "$OUTPUT" . 2>/tmp/build_err_$$; then
+		SIZE="$( du -h "$OUTPUT" | cut -f1 | tr -d ' ' )"
+		echo "ok  ${SIZE}  ${OUTPUT}"
+	else
+		echo "FAILED"
+		sed 's/^/      /' /tmp/build_err_$$ >&2
+		FAILED+=( "$TARGET" )
+	fi
+	rm -f /tmp/build_err_$$
 done
 
 # Checksums, so whoever receives a binary can confirm it is the one you built.
 # Handing someone an executable is a trust decision; give them a way to check.
 if command -v shasum >/dev/null 2>&1; then
-  ( cd "$OUTPUT_DIR" && shasum -a 256 "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
+	( cd "$OUTPUT_DIR" && shasum -a 256 "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
 elif command -v sha256sum >/dev/null 2>&1; then
-  ( cd "$OUTPUT_DIR" && sha256sum "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
+	( cd "$OUTPUT_DIR" && sha256sum "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
 fi
 
 echo ""
 if [ ${#FAILED[@]} -gt 0 ]; then
-  echo "Failed: ${FAILED[*]}" >&2
-  exit 1
+	echo "Failed: ${FAILED[*]}" >&2
+	exit 1
 fi
 
 cat <<NOTE

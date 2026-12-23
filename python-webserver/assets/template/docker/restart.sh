@@ -9,8 +9,8 @@ set -euo pipefail
 cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 
 if [ $# -gt 0 ]; then
-  echo "usage: docker/restart.sh" >&2
-  exit 1
+	echo "usage: docker/restart.sh" >&2
+	exit 1
 fi
 
 source docker/lib.sh

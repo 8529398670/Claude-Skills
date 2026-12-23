@@ -17,86 +17,86 @@
 // dialog, or whatever a screen registered with holdWhile (an upload, unsaved
 // settings).
 const Fresh = {
-  // No more often than this, so flicking between tabs is not a request each time.
-  everyMs: 5 * 60 * 1000,
-  // How long a newer build waits for a screen change before asking instead.
-  toastAfterMs: 60 * 1000,
-  asked: 0,
-  version: "",
-  newer: "",
-  offered: "",
-  holds: [],
+	// No more often than this, so flicking between tabs is not a request each time.
+	everyMs: 5 * 60 * 1000,
+	// How long a newer build waits for a screen change before asking instead.
+	toastAfterMs: 60 * 1000,
+	asked: 0,
+	version: "",
+	newer: "",
+	offered: "",
+	holds: [],
 
-  init( me ) {
-    this.asked = Date.now();
-    this.version = me.version;
-    document.addEventListener( "visibilitychange" , () => {
-      if ( !document.hidden ) this.check();
-    } );
-  },
+	init( me ) {
+		this.asked = Date.now();
+		this.version = me.version;
+		document.addEventListener( "visibilitychange" , () => {
+			if ( !document.hidden ) this.check();
+		} );
+	},
 
-  async check() {
-    if ( Date.now() - this.asked < this.everyMs ) return;
-    this.asked = Date.now();
-    let me;
-    try {
-      me = await Api.me();
-    } catch ( error ) {
-      // The server being away is news only once someone tries to use it.
-      return;
-    }
-    if ( !me.authenticated ) {
-      Api.sessionEnded();
-      return;
-    }
-    App.showMaintenance( me ); // feature:maintenance
-    App.showAnnouncement( me );
-    this.heard( me.version );
-  },
+	async check() {
+		if ( Date.now() - this.asked < this.everyMs ) return;
+		this.asked = Date.now();
+		let me;
+		try {
+			me = await Api.me();
+		} catch ( error ) {
+			// The server being away is news only once someone tries to use it.
+			return;
+		}
+		if ( !me.authenticated ) {
+			Api.sessionEnded();
+			return;
+		}
+		App.showMaintenance( me ); // feature:maintenance
+		App.showAnnouncement( me );
+		this.heard( me.version );
+	},
 
-  // A screen with something a reload would lose says so here; test answers
-  // true while it does.
-  holdWhile( test ) {
-    this.holds.push( test );
-  },
+	// A screen with something a reload would lose says so here; test answers
+	// true while it does.
+	holdWhile( test ) {
+		this.holds.push( test );
+	},
 
-  // Api.request passes the build that answered each call. dev is what a build
-  // with no version stamped says, which is every build of one being worked
-  // on, so a change to or from it means nothing (static/js/live.js covers
-  // that case).
-  heard( version ) {
-    if ( !version || !this.version || version === "dev" || this.version === "dev" ) return;
-    if ( version !== this.version ) this.notice( version );
-  },
+	// Api.request passes the build that answered each call. dev is what a build
+	// with no version stamped says, which is every build of one being worked
+	// on, so a change to or from it means nothing (static/js/live.js covers
+	// that case).
+	heard( version ) {
+		if ( !version || !this.version || version === "dev" || this.version === "dev" ) return;
+		if ( version !== this.version ) this.notice( version );
+	},
 
-  // Something newer than this page is known: a build (its version), or a
-  // file changed under it (static/js/live.js says "live"). The next screen
-  // change reloads; if none comes, the toast asks.
-  notice( what ) {
-    if ( what === this.newer ) return;
-    this.newer = what;
-    window.setTimeout( () => this.offer() , this.toastAfterMs );
-  },
+	// Something newer than this page is known: a build (its version), or a
+	// file changed under it (static/js/live.js says "live"). The next screen
+	// change reloads; if none comes, the toast asks.
+	notice( what ) {
+		if ( what === this.newer ) return;
+		this.newer = what;
+		window.setTimeout( () => this.offer() , this.toastAfterMs );
+	},
 
-  safe() {
-    return !document.querySelector( ".modal.show" ) && !this.holds.some( ( test ) => test() );
-  },
+	safe() {
+		return !document.querySelector( ".modal.show" ) && !this.holds.some( ( test ) => test() );
+	},
 
-  // nav.js asks before showing another screen. True means the page is
-  // reloading onto the screen in the URL, so there is nothing to show.
-  swap() {
-    if ( !this.newer || !this.safe() ) return false;
-    window.location.reload();
-    return true;
-  },
+	// nav.js asks before showing another screen. True means the page is
+	// reloading onto the screen in the URL, so there is nothing to show.
+	swap() {
+		if ( !this.newer || !this.safe() ) return false;
+		window.location.reload();
+		return true;
+	},
 
-  // Told once: someone who ignores the toast has seen it.
-  offer() {
-    if ( this.offered === this.newer ) return;
-    this.offered = this.newer;
-    Dom.toast( I18n.get( "fresh.new_version" ) , "ok" , {
-      text: I18n.get( "fresh.reload" ),
-      run: () => window.location.reload(),
-    } );
-  },
+	// Told once: someone who ignores the toast has seen it.
+	offer() {
+		if ( this.offered === this.newer ) return;
+		this.offered = this.newer;
+		Dom.toast( I18n.get( "fresh.new_version" ) , "ok" , {
+			text: I18n.get( "fresh.reload" ),
+			run: () => window.location.reload(),
+		} );
+	},
 };

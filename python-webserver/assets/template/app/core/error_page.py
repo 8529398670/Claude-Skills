@@ -50,61 +50,61 @@ TEMPLATE = """<!doctype html>
 
 
 def wanted( request: Request ) -> bool:
-    """Whether this request should get the page: a browser loading a page,
-    rather than a script, a fetch from the app, or a stylesheet."""
-    if request.method not in ( "GET" , "HEAD" ):
-        return False
-    path = request.url.path
-    if path == "/api" or path.startswith( "/api/" ) or path in ( "/mcp" , "/metrics" ):
-        return False
-    return "text/html" in request.headers.get( "accept" , "" )
+	"""Whether this request should get the page: a browser loading a page,
+	rather than a script, a fetch from the app, or a stylesheet."""
+	if request.method not in ( "GET" , "HEAD" ):
+		return False
+	path = request.url.path
+	if path == "/api" or path.startswith( "/api/" ) or path in ( "/mcp" , "/metrics" ):
+		return False
+	return "text/html" in request.headers.get( "accept" , "" )
 
 
 def _section( status: int ) -> str:
-    """The language.yaml prefix for a status."""
-    if status == 404:
-        return "not_found"
-    if status == 405:
-        return "method_not_allowed"
-    if status == 429:
-        return "rate_limited"
-    # >>> feature:maintenance
-    if status == 503:
-        return "maintenance"
-    # <<< feature:maintenance
-    if status >= 500:
-        return "server_error"
-    return "other"
+	"""The language.yaml prefix for a status."""
+	if status == 404:
+		return "not_found"
+	if status == 405:
+		return "method_not_allowed"
+	if status == 429:
+		return "rate_limited"
+	# >>> feature:maintenance
+	if status == 503:
+		return "maintenance"
+	# <<< feature:maintenance
+	if status >= 500:
+		return "server_error"
+	return "other"
 
 
 def _tab( language: Language , title: str ) -> str:
-    """The browser tab's text: the page and the app, as every screen names
-    itself (nav.page_title in language.yaml)."""
-    form = language.get( "nav.page_title" )
-    if "{screen}" not in form:
-        return title
-    return form.replace( "{screen}" , title ).replace( "{app}" , language.get( "app.title" ) )
+	"""The browser tab's text: the page and the app, as every screen names
+	itself (nav.page_title in language.yaml)."""
+	form = language.get( "nav.page_title" )
+	if "{screen}" not in form:
+		return title
+	return form.replace( "{screen}" , title ).replace( "{app}" , language.get( "app.title" ) )
 
 
 def render( language: Language , status: int , reference: str = "" ) -> str:
-    """The page for a status. reference is the request id, shown on a 5xx so
-    a person has something to quote; empty leaves the line out."""
-    name = _section( status )
-    reference_line = ""
-    if reference and status >= 500:
-        text = language.get( "error_page.reference" ).replace( "{reference}" , reference )
-        reference_line = f'\n    <p class="small text-body-secondary">{escape(text)}</p>'
-    title = language.get( f"error_page.{name}_title" )
-    return (
-        TEMPLATE.replace( "%TAB%" , escape( _tab( language , title ) ) )
-        .replace( "%TITLE%" , escape( title ) )
-        .replace( "%MESSAGE%" , escape( language.get( f"error_page.{name}_message" ) ) )
-        .replace( "%REFERENCE%" , reference_line )
-        .replace( "%HOME%" , escape( language.get( "error_page.home" ) ) )
-    )
+	"""The page for a status. reference is the request id, shown on a 5xx so
+	a person has something to quote; empty leaves the line out."""
+	name = _section( status )
+	reference_line = ""
+	if reference and status >= 500:
+		text = language.get( "error_page.reference" ).replace( "{reference}" , reference )
+		reference_line = f'\n    <p class="small text-body-secondary">{escape(text)}</p>'
+	title = language.get( f"error_page.{name}_title" )
+	return (
+		TEMPLATE.replace( "%TAB%" , escape( _tab( language , title ) ) )
+		.replace( "%TITLE%" , escape( title ) )
+		.replace( "%MESSAGE%" , escape( language.get( f"error_page.{name}_message" ) ) )
+		.replace( "%REFERENCE%" , reference_line )
+		.replace( "%HOME%" , escape( language.get( "error_page.home" ) ) )
+	)
 
 
 def response( request: Request , status: int , reference: str = "" , headers: Mapping[ str , str ] | None = None ) -> HTMLResponse:
-    """The page as a response. Never cached: the same URL may work next time."""
-    body = render( request.app.state.language , status , reference )
-    return HTMLResponse( body , status_code=status , headers={ **( headers or {} ) , "cache-control": "no-store" } )
+	"""The page as a response. Never cached: the same URL may work next time."""
+	body = render( request.app.state.language , status , reference )
+	return HTMLResponse( body , status_code=status , headers={ **( headers or {} ) , "cache-control": "no-store" } )

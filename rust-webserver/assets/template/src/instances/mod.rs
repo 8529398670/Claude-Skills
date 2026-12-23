@@ -9,5 +9,5 @@ mod tests;
 
 pub use account_move::{ MoveRequest , move_account };
 pub use registry::{
-    CONTROL , Instance , Limits , Overrides , Registry , Scope , Status , is_iid , offline,
+	CONTROL , Instance , Limits , Overrides , Registry , Scope , Status , is_iid , offline,
 };

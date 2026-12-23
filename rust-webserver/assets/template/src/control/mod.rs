@@ -28,11 +28,11 @@ pub const SUPPORTED: bool = cfg!( unix );
 
 /// What to say when the path is too long for the kernel.
 pub fn too_long( path: &std::path::Path ) -> String {
-    let length = path.as_os_str().len();
-    format!(
-        "the control socket path is {length} characters, past the {MAX_PATH_CHARS} the kernel allows: {}\n\
+	let length = path.as_os_str().len();
+	format!(
+		"the control socket path is {length} characters, past the {MAX_PATH_CHARS} the kernel allows: {}\n\
          Set server.app_dir in config.yaml to a shorter path, or server.control_socket: false to run \
          without the socket (manage then needs the server stopped).",
-        path.display()
-    )
+		path.display()
+	)
 }

@@ -10,50 +10,50 @@
 // admin panel) are hidden by app.js based on state, and i18n has no business
 // overruling that -- it decides what text says, not what the app reveals.
 const I18n = {
-  data: {},
+	data: {},
 
-  async load() {
-    const response = await fetch( "/api/language" , { credentials: "same-origin" } );
-    if ( !response.ok ) throw new Error( "could not load language file" );
-    this.data = await response.json();
-    return this.data;
-  },
+	async load() {
+		const response = await fetch( "/api/language" , { credentials: "same-origin" } );
+		if ( !response.ok ) throw new Error( "could not load language file" );
+		this.data = await response.json();
+		return this.data;
+	},
 
-  // Resolve a dotted key like "admin.create_button".
-  get( key ) {
-    let cursor = this.data;
-    const parts = String( key ).split( "." );
-    for ( let index = 0; index < parts.length; index += 1 ) {
-      if ( cursor == null || typeof cursor !== "object" ) return "";
-      cursor = cursor[ parts[ index ] ];
-    }
-    return typeof cursor === "string" ? cursor : "";
-  },
+	// Resolve a dotted key like "admin.create_button".
+	get( key ) {
+		let cursor = this.data;
+		const parts = String( key ).split( "." );
+		for ( let index = 0; index < parts.length; index += 1 ) {
+			if ( cursor == null || typeof cursor !== "object" ) return "";
+			cursor = cursor[ parts[ index ] ];
+		}
+		return typeof cursor === "string" ? cursor : "";
+	},
 
-  apply( root ) {
-    const scope = root || document;
+	apply( root ) {
+		const scope = root || document;
 
-    Dom.all( "[data-i18n]" , scope ).forEach( function ( element ) {
-      const value = I18n.get( element.getAttribute( "data-i18n" ) );
-      if ( value === "" ) {
-        element.hidden = true;
-        return;
-      }
-      if ( element.tagName === "TITLE" ) {
-        document.title = value;
-        return;
-      }
-      element.textContent = value;
-    } );
+		Dom.all( "[data-i18n]" , scope ).forEach( function ( element ) {
+			const value = I18n.get( element.getAttribute( "data-i18n" ) );
+			if ( value === "" ) {
+				element.hidden = true;
+				return;
+			}
+			if ( element.tagName === "TITLE" ) {
+				document.title = value;
+				return;
+			}
+			element.textContent = value;
+		} );
 
-    // data-i18n-attr="placeholder:account.name_placeholder,title:some.key"
-    Dom.all( "[data-i18n-attr]" , scope ).forEach( function ( element ) {
-      element.getAttribute( "data-i18n-attr" ).split( "," ).forEach( function ( pair ) {
-        const halves = pair.split( ":" );
-        if ( halves.length !== 2 ) return;
-        const value = I18n.get( halves[ 1 ].trim() );
-        if ( value !== "" ) element.setAttribute( halves[ 0 ].trim() , value );
-      } );
-    } );
-  },
+		// data-i18n-attr="placeholder:account.name_placeholder,title:some.key"
+		Dom.all( "[data-i18n-attr]" , scope ).forEach( function ( element ) {
+			element.getAttribute( "data-i18n-attr" ).split( "," ).forEach( function ( pair ) {
+				const halves = pair.split( ":" );
+				if ( halves.length !== 2 ) return;
+				const value = I18n.get( halves[ 1 ].trim() );
+				if ( value !== "" ) element.setAttribute( halves[ 0 ].trim() , value );
+			} );
+		} );
+	},
 };

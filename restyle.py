@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Space the templates' Go, Rust, JavaScript and Python one way.
+"""Space and indent the templates' Go, Rust, JavaScript and Python one way, and
+indent their HTML, CSS and shell scripts.
 
     f( a , b )        a space inside every bracket and on both sides of a comma
     rows[ 0 ]         the same for subscripts
@@ -11,10 +12,19 @@
 A comma at the end of a line has no space before it, except in Python, which
 python-webserver/scripts/restyle.py spaces.
 
-Only the spaces between two tokens on one line change. Indentation, line
-breaks, comments, strings, template literals and regular expressions are never
-touched. Every file's tokens are compared before and after, and a file whose
-tokens differ is left as it was and reported.
+Every level of indentation is one tab, which .editorconfig shows 5 wide. A level
+written as 2, 4 or 5 spaces becomes one, so new code can be written either way; a
+line lined up under something further right keeps its distance, in spaces after
+the tabs, from the line it belongs to.
+
+Only the spaces between two tokens on one line, and at the start of a line,
+change. Line breaks, comments, strings, template literals and regular
+expressions are never touched, except that the lines of a docstring or a block
+comment move together with its first line. Every file's tokens are compared
+before and after, and a file whose tokens differ is left as it was and
+reported. HTML and CSS are only indented, because a space between two tags
+shows on the page, and so are shell scripts, where a space separates words; what
+bash makes of a script is compared before and after.
 
 gitPushUpdate.sh runs this before each commit.
 
@@ -25,10 +35,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.util
+import inspect
+import io
 import re
+import subprocess
 import sys
 import tokenize
+from concurrent.futures import ProcessPoolExecutor
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -36,11 +52,20 @@ DEFAULT_PATHS = [
     ROOT / "go-webserver/assets/template",
     ROOT / "rust-webserver/assets/template",
     ROOT / "python-webserver/assets/template",
-    ROOT / "webserver-frontend/template/static/js",
+    ROOT / "webserver-frontend/template/static",
 ]
 SKIP_FOLDERS = {"target", "vendor", "node_modules", ".venv", "__pycache__", "testdata"}
+# Only indented. What a match covers moves with its first line, or, when it is
+# preformatted text, stays as it is.
+MARKUP = {
+    ".html": re.compile(r"(?P<comment><!--.*?-->)|<(?P<tag>pre|textarea)\b.*?</(?P=tag)>", re.DOTALL),
+    ".css": re.compile(r"(?P<comment>/\*.*?\*/)", re.DOTALL),
+}
 OPEN = {"(": ")", "[": "]", "{": "}"}
 CLOSE = set(OPEN.values())
+
+TAB = 5  # how wide a tab counts when lines are compared
+LEVELS = {2: 1, 4: 1, 5: 1, 8: 2, 10: 2}  # columns further in: levels
 
 Token = tuple[str, str]  # kind, text
 
@@ -191,10 +216,174 @@ def restyle(source: str, suffix: str) -> str:
 
 def same_tokens(before: str, after: str, suffix: str) -> bool:
     def stream(text: str) -> list[Token]:
-        return [token for token in lex(text, suffix) if token[0] != "space"]
+        return [(kind, re.sub(r"\n[ \t]+", "\n", part) if kind == "block" else part)
+                for kind, part in lex(text, suffix) if kind != "space"]
     return stream(before) == stream(after)
 
 
+def inner_lines(source: str, suffix: str) -> tuple[set[int], dict[int, int]]:
+    """The lines (from 0) that begin inside something longer than a line: those
+    of strings, which stay as they are, and those of docstrings and block
+    comments, each with the line its first one is on, which move with it."""
+    strings: set[int] = set()
+    follow: dict[int, int] = {}
+    if suffix == ".py":
+        opened: list[int] = []
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+        layout = (tokenize.NEWLINE, tokenize.NL, tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT)
+        for index, token in enumerate(tokens):
+            name = tokenize.tok_name[token.type]
+            first, last = token.start[0] - 1, token.end[0] - 1
+            if name in ("FSTRING_START", "TSTRING_START"):
+                opened.append(first)
+            elif name in ("FSTRING_END", "TSTRING_END"):
+                strings |= set(range(opened.pop() + 1, last + 1))
+            elif token.type == tokenize.STRING and last > first:
+                alone = (index == 0 or tokens[index - 1].type in layout) and tokens[index + 1].type in layout
+                if alone and docstring_indent(token.string):
+                    follow.update({line: first for line in range(first + 1, last + 1)})
+                else:
+                    strings |= set(range(first + 1, last + 1))
+        return strings, follow
+    if suffix == ".sh":
+        return shell_strings(source), follow
+    if suffix in MARKUP:
+        for found in MARKUP[suffix].finditer(source):
+            first = source.count("\n", 0, found.start())
+            inside = range(first + 1, first + found.group().count("\n") + 1)
+            if found.group("comment"):
+                follow.update({line: first for line in inside})
+            else:
+                strings |= set(inside)
+        return strings, follow
+    line = 0
+    for kind, text in lex(source, suffix):
+        count = text.count("\n")
+        if kind == "string" and count:
+            strings |= set(range(line + 1, line + count + 1))
+        elif kind == "block" and count:
+            follow.update({each: line for each in range(line + 1, line + count + 1)})
+        line += count
+    return strings, follow
+
+
+def docstring_indent(text: str) -> bool:
+    """Whether a string can be moved like a docstring: triple quoted, no escapes
+    at a line's end that would join two lines."""
+    return text.endswith(('"""', "'''")) and "\\\n" not in text
+
+
+def shell_strings(source: str) -> set[int]:
+    """The lines (from 0) of a shell script that begin inside quotes or a here
+    document. shell_meaning() catches what this simple reading gets wrong."""
+    inside: set[int] = set()
+    quote = ""
+    waiting: list[tuple[str, bool]] = []  # here documents: the word that ends each, and whether tabs before it count
+    for number, line in enumerate(source.split("\n")):
+        if waiting and not quote:
+            inside.add(number)
+            word, tabs = waiting[0]
+            if (line.lstrip("\t") if tabs else line) == word:
+                waiting.pop(0)
+            continue
+        if quote:
+            inside.add(number)
+        at = 0
+        while at < len(line):
+            char = line[at]
+            if char == "\\" and quote != "'":
+                at += 2
+                continue
+            if quote:
+                quote = "" if char == quote else quote
+            elif char in "'\"":
+                quote = char
+            elif char == "#" and (at == 0 or line[at - 1] in " \t;"):
+                break
+            elif line.startswith("<<<", at):
+                at += 3
+                continue
+            elif found := re.compile(r"<<(-?)[ \t]*(['\"]?)(\w+)\2").match(line, at):
+                waiting.append((found[3], bool(found[1])))
+                at = found.end()
+                continue
+            at += 1
+    return inside
+
+
+def shell_meaning(source: str) -> str:
+    """The script as bash itself prints it once read; nothing is run."""
+    script = "restyled() {\n" + source + "\n}\ndeclare -f restyled\n"
+    answer = subprocess.run(["bash", "--norc", "--noprofile"], input=script, capture_output=True, text=True)
+    if answer.returncode or answer.stderr:
+        raise Unreadable("bash can't read it: " + answer.stderr.strip()[:200])
+    return answer.stdout
+
+
+def width(space: str) -> int:
+    return len(space.replace("\t", " " * TAB))
+
+
+def reindent(source: str, suffix: str) -> str:
+    """Give every level one tab. A line further in than the one it belongs to by
+    a tab, or by 2, 4 or 5 spaces, is one level in; by 8 or 10, two."""
+    strings, follow = inner_lines(source, suffix)
+    lines = source.split("\n")
+    moved: dict[int, tuple[str, str]] = {}
+    # Each open level: its width as written, the tabs and spaces it gets, and,
+    # for a line that is only lined up, the space it was written with.
+    above = [(0, 0, 0, "")]
+    for number, line in enumerate(lines):
+        body = line.lstrip(" \t")
+        if number in strings or number in follow or not body.strip():
+            continue
+        space = line[:len(line) - len(body)]
+        written = width(space)
+        while above[-1][0] > written or not space.startswith(above[-1][3]):
+            above.pop()
+        before, tabs, spaces, _ = above[-1]
+        if before < written:
+            step = written - before
+            if step in LEVELS:
+                above.append((written, tabs + LEVELS[step], spaces, ""))
+            else:
+                above.append((written, tabs, spaces + step, space))
+        moved[number] = (space, "\t" * above[-1][1] + " " * above[-1][2])
+        lines[number] = moved[number][1] + body
+    for number, first in follow.items():
+        line = lines[number]
+        body = line.lstrip(" \t")
+        if not body.strip() or first not in moved:
+            continue
+        old, new = moved[first]
+        space = line[:len(line) - len(body)]
+        further = width(space) - width(old)
+        if space.startswith(old):
+            lines[number] = new + space[len(old):] + body
+        elif further >= 0:
+            lines[number] = new + " " * further + body
+        else:
+            tabs, spaces = divmod(max(0, width(new) + further), TAB)
+            lines[number] = "\t" * tabs + " " * spaces + body
+    return "\n".join(lines)
+
+
+def python_meaning(source: str) -> str:
+    """The parsed code, with each docstring's own indentation left out."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        # Two versions of one line between feature markers: compare the tokens
+        # and where each block opens and closes instead.
+        return repr([(token.type, "" if token.type == tokenize.INDENT else re.sub(r"\n[ \t]+", "\n", token.string))
+                     for token in tokenize.generate_tokens(io.StringIO(source).readline) if token.type != tokenize.NL])
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            node.value.value = inspect.cleandoc(node.value.value)
+    return ast.dump(tree)
+
+
+@cache
 def python_restyler():
     path = ROOT / "python-webserver/scripts/restyle.py"
     spec = importlib.util.spec_from_file_location("python_restyle", path)
@@ -209,9 +398,36 @@ def files_in(paths: list[Path]) -> list[Path]:
         if not path.exists():
             sys.exit(f"{path}: no such file or folder")
         inside = sorted(path.rglob("*")) if path.is_dir() else [path]
-        found += [each for each in inside if each.is_file() and (each.suffix in LEXERS or each.suffix == ".py")
+        found += [each for each in inside if each.is_file() and each.suffix in (*LEXERS, *MARKUP, ".py", ".sh")
                   and not SKIP_FOLDERS & set(each.relative_to(path).parts)]
     return found
+
+
+def restyle_file(path: Path, check: bool) -> tuple[bool, str]:
+    """Space and indent one file: whether it changes, and what went wrong."""
+    before = path.read_bytes().decode("utf-8")
+    try:
+        if path.suffix == ".py":
+            after = reindent(python_restyler().restyle(before), path.suffix)
+            same = after == before or python_meaning(before) == python_meaning(after)
+        elif path.suffix == ".sh":
+            after = reindent(before, path.suffix)
+            same = after == before or shell_meaning(before) == shell_meaning(after)
+        elif path.suffix in MARKUP:
+            after = reindent(before, path.suffix)
+            same = [line.strip(" \t") for line in before.split("\n")] == [line.strip(" \t") for line in after.split("\n")]
+        else:
+            after = reindent(restyle(before, path.suffix), path.suffix)
+            same = after == before or same_tokens(before, after, path.suffix)
+    except (Unreadable, tokenize.TokenError, SyntaxError) as error:
+        return False, f"{path}: {error}; left as it was"
+    if after == before:
+        return False, ""
+    if not same:
+        return False, f"{path}: restyling it would change its tokens; left as it was"
+    if not check:
+        path.write_bytes(after.encode("utf-8"))
+    return True, ""
 
 
 def main() -> int:
@@ -219,34 +435,18 @@ def main() -> int:
     parser.add_argument("paths", nargs="*", type=Path)
     parser.add_argument("--check", action="store_true", help="change nothing; list the files that would change")
     arguments = parser.parse_args()
-    python = python_restyler()
-    unspaced, failed = [], []
-    for path in files_in(arguments.paths or DEFAULT_PATHS):
-        before = path.read_bytes().decode("utf-8")
-        try:
-            if path.suffix == ".py":
-                after = python.restyle(before)
-                same = after == before or python.same_tokens(before, after)
-            else:
-                after = restyle(before, path.suffix)
-                same = after == before or same_tokens(before, after, path.suffix)
-        except (Unreadable, tokenize.TokenError, SyntaxError) as error:
-            failed.append(f"{path}: {error}; left as it was")
-            continue
-        if after == before:
-            continue
-        if not same:
-            failed.append(f"{path}: spacing it would change its tokens; left as it was")
-            continue
-        unspaced.append(str(path))
-        if not arguments.check:
-            path.write_bytes(after.encode("utf-8"))
+    paths = files_in(arguments.paths or DEFAULT_PATHS)
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(restyle_file, paths, [arguments.check] * len(paths), chunksize=8))
+    changed = [str(path) for path, (differs, _) in zip(paths, results) if differs]
+    failed = [problem for _, problem in results if problem]
     for line in failed:
         print(line, file=sys.stderr)
     if arguments.check:
-        print("\n".join(unspaced))
-        return 1 if unspaced or failed else 0
-    print(f"restyled {len(unspaced)} file(s)")
+        if changed:
+            print("\n".join(changed))
+        return 1 if changed or failed else 0
+    print(f"restyled {len(changed)} file(s)")
     return 1 if failed else 0
 
 

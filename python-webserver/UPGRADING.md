@@ -4,6 +4,13 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After cd3768e
+
+**Indentation only, in every Python file and shell script.** A level is now one tab, shown 5 wide by
+`.editorconfig` in the skills repo. Nothing behaves differently. Run
+`restyle.py` at the top of that repo on the app before merging and it causes no
+conflicts.
+
 ## After 7e58581
 
 Fixes only, no upgrade; the contract stays 4. Every app needs them. They make

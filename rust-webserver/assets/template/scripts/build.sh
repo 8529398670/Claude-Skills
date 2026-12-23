@@ -39,8 +39,8 @@ set -euo pipefail
 cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 
 if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
-  echo "ERROR: cargo is not on PATH. Install Rust (https://rustup.rs/) and re-run." >&2
-  exit 1
+	echo "ERROR: cargo is not on PATH. Install Rust (https://rustup.rs/) and re-run." >&2
+	exit 1
 fi
 
 # config.yaml is read through the app itself rather than parsed here, so this
@@ -51,38 +51,38 @@ fi
 # Assigned before it is eval'd so that a config error stops the script:
 # `eval "$( failing )"` would quietly eval nothing and carry on.
 if ! BUILD_CONFIG="$( cargo run --quiet --target-dir target -- config shell --file ./config/config.yaml build )"; then
-  echo "ERROR: could not read the build: section of config/config.yaml (above)." >&2
-  exit 1
+	echo "ERROR: could not read the build: section of config/config.yaml (above)." >&2
+	exit 1
 fi
 eval "$BUILD_CONFIG"
 if [ -f ./config/config.yaml ]; then
-  CONFIG_NOTE="$( pwd )/config/config.yaml"
+	CONFIG_NOTE="$( pwd )/config/config.yaml"
 else
-  CONFIG_NOTE="none yet -- the defaults in config/defaults.yaml"
+	CONFIG_NOTE="none yet -- the defaults in config/defaults.yaml"
 fi
 
 BINARY_NAME="$build_binary_name"
 OUTPUT_DIR="$build_output_dir"
 
 if [ $# -gt 0 ]; then
-  TARGETS=( "$@" )
+	TARGETS=( "$@" )
 else
-  read -r -a TARGETS <<< "$build_targets"
+	read -r -a TARGETS <<< "$build_targets"
 fi
 
 # The Rust target triple for an os/arch pair. Linux is always musl: a static
 # binary, whatever libc the machine it lands on has.
 triple_for() {
-  case "$1" in
-    darwin/amd64)  echo "x86_64-apple-darwin" ;;
-    darwin/arm64)  echo "aarch64-apple-darwin" ;;
-    linux/amd64)   echo "x86_64-unknown-linux-musl" ;;
-    linux/arm64)   echo "aarch64-unknown-linux-musl" ;;
-    linux/arm)     echo "armv7-unknown-linux-musleabihf" ;;
-    windows/amd64) echo "x86_64-pc-windows-gnu" ;;
-    windows/arm64) echo "aarch64-pc-windows-gnullvm" ;;
-    *) return 1 ;;
-  esac
+	case "$1" in
+		darwin/amd64)  echo "x86_64-apple-darwin" ;;
+		darwin/arm64)  echo "aarch64-apple-darwin" ;;
+		linux/amd64)   echo "x86_64-unknown-linux-musl" ;;
+		linux/arm64)   echo "aarch64-unknown-linux-musl" ;;
+		linux/arm)     echo "armv7-unknown-linux-musleabihf" ;;
+		windows/amd64) echo "x86_64-pc-windows-gnu" ;;
+		windows/arm64) echo "aarch64-pc-windows-gnullvm" ;;
+		*) return 1 ;;
+	esac
 }
 
 HOST_TRIPLE="$( rustc -vV | sed -n 's/^host: //p' )"
@@ -118,22 +118,22 @@ export CARGO_ENCODED_RUSTFLAGS
 # anything that is not the host needs cargo-zigbuild.
 NEED_ZIGBUILD=false
 for TARGET in "${TARGETS[@]}"; do
-  if ! TRIPLE="$( triple_for "$TARGET" )"; then
-    echo "ERROR: unknown target '${TARGET}'. Use os/arch: darwin/amd64, darwin/arm64," >&2
-    echo "       linux/amd64, linux/arm64, linux/arm, windows/amd64 or windows/arm64." >&2
-    exit 1
-  fi
-  [ "$TRIPLE" = "$HOST_TRIPLE" ] || NEED_ZIGBUILD=true
+	if ! TRIPLE="$( triple_for "$TARGET" )"; then
+		echo "ERROR: unknown target '${TARGET}'. Use os/arch: darwin/amd64, darwin/arm64," >&2
+		echo "       linux/amd64, linux/arm64, linux/arm, windows/amd64 or windows/arm64." >&2
+		exit 1
+	fi
+	[ "$TRIPLE" = "$HOST_TRIPLE" ] || NEED_ZIGBUILD=true
 done
 if [ "$NEED_ZIGBUILD" = "true" ] && ! cargo zigbuild --help >/dev/null 2>&1; then
-  echo "ERROR: a target here is not this machine (${HOST_TRIPLE}), and cross builds" >&2
-  echo "       need cargo-zigbuild, which is not installed. Install it with:" >&2
-  echo "" >&2
-  echo "         brew install zig            (or: pip install ziglang)" >&2
-  echo "         cargo install --locked cargo-zigbuild" >&2
-  echo "" >&2
-  echo "       or build only the host's own target: scripts/build.sh <os>/<arch>" >&2
-  exit 1
+	echo "ERROR: a target here is not this machine (${HOST_TRIPLE}), and cross builds" >&2
+	echo "       need cargo-zigbuild, which is not installed. Install it with:" >&2
+	echo "" >&2
+	echo "         brew install zig            (or: pip install ziglang)" >&2
+	echo "         cargo install --locked cargo-zigbuild" >&2
+	echo "" >&2
+	echo "       or build only the host's own target: scripts/build.sh <os>/<arch>" >&2
+	exit 1
 fi
 
 mkdir -p "$OUTPUT_DIR"
@@ -147,7 +147,7 @@ echo ""
 
 INSTALLED_TARGETS=""
 if command -v rustup >/dev/null 2>&1; then
-  INSTALLED_TARGETS="$( rustup target list --installed 2>/dev/null || true )"
+	INSTALLED_TARGETS="$( rustup target list --installed 2>/dev/null || true )"
 fi
 
 ERROR_LOG="$( mktemp )"
@@ -155,57 +155,57 @@ trap 'rm -f "$ERROR_LOG"' EXIT
 
 FAILED=()
 for TARGET in "${TARGETS[@]}"; do
-  TARGET_OS="${TARGET%%/*}"
-  TARGET_ARCH="${TARGET##*/}"
-  TRIPLE="$( triple_for "$TARGET" )"
+	TARGET_OS="${TARGET%%/*}"
+	TARGET_ARCH="${TARGET##*/}"
+	TRIPLE="$( triple_for "$TARGET" )"
 
-  OUTPUT="${OUTPUT_DIR}/${BINARY_NAME}_${VERSION}_${TARGET_OS}_${TARGET_ARCH}"
-  BUILT="target/${TRIPLE}/release/server"
-  if [ "$TARGET_OS" = "windows" ]; then
-    OUTPUT="${OUTPUT}.exe"
-    BUILT="${BUILT}.exe"
-  fi
+	OUTPUT="${OUTPUT_DIR}/${BINARY_NAME}_${VERSION}_${TARGET_OS}_${TARGET_ARCH}"
+	BUILT="target/${TRIPLE}/release/server"
+	if [ "$TARGET_OS" = "windows" ]; then
+		OUTPUT="${OUTPUT}.exe"
+		BUILT="${BUILT}.exe"
+	fi
 
-  printf "  %-22s " "${TARGET}"
+	printf "  %-22s " "${TARGET}"
 
-  # rustup only knows its own list; without rustup, cargo says what is missing.
-  if [ -n "$INSTALLED_TARGETS" ] && ! grep -qx "$TRIPLE" <<< "$INSTALLED_TARGETS"; then
-    echo "FAILED"
-    echo "      the Rust target ${TRIPLE} is not installed: rustup target add ${TRIPLE}" >&2
-    FAILED+=( "$TARGET" )
-    continue
-  fi
+	# rustup only knows its own list; without rustup, cargo says what is missing.
+	if [ -n "$INSTALLED_TARGETS" ] && ! grep -qx "$TRIPLE" <<< "$INSTALLED_TARGETS"; then
+		echo "FAILED"
+		echo "      the Rust target ${TRIPLE} is not installed: rustup target add ${TRIPLE}" >&2
+		FAILED+=( "$TARGET" )
+		continue
+	fi
 
-  if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-    BUILD_COMMAND=( cargo build )
-  else
-    BUILD_COMMAND=( cargo zigbuild )
-  fi
-  if BUILD_VERSION="$VERSION" BUILD_COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE" \
-       BUILD_SKILL="$SKILL" BUILD_SKILL_COMMIT="$SKILL_COMMIT" \
-       "${BUILD_COMMAND[@]}" --release --target-dir target --target "$TRIPLE" 2>"$ERROR_LOG" \
-     && cp "$BUILT" "$OUTPUT"; then
-    SIZE="$( du -h "$OUTPUT" | cut -f1 | tr -d ' ' )"
-    echo "ok  ${SIZE}  ${OUTPUT}"
-  else
-    echo "FAILED"
-    sed 's/^/      /' "$ERROR_LOG" >&2
-    FAILED+=( "$TARGET" )
-  fi
+	if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
+		BUILD_COMMAND=( cargo build )
+	else
+		BUILD_COMMAND=( cargo zigbuild )
+	fi
+	if BUILD_VERSION="$VERSION" BUILD_COMMIT="$COMMIT" BUILD_DATE="$BUILD_DATE" \
+		BUILD_SKILL="$SKILL" BUILD_SKILL_COMMIT="$SKILL_COMMIT" \
+		"${BUILD_COMMAND[@]}" --release --target-dir target --target "$TRIPLE" 2>"$ERROR_LOG" \
+	   && cp "$BUILT" "$OUTPUT"; then
+		SIZE="$( du -h "$OUTPUT" | cut -f1 | tr -d ' ' )"
+		echo "ok  ${SIZE}  ${OUTPUT}"
+	else
+		echo "FAILED"
+		sed 's/^/      /' "$ERROR_LOG" >&2
+		FAILED+=( "$TARGET" )
+	fi
 done
 
 # Checksums, so whoever receives a binary can confirm it is the one you built.
 # Handing someone an executable is a trust decision; give them a way to check.
 if command -v shasum >/dev/null 2>&1; then
-  ( cd "$OUTPUT_DIR" && shasum -a 256 "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
+	( cd "$OUTPUT_DIR" && shasum -a 256 "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
 elif command -v sha256sum >/dev/null 2>&1; then
-  ( cd "$OUTPUT_DIR" && sha256sum "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
+	( cd "$OUTPUT_DIR" && sha256sum "${BINARY_NAME}"_* > SHA256SUMS 2>/dev/null ) || true
 fi
 
 echo ""
 if [ ${#FAILED[@]} -gt 0 ]; then
-  echo "Failed: ${FAILED[*]}" >&2
-  exit 1
+	echo "Failed: ${FAILED[*]}" >&2
+	exit 1
 fi
 
 cat <<NOTE

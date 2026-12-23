@@ -48,34 +48,34 @@ With no command, runs the web server.
   help         prints this";
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip( 1 ).collect();
-    let ( command , rest ) = match arguments.split_first() {
-        Some( ( command , rest ) ) => ( command.as_str() , rest ),
-        None => ( "" , &[][ .. ] ),
-    };
-    let ( label , result ) = match command {
-        "" => ( "[fatal]" , server::run() ),
-        "config" => ( "error:" , config::command::run( rest ) ),
-        "health" => ( "unhealthy:" , healthcheck::run() ),
-        "manage" => ( "error:" , manage::run( rest ) ),
-        "version" | "--version" | "-version" => {
-            println!( "{}" , app_info::version_line() );
-            return ExitCode::SUCCESS;
-        }
-        "help" | "-h" | "--help" => {
-            println!( "{USAGE}" );
-            return ExitCode::SUCCESS;
-        }
-        unknown => {
-            eprintln!( "{USAGE}" );
-            ( "error:" , Err( anyhow::anyhow!( "unknown command \"{unknown}\"" ) ) )
-        }
-    };
-    match result {
-        Ok( () ) => ExitCode::SUCCESS,
-        Err( err ) => {
-            eprintln!( "{label} {err:#}" );
-            ExitCode::FAILURE
-        }
-    }
+	let arguments: Vec<String> = std::env::args().skip( 1 ).collect();
+	let ( command , rest ) = match arguments.split_first() {
+		Some( ( command , rest ) ) => ( command.as_str() , rest ),
+		None => ( "" , &[][ .. ] ),
+	};
+	let ( label , result ) = match command {
+		"" => ( "[fatal]" , server::run() ),
+		"config" => ( "error:" , config::command::run( rest ) ),
+		"health" => ( "unhealthy:" , healthcheck::run() ),
+		"manage" => ( "error:" , manage::run( rest ) ),
+		"version" | "--version" | "-version" => {
+			println!( "{}" , app_info::version_line() );
+			return ExitCode::SUCCESS;
+		}
+		"help" | "-h" | "--help" => {
+			println!( "{USAGE}" );
+			return ExitCode::SUCCESS;
+		}
+		unknown => {
+			eprintln!( "{USAGE}" );
+			( "error:" , Err( anyhow::anyhow!( "unknown command \"{unknown}\"" ) ) )
+		}
+	};
+	match result {
+		Ok( () ) => ExitCode::SUCCESS,
+		Err( err ) => {
+			eprintln!( "{label} {err:#}" );
+			ExitCode::FAILURE
+		}
+	}
 }

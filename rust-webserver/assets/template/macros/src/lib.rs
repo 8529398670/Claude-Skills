@@ -24,7 +24,7 @@ use proc_macro::TokenStream;
 /// fields of `apidoc::Op`.
 #[proc_macro_attribute]
 pub fn route( args: TokenStream , item: TokenStream ) -> TokenStream {
-    route::expand( args.into() , item.into() ).unwrap_or_else( |err| err.to_compile_error() ).into()
+	route::expand( args.into() , item.into() ).unwrap_or_else( |err| err.to_compile_error() ).into()
 }
 
 /// Makes a struct or enum a type the API takes or answers with.
@@ -50,59 +50,59 @@ pub fn route( args: TokenStream , item: TokenStream ) -> TokenStream {
 /// in snake_case.
 #[proc_macro_attribute]
 pub fn schema( args: TokenStream , item: TokenStream ) -> TokenStream {
-    schema::expand( args.into() , item.into() ).unwrap_or_else( |err| err.to_compile_error() ).into()
+	schema::expand( args.into() , item.into() ).unwrap_or_else( |err| err.to_compile_error() ).into()
 }
 
 /// The text of an item's doc comment: one paragraph per blank-line break.
 fn doc_text( attrs: &[ syn::Attribute ] ) -> String {
-    let mut lines = Vec::new();
-    for attr in attrs.iter().filter( |attr| attr.path().is_ident( "doc" ) ) {
-        if let syn::Meta::NameValue( pair ) = &attr.meta
-            && let syn::Expr::Lit( syn::ExprLit { lit: syn::Lit::Str( text ) , .. } ) = &pair.value
-        {
-            lines.push( text.value().trim().to_string() );
-        }
-    }
-    lines
-        .split( String::is_empty )
-        .filter( |paragraph| !paragraph.is_empty() )
-        .map( |paragraph| paragraph.join( " " ) )
-        .collect::<Vec<_>>()
-        .join( "\n\n" )
+	let mut lines = Vec::new();
+	for attr in attrs.iter().filter( |attr| attr.path().is_ident( "doc" ) ) {
+		if let syn::Meta::NameValue( pair ) = &attr.meta
+			&& let syn::Expr::Lit( syn::ExprLit { lit: syn::Lit::Str( text ) , .. } ) = &pair.value
+		{
+			lines.push( text.value().trim().to_string() );
+		}
+	}
+	lines
+		.split( String::is_empty )
+		.filter( |paragraph| !paragraph.is_empty() )
+		.map( |paragraph| paragraph.join( " " ) )
+		.collect::<Vec<_>>()
+		.join( "\n\n" )
 }
 
 /// The words of `name` or `name = value`, separated by commas.
 struct Arg {
-    name: syn::Ident,
-    value: Option<syn::Expr>,
+	name: syn::Ident,
+	value: Option<syn::Expr>,
 }
 
 impl syn::parse::Parse for Arg {
-    fn parse( input: syn::parse::ParseStream ) -> syn::Result<Arg> {
-        let name = syn::ext::IdentExt::parse_any( input )?;
-        let value = if input.peek( syn::Token![ = ] ) {
-            input.parse::<syn::Token![ = ]>()?;
-            Some( input.parse()? )
-        } else {
-            None
-        };
-        Ok( Arg { name , value } )
-    }
+	fn parse( input: syn::parse::ParseStream ) -> syn::Result<Arg> {
+		let name = syn::ext::IdentExt::parse_any( input )?;
+		let value = if input.peek( syn::Token![ = ] ) {
+			input.parse::<syn::Token![ = ]>()?;
+			Some( input.parse()? )
+		} else {
+			None
+		};
+		Ok( Arg { name , value } )
+	}
 }
 
 impl Arg {
-    fn value( &self ) -> syn::Result<&syn::Expr> {
-        self.value.as_ref().ok_or_else( || {
-            syn::Error::new( self.name.span() , format!( "{} needs a value" , self.name ) )
-        } )
-    }
+	fn value( &self ) -> syn::Result<&syn::Expr> {
+		self.value.as_ref().ok_or_else( || {
+			syn::Error::new( self.name.span() , format!( "{} needs a value" , self.name ) )
+		} )
+	}
 
-    fn text( &self ) -> syn::Result<String> {
-        match self.value()? {
-            syn::Expr::Lit( syn::ExprLit { lit: syn::Lit::Str( text ) , .. } ) => Ok( text.value() ),
-            other => Err( syn::Error::new_spanned( other , "expected a string" ) ),
-        }
-    }
+	fn text( &self ) -> syn::Result<String> {
+		match self.value()? {
+			syn::Expr::Lit( syn::ExprLit { lit: syn::Lit::Str( text ) , .. } ) => Ok( text.value() ),
+			other => Err( syn::Error::new_spanned( other , "expected a string" ) ),
+		}
+	}
 }
 
 type Args = syn::punctuated::Punctuated<Arg , syn::Token![ , ]>;

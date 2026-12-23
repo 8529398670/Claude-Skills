@@ -44,21 +44,21 @@ cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 # (../../scripts/demo.py, kept in a cache directory with its config and
 # database) and hand over to that project's own scripts/run.sh.
 if [ -f ../../scripts/demo.py ] && [ -f ../../scripts/scaffold.py ]; then
-  DEMO_DIR="$( python3 ../../scripts/demo.py )"
-  exec "${DEMO_DIR}/scripts/run.sh" "$@"
+	DEMO_DIR="$( python3 ../../scripts/demo.py )"
+	exec "${DEMO_DIR}/scripts/run.sh" "$@"
 fi
 # <<< template demo
 
 source scripts/lib.sh
 
 if [ "${1:-}" = "stop" ] && [ $# -eq 1 ]; then
-  if [ -z "$( our_server_pid )" ]; then
-    echo "No server started by this checkout is running."
-  else
-    stop_our_server
-    echo "Stopped."
-  fi
-  exit 0
+	if [ -z "$( our_server_pid )" ]; then
+		echo "No server started by this checkout is running."
+	else
+		stop_our_server
+		echo "Stopped."
+	fi
+	exit 0
 fi
 
 # This happens before anything is stopped, so a failed install leaves the
@@ -66,7 +66,7 @@ fi
 ensure_venv
 
 if [ $# -gt 0 ]; then
-  exec "$PYTHON" -m app "$@"
+	exec "$PYTHON" -m app "$@"
 fi
 
 # A config.yaml from before secret.key existed has the key inside it. Move it
@@ -81,36 +81,36 @@ read_server_config
 # checkout's docker/run.sh reads. Write it here and stop, like docker/run.sh,
 # so it gets looked at before the first start.
 if [ "$config_exists" != "true" ]; then
-  "$PYTHON" -m app config init --file ./config/config.yaml >/dev/null
-  read_server_config
-  echo "First run: wrote ${config_file}"
-  echo "  and ${secret_file}"
-  echo "  (both mode 0600; secret.key holds a new key -- back it up with the"
-  echo "  database, it is the only thing that can read it)."
-  echo ""
-  echo "It will serve ${url}"
-  echo "  (from ${url_source})."
-  if [ "${url#http://}" != "$url" ] && [ "$secure_cookies" = "true" ]; then
-    echo ""
-    echo "server.secure_cookies is true. That is right behind HTTPS, but at ${url}"
-    echo "the browser drops a Secure cookie and signing in silently does nothing."
-    echo "For local use, change line $( config_line secure_cookies ) of ${config_file}:"
-    echo ""
-    echo "    secure_cookies: true   ->   secure_cookies: false"
-  fi
-  echo ""
-  echo "Most settings can be changed later while the server runs, from the owner's"
-  echo "Settings screen or by editing config.yaml. Then run scripts/run.sh again."
-  exit 0
+	"$PYTHON" -m app config init --file ./config/config.yaml >/dev/null
+	read_server_config
+	echo "First run: wrote ${config_file}"
+	echo "  and ${secret_file}"
+	echo "  (both mode 0600; secret.key holds a new key -- back it up with the"
+	echo "  database, it is the only thing that can read it)."
+	echo ""
+	echo "It will serve ${url}"
+	echo "  (from ${url_source})."
+	if [ "${url#http://}" != "$url" ] && [ "$secure_cookies" = "true" ]; then
+		echo ""
+		echo "server.secure_cookies is true. That is right behind HTTPS, but at ${url}"
+		echo "the browser drops a Secure cookie and signing in silently does nothing."
+		echo "For local use, change line $( config_line secure_cookies ) of ${config_file}:"
+		echo ""
+		echo "    secure_cookies: true   ->   secure_cookies: false"
+	fi
+	echo ""
+	echo "Most settings can be changed later while the server runs, from the owner's"
+	echo "Settings screen or by editing config.yaml. Then run scripts/run.sh again."
+	exit 0
 fi
 
 # A config.yaml copied from config.example.yaml comes without a key. The
 # server writes one on its first start, but only while there is no database
 # -- a new key cannot read an old one.
 if [ "$secret_exists" != "true" ] && [ "$database_exists" = "true" ]; then
-  echo "ERROR: ${secret_file} is missing, and ${database} exists." >&2
-  echo "       Restore secret.key from your backup: a new key cannot read the database." >&2
-  exit 1
+	echo "ERROR: ${secret_file} is missing, and ${database} exists." >&2
+	echo "       Restore secret.key from your backup: a new key cannot read the database." >&2
+	exit 1
 fi
 
 # Stop the copy this checkout started last.
@@ -120,41 +120,41 @@ stop_our_server
 # "address already in use" after printing a banner that says it started.
 OWNER="$( port_owner "$port" )"
 if [ -n "$OWNER" ] || server_answers; then
-  echo "ERROR: port ${port} (server.port) is already in use${OWNER:+ by ${OWNER}}." >&2
-  echo "" >&2
-  echo "       It is not the server this checkout started. Stop it, or change line" >&2
-  echo "       $( config_line port ) of ${config_file} to a free port, then re-run." >&2
-  read_docker_config
-  if container_running "$docker_container" && [ "$docker_host_port" = "$port" ]; then
-    echo "" >&2
-    echo "       The ${docker_container} docker container publishes port ${docker_host_port} --" >&2
-    echo "       that is probably it (docker stop ${docker_container})." >&2
-  fi
-  exit 1
+	echo "ERROR: port ${port} (server.port) is already in use${OWNER:+ by ${OWNER}}." >&2
+	echo "" >&2
+	echo "       It is not the server this checkout started. Stop it, or change line" >&2
+	echo "       $( config_line port ) of ${config_file} to a free port, then re-run." >&2
+	read_docker_config
+	if container_running "$docker_container" && [ "$docker_host_port" = "$port" ]; then
+		echo "" >&2
+		echo "       The ${docker_container} docker container publishes port ${docker_host_port} --" >&2
+		echo "       that is probably it (docker stop ${docker_container})." >&2
+	fi
+	exit 1
 fi
 
 if [ "${url#http://}" != "$url" ] && [ "$secure_cookies" = "true" ]; then
-  echo "WARNING: server.secure_cookies is true but the URL is ${url}."
-  echo "         The browser will drop the session cookie and signing in will silently"
-  echo "         do nothing. Set it to false on line $( config_line secure_cookies ) of ${config_file}"
-  echo "         for local use, or set server.public_url to the https:// address in front."
-  echo ""
+	echo "WARNING: server.secure_cookies is true but the URL is ${url}."
+	echo "         The browser will drop the session cookie and signing in will silently"
+	echo "         do nothing. Set it to false on line $( config_line secure_cookies ) of ${config_file}"
+	echo "         for local use, or set server.public_url to the https:// address in front."
+	echo ""
 fi
 
 if [ "$database_exists" = "true" ]; then
-  DB_NOTE="existing"
+	DB_NOTE="existing"
 else
-  DB_NOTE="new -- the owner's first login link is printed below"
+	DB_NOTE="new -- the owner's first login link is printed below"
 fi
 if [ "$static_on_disk" = "true" ]; then
-  STATIC_NOTE="${static_dir}  (from disk: frontend edits need only a reload)"
+	STATIC_NOTE="${static_dir}  (from disk: frontend edits need only a reload)"
 else
-  STATIC_NOTE="the bundled copy  (no directory at ${static_dir})"
+	STATIC_NOTE="the bundled copy  (no directory at ${static_dir})"
 fi
 if [ "$language_on_disk" = "true" ]; then
-  LANGUAGE_NOTE="${language_file}  (from disk)"
+	LANGUAGE_NOTE="${language_file}  (from disk)"
 else
-  LANGUAGE_NOTE="the bundled copy  (no file at ${language_file})"
+	LANGUAGE_NOTE="the bundled copy  (no file at ${language_file})"
 fi
 
 cat <<NOTE
@@ -178,17 +178,17 @@ mkdir -p "$RUN_DIR"
 # Say when it is actually answering, not just launched. This runs beside the
 # server and outlives the exec below; it gives up after 20 seconds.
 (
-  for _ in $( seq 1 40 ); do
-    sleep 0.5
-    if server_answers; then
-      echo ""
-      echo "Ready: ${url}"
-      echo ""
-      exit 0
-    fi
-  done
-  echo ""
-  echo "Not answering on port ${port} after 20 seconds -- see the log above."
+	for _ in $( seq 1 40 ); do
+		sleep 0.5
+		if server_answers; then
+			echo ""
+			echo "Ready: ${url}"
+			echo ""
+			exit 0
+		fi
+	done
+	echo ""
+	echo "Not answering on port ${port} after 20 seconds -- see the log above."
 ) &
 
 # exec keeps this shell's pid, so the one written here is the server's.

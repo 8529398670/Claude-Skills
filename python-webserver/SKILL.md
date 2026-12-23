@@ -213,7 +213,7 @@ When you change `assets/template/`, add an entry to `UPGRADING.md` in this skill
 `static/` and `config/language.yaml` are not in it: the skills share them from
 `../webserver-frontend/template/`, which `scaffold.py` copies in after the template.
 Change them there, and add the entry to `../webserver-frontend/UPGRADING.md`.
-Run `scripts/restyle.py assets/template` after changing the template's Python;
+Run `python3 ../restyle.py` after changing the template's code;
 the spec tests fail while it is not spaced.
 
 `--features` is `all` (the default from Step 1b), the list the user left after naming what to leave out, comma-separated, or `none`. It sets
@@ -378,10 +378,11 @@ but stay consistent with the patterns already there:
 - **Python is spaced like the Go template:** a space inside every bracket and
   on both sides of every comma -- `f( a , b )`, `rows[ 0 ]`, `{ "a": 1 }`,
   `dict[ str , int ]` -- while an empty pair stays closed (`f()`, `[]`) and a
-  keyword argument or default keeps a tight `=` (`f( a , key=1 )`). Write new
-  code that way. `python3 ~/.claude/skills/python-webserver/scripts/restyle.py
-  <file or folder>` spaces existing code; it changes only whitespace between
-  tokens, never strings, f-strings or comments.
+  keyword argument or default keeps a tight `=` (`f( a , key=1 )`). A level
+  of indentation is one tab, in HTML, CSS, JavaScript and shell scripts too.
+  Write it however it comes out, then run
+  `python3 ~/.claude/skills/restyle.py <file or folder>`: it changes only the
+  spaces between tokens and the indentation, never strings or f-strings.
 - **A feature that was left off and turns out to be needed** is already in the
   project. Switch it on (Settings, or `scripts/run.sh config set files.enabled
   true`). Never rebuild something the template has, and never scaffold again to

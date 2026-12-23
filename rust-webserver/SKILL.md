@@ -165,8 +165,9 @@ merge.
 
 - **Code is spaced one way:** a space inside every bracket and on both sides of
   a comma -- `f( a , b )`, `rows[ 0 ]` -- while an empty pair stays closed.
+  A level of indentation is one tab, in HTML, CSS and shell scripts too.
   Write it however it comes out, then run `python3 ~/.claude/skills/restyle.py
-  <file or folder>`: it changes only the spaces between tokens. `rustfmt.toml`
+  <file or folder>`: it changes only the spaces between tokens and the indentation. `rustfmt.toml`
   switches `cargo fmt` off, because it would undo the spacing.
 - **Routes.** One file per area in `src/routes/`, added to `src/routes/mod.rs`
   with `mod x;`. Write `#[route(...)]` and `#[schema]` types. Never write a
