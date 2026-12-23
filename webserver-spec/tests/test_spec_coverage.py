@@ -2,7 +2,7 @@
 
 Coverage only, not correctness: each route in config/api.json, each key in
 config/defaults.yaml, each top-level group in config/language.yaml and each
-tool in config/mcp.json, in either template, has to be named in the spec
+tool in config/mcp.json, in any template, has to be named in the spec
 section that owns it. Standard library only, so it runs anywhere:
 
     cd ~/.claude/skills/webserver-spec && python3 -B -m unittest discover -s tests
@@ -21,6 +21,7 @@ SPEC = SKILLS / "webserver-spec" / "spec"
 TEMPLATES = {
     "go": SKILLS / "go-webserver" / "assets" / "template",
     "python": SKILLS / "python-webserver" / "assets" / "template",
+    "rust": SKILLS / "rust-webserver" / "assets" / "template",
 }
 # static/ and config/language.yaml, which both scaffolds copy in after the template.
 FRONTEND = SKILLS / "webserver-frontend" / "template"
@@ -180,14 +181,14 @@ class SuiteTable(unittest.TestCase):
         self.assertEqual(unnamed, [], "Python test files not named in spec/13-conformance.md")
 
 
-SKILL_NAMES = ("go-webserver", "python-webserver")
+SKILL_NAMES = ("go-webserver", "python-webserver", "rust-webserver")
 RULE_DEFINED = re.compile(r"\*\*([A-Z]{2,6})-(\d+)\*\*")
 RULE_NAMED = re.compile(r"\b([A-Z]{2,6})-(\d+)\b")
 SPEC_PATH = re.compile(r"webserver-spec/[\w./-]+\.md")
 
 
 def skill_docs() -> list[Path]:
-    """SKILL.md and references/*.md of both webserver skills."""
+    """SKILL.md and references/*.md of every webserver skill."""
     found = []
     for name in SKILL_NAMES:
         found.append(SKILLS / name / "SKILL.md")
@@ -287,6 +288,32 @@ class SharedCopies(unittest.TestCase):
     def test_docker_login_is_identical(self) -> None:
         name = Path("docker") / "login.sh"
         self.assertEqual((TEMPLATES["go"] / name).read_bytes(), (TEMPLATES["python"] / name).read_bytes())
+
+    def test_shared_vectors_are_identical(self) -> None:
+        """CONF-4: each template reads its own copy of every shared vector file."""
+        for name in ("webhook_cases.json", "yaml_edit_cases.json", "transfer_cases.json"):
+            copies = {flavour: list(template.rglob(name)) for flavour, template in TEMPLATES.items()}
+            for flavour, found in copies.items():
+                with self.subTest(file=name, template=flavour):
+                    self.assertEqual(len(found), 1, "there should be one copy")
+                    self.assertEqual(found[0].read_bytes(), copies["go"][0].read_bytes())
+
+    def test_contract_files_are_identical(self) -> None:
+        """Every template generates the same reference. Rust's marks two GET
+        tools read-only (MCP-11), which Go's and Python's do not yet
+        (OPEN-QUESTIONS.md)."""
+        config = Path("config")
+        for flavour in ("python", "rust"):
+            for name in ("api.json", "api.md"):
+                with self.subTest(file=name, template=flavour):
+                    self.assertEqual((TEMPLATES[flavour] / config / name).read_bytes(), (TEMPLATES["go"] / config / name).read_bytes())
+            with self.subTest(file="mcp.json", template=flavour):
+                ours, canonical = (json.loads((TEMPLATES[which] / config / "mcp.json").read_text(encoding="utf-8")) for which in (flavour, "go"))
+                if flavour == "rust":
+                    for tool in canonical["tools"]:
+                        if tool["route"].startswith("GET "):
+                            tool["annotations"]["readOnlyHint"] = True
+                self.assertEqual(ours, canonical)
 
     def test_cloudflare_stub_is_identical(self) -> None:
         name = Path("references") / "deploy-cloudflare.md"

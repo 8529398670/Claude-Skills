@@ -3,8 +3,8 @@
 
 scaffold.py runs this on every new project, and webserver-upgrade reaches it
 through scaffold.py, so an app and the renders it is compared against are cut
-the same way. The go-webserver and python-webserver copies of this file are
-identical, and a test holds them to it.
+the same way. The go-webserver, python-webserver and rust-webserver copies of
+this file are identical, and a test holds them to it.
 
 The markers live in the template, beside the code they cover. An expression is a
 feature, `!feature` for code only a project without it needs, or `a|b` for either.
@@ -20,12 +20,16 @@ A block, in any comment syntax. The marker lines go too:
     ...
     // <<< feature:webhooks
 
-One line, as a comment at its end:
+One line, as a comment at its end. In Rust this is also how a `mod x;` line, a
+match arm or (with `#`) a dependency in Cargo.toml goes with its feature:
 
     webhooks "app/server/webhooks"  // feature:webhooks
+    mod webhooks;  // feature:webhooks
+    reqwest = { version = "0.13" }  # feature:webhooks
 
 config/api.json has no comments, so a path carries a key instead, which
-the API docs' generator writes from the route's Feature (Go) or feature (Python):
+the API docs' generator writes from the route's Feature (Go), feature (Python)
+or feature (Rust):
 
     "x-feature": "webhooks"
 
@@ -39,7 +43,7 @@ config/mcp.json is written from the registered tools, so it names no features:
 each tool and http_only entry goes with the api.json path its route is on.
 config/api.md and config/mcp.md are rendered again from those two, with the
 python-webserver template's app/apidocs/markdown.py, which writes the same bytes
-as Go's server/apidoc/markdown.go. So a fresh project's docs match what its
+as Go's server/apidoc/markdown.go and Rust's src/apidoc/markdown.rs. So a fresh project's docs match what its
 scripts/api_docs.sh would write, without running anything.
 
 Only the standard library is used, because this has to run wherever the skills do.
@@ -53,7 +57,7 @@ import types
 from pathlib import Path
 
 # What prune_tree reads. Anything else is left alone.
-SUFFIXES = {".go", ".py", ".js", ".css", ".html", ".yaml", ".yml", ".sh", ".bat", ".md", ".txt"}
+SUFFIXES = {".go", ".py", ".rs", ".js", ".css", ".html", ".yaml", ".yml", ".toml", ".sh", ".bat", ".md", ".txt"}
 NAMES = {"Dockerfile"}
 OPENAPI = "config/api.json"
 MCP_JSON = "config/mcp.json"
@@ -208,8 +212,8 @@ def prune_mcp(text: str, removed: set[str], features: dict[str, str]) -> str:
     return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
-# What renders api.md and mcp.md. A Python project has its own; a Go project
-# borrows the python-webserver template's, which writes the same bytes.
+# What renders api.md and mcp.md. A Python project has its own; a Go or Rust
+# project borrows the python-webserver template's, which writes the same bytes.
 OWN_RENDERER = "app/apidocs/markdown.py"
 SHARED_RENDERER = Path(__file__).resolve().parent.parent.parent / "python-webserver" / "assets" / "template" / OWN_RENDERER
 
@@ -314,7 +318,7 @@ def prune_tree(root: Path, removed: set[str], data_files: dict[str, tuple[str, .
 # An app is scaffolded without most of its tests unless asked for them (--tests,
 # or `tests: true` in the skills repo's config.yaml). It always keeps the
 # security and sign-in tests, the ones that catch an upgrade or an edit
-# quietly breaking audited code, plus what scripts/api_docs.sh (Go) runs, the
+# quietly breaking audited code, plus what scripts/api_docs.sh (Go, Rust) runs, the
 # checks that the API docs and MCP tools match the routes, and the helpers all
 # of those need.
 KEEP_WITHOUT_TESTS = {
@@ -369,8 +373,13 @@ KEEP_WITHOUT_TESTS = {
     # Python: the API docs and MCP tools match the routes, as in Go.
     "app/tests/test_api_docs.py",
     "app/tests/test_mcp_parity.py",
+    # Rust: the test scripts/api_docs.sh runs. The sign-in and security tests
+    # sit beside the code, inside the files they test, so they stay anyway.
+    "src/contract_tests.rs",
 }
 PYTHON_TESTS = "app/tests"
+# Rust: a test module in its own file, declared as `#[cfg(test)]` and `mod x;`.
+RUST_TEST_MODULE = re.compile(r"^[ \t]*#\[cfg\(test\)\][ \t]*\n[ \t]*mod ([A-Za-z0-9_]+);[ \t]*\n", re.MULTILINE)
 SKILLS_CONFIG = Path(__file__).resolve().parent.parent.parent / "config.yaml"
 
 
@@ -387,8 +396,60 @@ def tests_by_default(config: Path = SKILLS_CONFIG) -> bool:
     return False
 
 
+def rust_module_file(source: Path, name: str) -> Path | None:
+    """The file `mod name;` in source stands for: name.rs or name/mod.rs, in the
+    folder source's own modules live in."""
+    base = source.parent if source.name in ("mod.rs", "main.rs", "lib.rs") else source.parent / source.stem
+    return next((path for path in (base / f"{name}.rs", base / name / "mod.rs") if path.is_file()), None)
+
+
+def strip_rust_tests(root: Path) -> None:
+    """Take Rust test modules that have a file of their own out of root: the file
+    and the `#[cfg(test)] mod x;` that declares it. A `#[cfg(test)] mod tests {}`
+    inside its source file is no file and stays, and so does any file named in
+    KEEP_WITHOUT_TESTS. The top-level tests/ folder goes the same way."""
+    def keep(path: Path) -> bool:
+        return path.relative_to(root).as_posix() in KEEP_WITHOUT_TESTS
+
+    for source in sorted(root.rglob("*.rs")):
+        if not source.is_file():
+            continue
+        text = source.read_bytes().decode("utf-8")
+
+        def drop(found: re.Match[str]) -> str:
+            target = rust_module_file(source, found.group(1))
+            if target is None:
+                return found.group(0)
+            if target.name == "mod.rs":
+                if any(keep(path) for path in target.parent.rglob("*.rs")):
+                    return found.group(0)
+                shutil.rmtree(target.parent)
+            elif keep(target):
+                return found.group(0)
+            else:
+                target.unlink()
+            return ""
+
+        cut = RUST_TEST_MODULE.sub(drop, text)
+        if cut != text:
+            # rustfmt leaves no run of blank lines and no blank line at the end.
+            cut = re.sub(r"\n{3,}", "\n\n", cut).rstrip("\n") + "\n"
+            source.write_bytes(cut.encode("utf-8"))
+    integration = root / "tests"
+    if integration.is_dir():
+        for path in sorted(integration.rglob("*")):
+            if path.is_file() and not keep(path):
+                path.unlink()
+        for path in sorted(integration.rglob("*"), reverse=True):
+            if path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+        if not any(integration.iterdir()):
+            integration.rmdir()
+
+
 def strip_tests(root: Path) -> None:
     """Take the tests out of the project at root, in place."""
+    strip_rust_tests(root)
     python_tests = root / PYTHON_TESTS
     tests = list(python_tests.rglob("*")) if python_tests.is_dir() else []
     for path in sorted(root.rglob("*_test.go")) + sorted(item for item in tests if item.is_file()):

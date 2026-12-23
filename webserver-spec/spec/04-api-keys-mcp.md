@@ -57,7 +57,7 @@ Browser sign-in is `03-auth.md`; the HTTP layer they sit behind is
   26th is refused 400 `you already have the maximum number of live API keys -- revoke one first`. At most 100 rows are kept per account: when issuing
   would pass 100, the oldest dead rows (revoked, expired, deleted) are dropped
   first.
-- **KEY-11** Lifecycle operations, all session-only (KEY-26) on the owner's own
+- **KEY-11** Lifecycle operations, all session-only (KEY-24) on the owner's own
   keys (`/api/keys/...`) and for admins on any account's keys
   (`/api/admin/keys/...`): **rename**, **expiry** (change `expires_at`), **revoke**
   (permanent), **delete** (soft; restorable for the restore window, 10
@@ -315,8 +315,8 @@ that sees the tool; "Viewer sees it" is the viewer-key rule (MCP-16).
 | `admin_create_mirror` | `POST /api/admin/mirrors` | admin | no | no |
 | `admin_create_view_link` | `POST /api/admin/users/{user_id}/view-links` | admin | no | no |
 | `admin_delete_mirror` | `POST /api/admin/mirrors/{mirror_id}/delete` | admin | no | yes |
-| `admin_list_mirrors` | `GET /api/admin/mirrors` | admin | yes | no |
-| `admin_list_view_links` | `GET /api/admin/users/{user_id}/view-links` | admin | yes | no |
+| `admin_list_mirrors` | `GET /api/admin/mirrors` | admin | no | no |
+| `admin_list_view_links` | `GET /api/admin/users/{user_id}/view-links` | admin | no | no |
 | `admin_revoke_view_link` | `POST /api/admin/users/{user_id}/view-links/{link_id}/revoke` | admin | no | yes |
 | `admin_sync_mirror` | `POST /api/admin/mirrors/{mirror_id}/sync` | admin | no | no |
 | `admin_create_invite_link` | `POST /api/admin/invite-links` | admin | no | no |

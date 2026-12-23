@@ -13,27 +13,27 @@ port re-creates.
   as it is (no hand-copied cases).
 - **CONF-2** Every reply a port gives on a route in `config/api.json` MUST
   validate against that route's reply schema, and every refusal against `Error`.
-  Both templates check this in their route tests; a port SHOULD do the same.
+  The Go and Python templates check this in their route tests; a port SHOULD do the same.
 - **CONF-3** A running port MUST pass `scripts/contract_check.sh <base_url>`
-  (from either template) with an admin key of a service account on stdin. It is
+  (from any template) with an admin key of a service account on stdin. It is
   read-only and reports PASS / WARN / FAIL per part of the portal contract.
-- **CONF-4** The shared vector files MUST stay byte-identical between the two
+- **CONF-4** The shared vector files MUST stay byte-identical between the
   templates. Each template's tests read its own copy.
 - **CONF-5** `tests/test_spec_coverage.py` in this folder MUST pass: every
-  route, MCP tool, config key and language.yaml group in either template is
+  route, MCP tool, config key and language.yaml group in any template is
   named in the spec section that owns it.
-- **CONF-6** A behavior change to either template updates the spec section that
-  owns it in the same change. A rule both templates no longer follow is marked
+- **CONF-6** A behavior change to any template updates the spec section that
+  owns it in the same change. A rule no template follows any more is marked
   *withdrawn*, not deleted.
 
 ## Shared test vectors
 
-| File | Go copy | Python copy | Proves |
-|---|---|---|---|
-| `webhook_cases.json` | `server/webhooks/webhook_cases.json` | `app/tests/webhook_cases.json` | `signatures`: exact `t=<ts>,v1=<hex>` header for a secret, timestamp and body; `blocked` / `allowed` / `urls`: which webhook target addresses are refused (see `08-background.md`) |
-| `yaml_edit_cases.json` | `server/config/testdata/yaml_edit_cases.json` | `app/tests/yaml_edit_cases.json` | Comment-preserving in-place edits of config.yaml: each case is `{name, input, edits:[{path, value}], deletes?, output}`, or `error` instead of `output` for an edit that must be refused (see `09-config.md`) |
+| File | Go copy | Python copy | Rust copy | Proves |
+|---|---|---|---|---|
+| `webhook_cases.json` | `server/webhooks/webhook_cases.json` | `app/tests/webhook_cases.json` | `src/models/testdata/webhook_cases.json` | `signatures`: exact `t=<ts>,v1=<hex>` header for a secret, timestamp and body; `blocked` / `allowed` / `urls`: which webhook target addresses are refused (see `08-background.md`) |
+| `yaml_edit_cases.json` | `server/config/testdata/yaml_edit_cases.json` | `app/tests/yaml_edit_cases.json` | `src/config/testdata/yaml_edit_cases.json` | Comment-preserving in-place edits of config.yaml: each case is `{name, input, edits:[{path, value}], deletes?, output}`, or `error` instead of `output` for an edit that must be refused (see `09-config.md`) |
 
-| `transfer_cases.json` | `server/models/testdata/transfer_cases.json` | `app/tests/transfer_cases.json` | Bundles each template must read the same way, written as entry lists the test packs into a tar.gz (`{{app}}` is replaced by the app's slug): a well-formed bundle with a `files` part, one file with its bytes and one without (both import it to the same counts and names); and the malformed ones (a `../` path, a link entry, `manifest.json` not first, a file no record names, a size that does not match, an unknown part, a newer `format`, another `app`), each with the code it must be refused with. A Go export read by the Python import, and back, is how the two prove one format |
+| `transfer_cases.json` | `server/models/testdata/transfer_cases.json` | `app/tests/transfer_cases.json` | `src/models/testdata/transfer_cases.json` | Bundles each template must read the same way, written as entry lists the test packs into a tar.gz (`{{app}}` is replaced by the app's slug): a well-formed bundle with a `files` part, one file with its bytes and one without (both import it to the same counts and names); and the malformed ones (a `../` path, a link entry, `manifest.json` not first, a file no record names, a size that does not match, an unknown part, a newer `format`, another `app`), each with the code it must be refused with. A Go export read by the Python import, and back, is how the two prove one format |
 
 Vectors kept inside one template's tests only: the subkey derivation
 (`server/encryption/subkey_test.go`, Go). A port SHOULD reproduce it; moving it
@@ -47,7 +47,14 @@ Contract files that are themselves conformance data: `config/api.json`
 
 The Go suite (`*_test.go`, `go test ./...`) and the Python suite
 (`app/tests/test_*.py`) mirror each other file for file. A port re-creates them
-from this table; the third column is where the behavior is specified.
+from this table; the last column is where the behavior is specified.
+
+The Rust suite (`cargo test`) is grouped by module instead: a module's tests are
+in its own file or in `tests.rs` beside it, named after the rule they hold, so
+the tests for a row are found under the module `12-structure.md` gives for it.
+It covers the models, crypto, storage, config, jobs, logs, backups, rotation and
+instances, and that the reference files match the routes. It has no per-route
+suite like Go's `server/routes/*_test.go`: that is a gap.
 
 | Area | Go | Python | Spec |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-"""The pruning step both webserver skills use (scripts/prune.py in each)."""
+"""The pruning step every webserver skill uses (scripts/prune.py in each)."""
 from __future__ import annotations
 
 import filecmp
@@ -193,9 +193,39 @@ class TestsOffTest(unittest.TestCase):
             self.assertTrue(prune.tests_by_default(config))
 
 
+class RustTest(unittest.TestCase):
+    def test_a_test_module_in_its_own_file_goes_with_its_declaration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {
+                "src/main.rs": "mod db;\n\n#[cfg(test)]\nmod contract_tests;\n\nfn main() {}\n",
+                "src/contract_tests.rs": "x\n",
+                "src/db/mod.rs": "fn open() {}\n\n#[cfg(test)]\nmod tests;\n",
+                "src/db/tests.rs": "x\n",
+                "src/db/testdata/a.json": "{}\n",
+                "src/time.rs": "fn now() {}\n\n#[cfg(test)]\nmod tests {\n}\n",
+            }
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            prune.strip_tests(root)
+            left = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+            # contract_tests.rs is what scripts/api_docs.sh runs, so it stays.
+            self.assertEqual(left, ["src/contract_tests.rs", "src/db/mod.rs", "src/main.rs", "src/time.rs"])
+            self.assertEqual((root / "src/db/mod.rs").read_text(), "fn open() {}\n")
+            self.assertEqual((root / "src/main.rs").read_text(), files["src/main.rs"])
+            self.assertEqual((root / "src/time.rs").read_text(), files["src/time.rs"])
+
+    def test_a_dependency_goes_with_its_feature(self) -> None:
+        text = '[dependencies]\nreqwest = "0.13"  # feature:a\nurl = "2"\n'
+        self.assertEqual(prune.prune_text(text, {"a"}), '[dependencies]\nurl = "2"\n')
+
+
 class CopiesTest(unittest.TestCase):
-    def test_both_skills_have_the_same_file(self) -> None:
-        self.assertTrue(filecmp.cmp(FILE, SKILLS / "python-webserver" / "scripts" / "prune.py", shallow=False))
+    def test_every_skill_has_the_same_file(self) -> None:
+        for skill in ("python-webserver", "rust-webserver"):
+            with self.subTest(skill=skill):
+                self.assertTrue(filecmp.cmp(FILE, SKILLS / skill / "scripts" / "prune.py", shallow=False))
 
 
 if __name__ == "__main__":

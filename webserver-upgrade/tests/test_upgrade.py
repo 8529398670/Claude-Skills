@@ -119,6 +119,23 @@ class FileRules(unittest.TestCase):
         self.assertIn("schema version", actions[0].note)
 
 
+class RustFiles(unittest.TestCase):
+    def test_cargo_lock_is_the_templates_until_the_app_changes_it(self) -> None:
+        action = one("Cargo.lock", b"x\n", b"y\n", b"x\n")
+        self.assertEqual((action.kind, action.data), ("update", b"y\n"))
+        self.assertEqual(one("Cargo.lock", b"x\n", b"y\n", b"mine\n").kind, "deps-kept")
+
+    def test_a_test_module_is_a_test_path(self) -> None:
+        for path in ("src/db/tests.rs", "src/contract_tests.rs", "src/models/test_world.rs"):
+            self.assertTrue(upgrade.is_test_path(path), path)
+        self.assertFalse(upgrade.is_test_path("src/models/webhooks.rs"))
+
+    def test_an_app_with_no_stamp_is_known_by_its_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Cargo.toml").write_text('[package]\nname = "server"\n', encoding="utf-8")
+            self.assertEqual(upgrade.identify(Path(folder), []).skill, "rust-webserver")
+
+
 class ContractVersion(unittest.TestCase):
     """status shows which portal contract each app speaks."""
 
@@ -136,6 +153,8 @@ class ContractVersion(unittest.TestCase):
             (root / "none").mkdir()
             self.assertEqual(upgrade.contract_version(root / "go"), "v2")
             self.assertEqual(upgrade.contract_version(root / "py"), "v3")
+            self.write(root / "rs", "src/routes/account.rs", "const PORTAL_CONTRACT: u64 = 4;\n")
+            self.assertEqual(upgrade.contract_version(root / "rs"), "v4")
             self.assertEqual(upgrade.contract_version(root / "old"), "v1")
             self.assertEqual(upgrade.contract_version(root / "none"), "-")
 
@@ -464,10 +483,11 @@ class Entries(unittest.TestCase):
         repo = Path(upgrade.SKILLS_REPO)
         shared = repo / upgrade.FRONTEND_TEMPLATE
         frontend = upgrade.parse_items((repo / upgrade.FRONTEND / "UPGRADING.md").read_text(encoding="utf-8"))
-        for skill in ("go-webserver", "python-webserver"):
+        for skill in ("go-webserver", "python-webserver", "rust-webserver"):
             templates = (repo / skill / "assets" / "template", shared)
             items = upgrade.parse_items((repo / skill / "UPGRADING.md").read_text(encoding="utf-8"))
-            self.assertTrue(items)
+            # rust-webserver has had no labelled upgrade yet.
+            self.assertTrue(items or skill == "rust-webserver")
             text = b"\n".join(path.read_bytes() for template in templates for path in template.rglob("*") if path.is_file())
             for item in items + frontend:
                 self.assertTrue(item.marks, item.name)
@@ -702,7 +722,7 @@ class OldApps(Repo):
 
 class EveryCommit(unittest.TestCase):
     def test_every_commit_renders_the_same_twice(self):
-        for skill, module in (("go-webserver", "thing"), ("python-webserver", None)):
+        for skill, module in (("go-webserver", "thing"), ("python-webserver", None), ("rust-webserver", None)):
             identity = Identity(skill, "Thing", "thing", module, 21000, 21000, ["api_keys"])
             for commit in upgrade.skill_commits(skill):
                 with self.subTest(skill=skill, commit=commit[:7]):

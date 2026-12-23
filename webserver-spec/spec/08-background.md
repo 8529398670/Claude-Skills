@@ -25,7 +25,9 @@ instance with that instance's `Store` (INST-7).
   is due when it has never started, or `now - last_started >= interval`.
   `last_started` is written to the database **before** the run (and `runs` is
   incremented), so due times survive a restart and a job that crashes the
-  process is not retried in a tight loop.
+  process is not retried in a tight loop. A tick may come a little early, so
+  the comparison allows a second of slack: without it a job whose interval is
+  one tick runs on every other tick.
 - **JOB-3** A job's record keeps `name`, `runs`, `last_started`, `last_finished`,
   `last_ok`, `last_note`, `last_error`, `last_success` and `last_failure`.
   A panic or exception inside a job MUST be caught and recorded as a failure
@@ -34,6 +36,9 @@ instance with that instance's `Store` (INST-7).
   failed`, detail `job` and `error`) and call the failure hook, which queues the
   webhook `job.failed` (`{job}`). The job named `webhooks` is the exception: its
   own failure never queues an event, so a broken delivery cannot feed itself.
+  Webhooks live inside instances (INST-9), so a job that fails in one instance
+  queues `job.failed` in that instance; a failure in control has the log entry
+  only.
 - **JOB-5** `POST /api/owner/jobs/{name}/run` ("Run now", owner only, session or
   key as `api.json` says) starts the job at once in the background and answers
   202; entry `job_run` (detail `name`). A name that is not registered is 404
@@ -466,7 +471,9 @@ instance with that instance's `Store` (INST-7).
   backup `app.db` becomes `app.db.before-restore-<stamp>` and `storage/`
   becomes `storage.before-restore-<stamp>`. In both, the archive's
   `config.yaml` is kept as `config.yaml.from-backup-<stamp>`. A failed rename of
-  the database rolls the rest back. The live `config.yaml` is never replaced.
+  the database rolls the rest back. A `<stamp>` that is taken gets a number
+  after it, because renaming over an earlier copy would delete it. The live
+  `config.yaml` is never replaced.
 - **BAK-11** The job `backup` runs hourly, but only writes when due: when
   there is no `auto-` backup, or the newest is older than `backups.interval_hours`
   (24, at least 1) less 5 minutes. After writing it keeps the newest

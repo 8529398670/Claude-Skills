@@ -46,6 +46,10 @@ in code today.
 12. **Test vectors.** No shared seal/open vector; the subkey vector lives only
     in Go's tests. A `crypto_cases.json` beside the other shared vectors would
     close this.
+13. **Control and live updates.** INST-8 leaves `/api/changes` and `/metrics`
+    out of what control reaches, so the owner's Jobs screen in control never
+    hears of a change by itself, and a control key cannot read metrics. Rust
+    follows the rule as written. Decide whether to list them.
 
 ## Settled on 2026-12-04
 
@@ -62,9 +66,32 @@ code were corrected.
 
 ## Rules the templates do not follow yet
 
-Delete an entry once both templates follow the rule and test it.
+Delete an entry once every template follows the rule and tests it. Found while
+the Rust template was written from this spec (2026-12-22). `rust-webserver`
+follows all of them; Go and Python do not yet:
 
-None now.
+- **MCP-11**: `readOnlyHint` is false for the GET tools `admin_list_mirrors` and
+  `admin_list_view_links`, in the canonical `config/mcp.json` too. Rust's
+  generated `mcp.json` has true, its only difference.
+- **JOB-2**: no second of slack in the due check.
+- **JOB-4**: `job.failed` is queued in control, which has no webhooks, so no
+  endpoint ever gets it.
+- **CRYPTO-30**: a pending rotation is finished whatever key file is given; a
+  different key is not refused.
+- **BAK-10**: a second restore within the same second renames over the copy of
+  `control.db` the first one kept.
+- **INST-38**: an instance left `offline` by a crash during a restore stays
+  offline after a restart.
+- **INST-34**: the purge does not read the status again, so an instance brought
+  back at that moment loses its files.
+- **OPS-2**: `config shell`'s `database` is `app.db`, not `control.db`, so
+  `scripts/login.sh` with the server stopped says there is no database yet.
+- **OPS-33**: `docker/run.sh` tests with `test -r` that the container can read
+  `config.yaml` and `secret.key`, which can say yes on a shared folder where
+  reading fails; Rust reads them. It also does not wait for the host port after
+  removing its own container, so on Colima it can stop with the app down.
+- **OPS-39**: `docker/rotate-key.sh` stops the container before it writes the
+  new key, so a failure there leaves the app down.
 
 ## Differences that remain
 

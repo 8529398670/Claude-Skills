@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Where each responsibility lives in the two templates, what may depend on what,
+Where each responsibility lives in the templates, what may depend on what,
 how a project is cut down to the features it keeps, and where a new feature goes.
 Rule prefix: `STRUCT-`. The behavior of each module is specified in its own
 section; this one is the map.
@@ -54,7 +54,7 @@ section; this one is the map.
 
 ### Shared layout: `config/`, `static/`, top level
 
-- **STRUCT-6** Both templates share these directories byte for byte except where
+- **STRUCT-6** The templates share these directories byte for byte except where
   a section says otherwise:
 
   | Path | Holds |
@@ -122,15 +122,15 @@ section; this one is the map.
 
   | File | Made by | Stale-check |
   |---|---|---|
-  | `config/api.json`, `config/mcp.json`, `config/api.md`, `config/mcp.md` | `scripts/api_docs.sh` (OPS-18) from the route declarations | Go `TestAPIDocsAreCurrent`; Python `test_api_docs.py` |
+  | `config/api.json`, `config/mcp.json`, `config/api.md`, `config/mcp.md` | `scripts/api_docs.sh` (OPS-18) from the route declarations | Go `TestAPIDocsAreCurrent`; Python `test_api_docs.py`; Rust `src/contract_tests.rs` |
   | Go `server/routes/routes_generated.go` | `go generate ./server/routes` (`server/apidoc/gen`, using `server/apidoc/routegen` to read the `@route` comments) | `TestTheRouteTableIsCurrent` |
   | `config/config.example.yaml` | `config example` from `defaults.yaml` | config tests |
 
   In the skill (not in a project), `scripts/refresh_api_docs.py` regenerates the
   template's own copies: it scaffolds with everything on, runs `api_docs.sh`,
   copies the four files back and restores `{{PROJECT_NAME}}`. `prune.py` renders
-  `api.md` and `mcp.md` for a cut project with the Python renderer for both
-  templates, which produces the same bytes as Go's.
+  `api.md` and `mcp.md` for a cut project with the Python renderer for every
+  template, which produces the same bytes as Go's and Rust's.
 
 ### Tests
 
@@ -284,6 +284,41 @@ Top level of the template:
 | `app/routes/` | one module per area, listed in `MODULES` in `__init__.py`: `auth`, `account`, `admin`, `sessions`, `team`, `join`, `invite_links`, `passwords`, `two_factor`, `api_keys`, `portal`, `files`, `webhooks`, `jobs`, `logs`, `metrics`, `settings`, `shortcuts`, `themes`, `brand`, `meta`, `openapi`, `api_docs_md`, `mcp_manifest`, `mcp_tools`, `mcp_tools_accounts`; `helpers.py` shared request helpers |
 | `app/tests/` | STRUCT-14; `support.py` and `route_support.py` helpers; `webhook_cases.json`, `yaml_edit_cases.json`; one `test_<area>.py` per area |
 
+### Rust file map
+
+Unit tests sit in the file they test, or beside it in `<module>/tests.rs`.
+
+| Path | Role |
+|---|---|
+| `src/main.rs` | entry point: dispatches the commands, else starts the server |
+| `src/app.rs`, `src/server.rs` | what a request may need, made once at the start; starting, and stopping in order |
+| `src/app_info.rs` | the project's name and slug, the only source file with placeholders |
+| `src/features.rs` | the feature switches (OVR-10) |
+| `macros/` | the proc-macro crate: `#[route(...)]` declares a route on its handler, `#[schema]` describes a type |
+| `src/apidoc/` | JSON Schema of the types, request checking, the `api.json`, `mcp.json` and markdown writers |
+| `src/assets.rs`, `brand.rs`, `pages.rs`, `error_page.rs`, `language.rs` | the static file server (embedded or on disk); the generated icon; the page shell; the HTML error pages; `language.yaml` |
+| `src/backup/`, `src/rotate.rs` | container backups, instance exports and restores; key rotation |
+| `src/config/` | `mod.rs` the loader, `schema.rs` the key table from `defaults.yaml`, `edit.rs` comment-preserving edits, `live.rs` live reload, `secret.rs`, `layout.rs` host and container paths (Cargo feature `container`), `command.rs` the `config` command |
+| `src/control/`, `src/manage/` | the control socket and its client; the `manage` command set |
+| `src/db/` | the store (redb), the bucket names, sealing, migrations, work on whole files |
+| `src/encryption.rs`, `disk.rs`, `time.rs`, `healthcheck.rs`, `metrics.rs`, `maintenance.rs`, `banner.rs` | primitives; free space; stored times; the `health` command; counters; maintenance mode; credential printers |
+| `src/http/` | `pipeline.rs` the one order every request goes through (HTTP-5), `route.rs` the declared routes, `ctx.rs` the request a handler sees, `limits.rs`, `headers.rs`, `response.rs` |
+| `src/instances/`, `src/instance_logs.rs` | the instance registry and what the owner does to instances; one activity log per scope |
+| `src/jobs/` | the registry, the stock jobs, running one per scope |
+| `src/live/` | event streams, the change topics, frontend live reload |
+| `src/logs/` | the activity log |
+| `src/mcp.rs` | the JSON-RPC server over the declared routes |
+| `src/models/` | one file per record |
+| `src/routes/` | one file per area; a route registers itself where it is declared |
+| `src/security/` | who is asking, and the guards |
+| `src/contract_tests.rs` | the reference files match the routes (`TestAPIDocsAreCurrent`) |
+
+Where a new feature goes in Rust is in `rust-webserver/references/architecture.md`.
+Four things differ from the table in STRUCT-17: a route is a plain function with
+`#[route(...)]` and needs no list or generated table, a handler may block, a
+failed run of `cargo test` names a stale reference file, and there is one
+binary, so the CLI and the server share it.
+
 ## Implementation notes
 
 | | Go | Python |
@@ -339,4 +374,4 @@ Top level of the template:
   committed, never edited by hand.
 - Markers instead of templates for optional features, so the template stays
   runnable and testable on its own: SKILL.md "Step 1b" and "Step 3".
-- Where a new feature goes: SKILL.md "Step 3" (both skills).
+- Where a new feature goes: SKILL.md "Step 3" (every skill).

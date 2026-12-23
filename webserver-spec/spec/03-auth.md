@@ -481,6 +481,7 @@ INST-26 adds `instance_admin` to the ladder.
   request, because the digest is salted with it.
 - **AUTH-43** Setting a password needs a browser session, does not ask for the
   old one, requires a 2FA code if 2FA is on, and ends the account's other sessions.
+  Clearing it (an empty digest) does the same.
 - **AUTH-44** `POST /api/login/password` gives one answer for unknown name,
   wrong password, blocked or disabled account, after exactly one bcrypt (a
   dummy hash when no account matches). Wrong guesses are limited per typed name
@@ -510,7 +511,9 @@ INST-26 adds `instance_admin` to the ladder.
   top of any record-level encryption.
 - **AUTH-49** Setup: `start` returns the secret (the page draws the QR code
   from it), `confirm` takes a code proving the app has it, turns 2FA on and
-  returns the recovery codes once. `disable` needs a valid code. Already on: 409
+  returns the recovery codes once. `confirm` also ends the account's other
+  sessions: turning 2FA on is what someone does who fears another device has the
+  account. `disable` needs a valid code and ends nothing. Already on: 409
   `two_factor_on`; already off: 409 `two_factor_off`.
 - **AUTH-50** Sign-in with 2FA: the first factor answers
   `{"two_factor": true, "challenge": "<id>.<secret>"}` instead of `{"ok": true}`;

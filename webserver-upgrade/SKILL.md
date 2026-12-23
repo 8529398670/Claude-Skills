@@ -1,6 +1,6 @@
 ---
 name: webserver-upgrade
-description: Bring fixes, and the upgrades the user chooses, from the go-webserver and python-webserver skills into apps already built with them, or show which apps are behind. Use this when the user wants to update, upgrade, sync or push skill or template changes to an existing app, asks "which apps are behind", "is TodoBoard up to date with the skill", "pull the new template into this app", "update my apps to the latest webserver skill", or has changed a webserver template and wants existing apps to get it. Not for starting a new app (use go-webserver or python-webserver) or for features that belong to one app alone.
+description: Bring fixes, and the upgrades the user chooses, from the go-webserver, python-webserver and rust-webserver skills into apps already built with them, or show which apps are behind. Use this when the user wants to update, upgrade, sync or push skill or template changes to an existing app, asks "which apps are behind", "is TodoBoard up to date with the skill", "pull the new template into this app", "update my apps to the latest webserver skill", or has changed a webserver template and wants existing apps to get it. Not for starting a new app (use go-webserver, python-webserver or rust-webserver) or for features that belong to one app alone.
 ---
 
 # Upgrading apps built with the webserver skills
@@ -228,19 +228,20 @@ legacy credentials on the Instances screen.
 
 ## Changing a template
 
-Code that belongs to one part needs a marker (the top of `scripts/prune.py` in either
+Code that belongs to one part needs a marker (the top of `scripts/prune.py` in any
 skill explains them). Then check the template still works with parts cut:
 
 ```bash
 python3 <skill_dir>/scripts/check_features.py go-webserver
 python3 <skill_dir>/scripts/check_features.py python-webserver
+python3 <skill_dir>/scripts/check_features.py rust-webserver
 ```
 
 It runs everything, nothing, each part alone and each part removed. `--no-tests` only
 compiles, and `--only webhooks` runs one part's sets.
 
-When you change `assets/template/` in either webserver skill, add an entry to
-that skill's `UPGRADING.md` in the same change. The frontend both share
+When you change `assets/template/` in a webserver skill, add an entry to
+that skill's `UPGRADING.md` in the same change. The frontend they share
 (`static/`, `config/language.yaml`) is in `webserver-frontend/template/`, and its
 entries go in `webserver-frontend/UPGRADING.md`. Note new config keys, migrations
 to append, renamed files, and what to test. Identify commits by SHA, because the

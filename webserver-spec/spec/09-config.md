@@ -313,9 +313,9 @@ Where state lives on disk (the app dir) is decided here too.
 
   | Section | Names |
   |---|---|
-  | `server` | `config_file`, `config_exists`, `secret_file`, `secret_exists`, `project_dir`, `app_dir`, `database`, `database_exists`, `static_dir`, `static_on_disk`, `language_file`, `language_on_disk`, `host`, `port`, `url`, `url_source`, `public_url`, `secure_cookies`, `trust_proxy` (Go adds `control_socket`, `control_socket_path`) |
+  | `server` | `config_file`, `config_exists`, `secret_file`, `secret_exists`, `project_dir`, `app_dir`, `database`, `database_exists`, `static_dir`, `static_on_disk`, `language_file`, `language_on_disk`, `host`, `port`, `url`, `url_source`, `public_url`, `secure_cookies`, `trust_proxy` (Go and Rust add `control_socket`, `control_socket_path`) |
   | `docker` | `docker_image`, `docker_container`, `docker_bind_address`, `docker_host_port`, `docker_publish` (`[bind]:host_port:server.port`, IPv6 bracketed), `docker_data_dir`, `docker_restart`, `docker_memory`, `docker_cpus`, `docker_pids_limit`, `docker_tmpfs_size`, `server_port`, `server_secure_cookies`, `server_trust_proxy`, `docker_url`, `docker_url_source` |
-  | `build` (Go only) | `build_binary_name`, `build_output_dir`, `build_targets` (space separated) |
+  | `build` (Go and Rust) | `build_binary_name`, `build_output_dir`, `build_targets` (space separated) |
 
   Booleans are `true`/`false`. Paths are resolved exactly as the server
   resolves them (CFG-6, CFG-47) without creating anything.
@@ -386,7 +386,8 @@ Where state lives on disk (the app dir) is decided here too.
 
   | Path | Holds |
   |---|---|
-  | `app.db` | the database (one file) |
+  | `control.db` | the control database: the owner's own accounts and the registry of instances |
+  | `instances/<iid>/` | one instance: its `app.db`, `storage/` and `logs/` (`14-instances.md`) |
   | `storage/` | application files; `storage/files/` finished uploads (feature `files`) |
   | `uploads/` | uploads still arriving (feature `files`), beside `storage/` so a backup skips them |
   | `logs/` | the activity log, one file per UTC day (feature `logs`) |
@@ -394,7 +395,7 @@ Where state lives on disk (the app dir) is decided here too.
   | `language.yaml` | optional; if present and `server.language_file` is empty it is the language file |
   | `config.yaml.bak` | the previous `config.yaml`, kept when the container rewrites it in place |
   | `.rotate/` | staging of a key rotation in progress |
-  | `control.sock` | the control socket (Go; in the container it is `/tmp/control/control.sock` on a tmpfs instead) |
+  | `control.sock` | the control socket (Go and Rust; in the container it is `/tmp/control/control.sock` on a tmpfs instead) |
   | `server.lock` | held by the running server (Python) |
 
 - **CFG-50** The container's layout is pinned by the image, not by settings:
@@ -471,7 +472,7 @@ notes).
 | `server.rate_limit_window_seconds` | int | `60` | live | core | The rate-limit window. |
 | `server.rate_limit_signin_max` | int | `60` | live | core | Separate budget, from the same window, for signing in and joining through an invite link. |
 | `server.rate_limit_upload_max` | int | `1200` | live | files | Separate budget for upload pieces (a piece is 768 KiB). |
-| `server.control_socket` | bool | `true` | restart | core | Go only. Lets `manage` and other processes reach the database through the running server over a unix socket. Off means `manage` needs the server stopped. |
+| `server.control_socket` | bool | `true` | restart | core | Go and Rust. Lets `manage` and other processes reach the database through the running server over a unix socket. Off means `manage` needs the server stopped. |
 | `server.mcp` | bool | `true` | live | mcp | `POST /mcp` for agents with an API key; needs `auth.api_keys`; false answers 404. |
 | `server.maintenance` | string | `none` | live | maintenance | `none`, `read_only` or `full` (see `08-background.md`). |
 | `server.announcement` | string | `""` | live | core | One line shown at the top of every signed-in page; empty shows nothing. At most 500 characters. |
@@ -522,9 +523,9 @@ notes).
 | `docker.cpus` | string | `"1"` | scripts | core | CPU limit. |
 | `docker.pids_limit` | int | `128` | scripts | core | Process limit. |
 | `docker.tmpfs_size` | string | `16m` | scripts | core | Size of the tmpfs, the only writable path besides `docker.data_dir`. |
-| `build.binary_name` | string | `<slug>` | scripts | core | Go only. Name of the built binary. |
-| `build.output_dir` | string | `dist` | scripts | core | Go only. Where `scripts/build.sh` writes. File-only. |
-| `build.targets` | list | `[darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, linux/arm, windows/amd64, windows/arm64]` | scripts | core | Go only. `os/arch` list built by `scripts/build.sh`; an argument overrides it for one run. |
+| `build.binary_name` | string | `<slug>` | scripts | core | Go and Rust. Name of the built binary. |
+| `build.output_dir` | string | `dist` | scripts | core | Go and Rust. Where `scripts/build.sh` writes. File-only. |
+| `build.targets` | list | `[darwin/amd64, darwin/arm64, linux/amd64, linux/arm64, linux/arm, windows/amd64, windows/arm64]` | scripts | core | Go and Rust. `os/arch` list built by `scripts/build.sh`; an argument overrides it for one run. |
 
 Keys in the Go file and not the Python one: `server.control_socket` and every
 `build.*` key. Keys in the Python file and not the Go one: none. Keys whose

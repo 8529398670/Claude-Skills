@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bring template changes from the go-webserver and python-webserver skills
+"""Bring template changes from the go-webserver, python-webserver and rust-webserver skills
 into apps that were scaffolded from them.
 
 An update renders the template twice with the app's own name, port and
@@ -75,7 +75,7 @@ OPAQUE = ("static/vendor/*", "*.woff", "*.woff2", "*.ico", "*.png", "*.jpg", "*.
 
 # Where a data migration lives. A position in the list is the schema version,
 # so a merge here always gets a human look even when it applies cleanly.
-MIGRATIONS = ("server/db/migrate.go", "app/core/db.py")
+MIGRATIONS = ("server/db/migrate.go", "app/core/db.py", "src/db/migrate.rs")
 
 PORT_LINES = (
     re.compile(r"^(\s*port:\s*)\d+[ \t]*$", re.MULTILINE),
@@ -164,7 +164,7 @@ WRITES = ("add", "update", "delete", "mode", "conflict")
 # The brand module (server/brand or app/core/brand.py) answers every icon URL
 # with a generated monogram unless static/icon.png exists. An app that had its
 # own icon must get that file before the update, or the icon is silently lost.
-BRAND_FILES = ("server/brand/handler.go", "app/routes/brand.py")
+BRAND_FILES = ("server/brand/handler.go", "app/routes/brand.py", "src/brand.rs")
 OWN_ICON = "static/icon.png"
 OWN_ICON_SIZE = 512
 ICON_GLOBS = (
@@ -454,7 +454,8 @@ def identify(app: Path, features: list[str] | None = None) -> Identity:
     if go_mod.exists():
         found = re.search(r"^module\s+(\S+)", go_mod.read_text(encoding="utf-8"), re.MULTILINE)
         module = found.group(1) if found else module
-    skill = origin.get("skill") or ("go-webserver" if go_mod.exists() else "python-webserver")
+    guessed = "go-webserver" if go_mod.exists() else "rust-webserver" if (app / "Cargo.toml").exists() else "python-webserver"
+    skill = origin.get("skill") or guessed
     name = origin.get("project_name")
     if not name:
         found = re.search(r"^app:\s*\n(?:\s*#.*\n)*\s+name:\s*\"?([^\"\n#]+?)\"?\s*(?:#.*)?$", defaults, re.MULTILINE)
@@ -489,7 +490,7 @@ _PARTS: dict[tuple[str, str], dict[str, tuple[tuple[str, ...], tuple[str, ...]]]
 
 
 def is_test_path(path: str) -> bool:
-    return "/tests/" in path or path.endswith("_test.go")
+    return "/tests/" in path or path.endswith(("_test.go", "/tests.rs", "_tests.rs", "/test_world.rs"))
 
 
 def parts_at(commit: str, skill: str) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
@@ -540,9 +541,11 @@ def missing_parts(app: Path, commit: str, skill: str, features: list[str]) -> li
 # ---------------------------------------------------------------- rendering
 
 
-# Files a skill's scripts read from another skill. go-webserver's prune.py
-# renders api.md and mcp.md with the python-webserver template's renderer.
-BORROWED = {"go-webserver": ("python-webserver/assets/template/app/apidocs/markdown.py",)}
+# Files a skill's scripts read from another skill. The prune.py of go-webserver
+# and rust-webserver renders api.md and mcp.md with the python-webserver
+# template's renderer.
+MARKDOWN_RENDERER = "python-webserver/assets/template/app/apidocs/markdown.py"
+BORROWED = {"go-webserver": (MARKDOWN_RENDERER,), "rust-webserver": (MARKDOWN_RENDERER,)}
 
 # The frontend every webserver skill shares: static/ and config/language.yaml,
 # which scaffold.py copies in after the skill's own template. A commit from
@@ -862,6 +865,9 @@ def plan_file(path: str, base: File | None, new: File | None, ours: File | None)
         return Action(path, "update", merge_go_mod(ours.data, new_data), mode, "raised to what the template needs; run go mod tidy")
     if path == "go.sum":
         return Action(path, "deps-kept")
+    if path == "Cargo.lock" and our_data != base_data:
+        # cargo writes what the merged Cargo.toml needs into it on the next build.
+        return Action(path, "deps-kept")
     if our_data == base_data:
         return Action(path, "update", finished(new_data, ours.data, path), mode)
     if is_opaque(path) or not is_text(new_data) or not is_text(our_data):
@@ -978,7 +984,7 @@ def files_of(items: list[Item], names) -> set[str]:
 
 # Where an app says which version of ProjectPortal's contract it speaks
 # (CROSS_PROJECT.md, "Portal contract v2"): a constant beside /api/me.
-CONTRACT_FILES = ("server/routes/account.go", "app/routes/account.py")
+CONTRACT_FILES = ("server/routes/account.go", "app/routes/account.py", "src/routes/account.rs")
 CONTRACT_LINE = re.compile(r"\b(?:portalContract|PORTAL_CONTRACT)\b\s*(?::\s*\w+\s*)?=\s*(\d+)")
 
 
@@ -1471,6 +1477,8 @@ def command_apply(arguments: argparse.Namespace) -> None:
     print(f"Undo with `rollback`. Journal: {journal}")
     if (app / "go.mod").exists():
         print("Next: go mod tidy, go build ./..., go test ./...")
+    if (app / "Cargo.toml").exists():
+        print("Next: cargo build, cargo test (cargo writes what is missing into Cargo.lock)")
 
 
 def command_rollback(arguments: argparse.Namespace) -> None:

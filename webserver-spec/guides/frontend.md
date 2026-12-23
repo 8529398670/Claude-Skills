@@ -1,6 +1,6 @@
 # Building screens: the shared frontend guide
 
-This guide is shared by both webserver skills (`go-webserver` and `python-webserver`) because the frontend (`static/` and `config/language.yaml`) is one copy, in `../../webserver-frontend/template/`, that both scaffolds copy into the app. The rules are in `../spec/10-frontend.md` (UI-*); this guide is how to build screens that keep them.
+This guide is shared by the webserver skills (`go-webserver`, `python-webserver` and `rust-webserver`) because the frontend (`static/` and `config/language.yaml`) is one copy, in `../../webserver-frontend/template/`, that both scaffolds copy into the app. The rules are in `../spec/10-frontend.md` (UI-*); this guide is how to build screens that keep them.
 
 Names of source files that differ between the templates (the static server, the brand code, the frontend rule tests, how a route is declared) are in each skill's own `references/frontend.md` and `references/ui.md`, which point back here.
 

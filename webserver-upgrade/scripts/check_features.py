@@ -4,7 +4,7 @@
 Every combination of 17 parts cannot be tested, so this runs the ones that find
 broken dependencies: everything, nothing, each part alone, and each part removed.
 
-    python3 check_features.py go-webserver [--only webhooks,logs] [--set all,none] [--jobs 3]
+    python3 check_features.py go-webserver|python-webserver|rust-webserver [--only webhooks,logs] [--set all,none] [--jobs 3]
         [--no-tests] [--frontend-only] [--python PATH]
 
 --only runs a part's "alone" and "removed" sets. --no-tests stops after compiling,
@@ -92,7 +92,7 @@ def tail(text: str) -> str:
     named = [at for at, line in enumerate(every) if line.lstrip().startswith("--- FAIL") or line.startswith("panic: test timed out")]
     if named:
         return "\n".join(line for at in named[:10] for line in every[at:at + 3])
-    lines = [line for line in text.splitlines() if line.startswith(("FAIL", "--- FAIL", "ERROR:", "#", "vet:")) or ".go:" in line or "Error" in line]
+    lines = [line for line in text.splitlines() if line.startswith(("FAIL", "--- FAIL", "ERROR:", "#", "vet:", "error", "test result: FAILED")) or ".go:" in line or "Error" in line]
     return "\n".join((lines or text.splitlines())[-12:])
 
 
@@ -113,6 +113,7 @@ def language_keys(path: Path) -> set[str]:
 def made_scripts(project: Path) -> set[str]:
     """The scripts the server makes itself, like brand.js, so not in static/js."""
     sources = [path for path in (project / "server").rglob("*.go") if not path.name.endswith("_test.go")]
+    sources += [path for path in (project / "src").rglob("*.rs") if path.name != "tests.rs"]
     sources += [path for path in (project / "app").rglob("*.py") if "tests" not in path.parts[len(project.parts):]]
     return {name for path in sources for name in MADE_SCRIPT.findall(path.read_text(encoding="utf-8"))}
 
@@ -188,6 +189,12 @@ def check(skill: str, name: str, cut: set[str], arguments: argparse.Namespace, b
     if skill == "go-webserver":
         regenerate = ["go", "test", "./server/routes", "-run", "^TestAPIDocsAreCurrent$", "-count=1", "-update"]
         steps = [["go", "vet", "./..."]] + ([] if arguments.no_tests else [regenerate, ["go", "test", "-timeout", GO_TIMEOUT, "./..."]])
+    elif skill == "rust-webserver":
+        # One target folder for every set, so the dependencies build once.
+        # Cargo lets one build at a time into it: --jobs does not speed this up.
+        cargo = ["env", f"CARGO_TARGET_DIR={base / 'cargo-target'}", "cargo"]
+        regenerate = [*cargo, "test", "--quiet", "--", "--ignored", "write_the_reference_files"]
+        steps = [[*cargo, "check", "--quiet"]] + ([] if arguments.no_tests else [regenerate, [*cargo, "test", "--quiet"]])
     else:
         regenerate = [arguments.python, "-m", "app.apidocs"]
         steps = [[arguments.python, "-m", "compileall", "-q", "app"]] + ([] if arguments.no_tests else [regenerate, [arguments.python, "-m", "unittest", "discover", "app/tests"]])
@@ -207,7 +214,7 @@ def check(skill: str, name: str, cut: set[str], arguments: argparse.Namespace, b
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("skill", choices=["go-webserver", "python-webserver"])
+    parser.add_argument("skill", choices=["go-webserver", "python-webserver", "rust-webserver"])
     parser.add_argument("--only", default="")
     parser.add_argument("--set", default="", help="run only these sets, by name")
     parser.add_argument("--jobs", type=int, default=3)

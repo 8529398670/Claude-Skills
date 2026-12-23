@@ -210,7 +210,7 @@ features this project started from. Commit it. The `webserver-upgrade` skill use
 it to bring later template changes into the project.
 
 When you change `assets/template/`, add an entry to `UPGRADING.md` in this skill.
-`static/` and `config/language.yaml` are not in it: both skills share them from
+`static/` and `config/language.yaml` are not in it: the skills share them from
 `../webserver-frontend/template/`, which `scaffold.py` copies in after the template.
 Change them there, and add the entry to `../webserver-frontend/UPGRADING.md`.
 Run `scripts/restyle.py assets/template` after changing the template's Python;

@@ -286,7 +286,8 @@ screen.
   - After that, housekeeping (the `instances` job, JOB-7) deletes the instance
     directory and marks the row `purged`. Restoring or exporting it then
     answers 410 `instance_purged`. The row stays, so the `iid` stays taken
-    (INST-4). Backups made earlier still hold it until they rotate out, and
+    (INST-4). The status is read again in the transaction that marks the row,
+    so an instance brought back meanwhile keeps its files. Backups made earlier still hold it until they rotate out, and
     the screen says so.
 - **INST-35** Creating an instance makes its database, its seat, and a login
   link for its first `instance_admin`, in that order. It returns
@@ -349,7 +350,11 @@ screen.
      (it is not shaped like an `iid`). The log folder and the registry row
      stay as they are: the name, limits and overrides are the owner's current
      choices.
-  4. The status returns to `active`, on failure too.
+  4. The status returns to `active`, on failure too. `app.db` is moved out
+     first and in last, so a start that finds an instance still `offline`
+     knows a crash cut the swap short when `app.db` is missing: it puts the
+     newest set-aside files back. Either way the row becomes `active` again,
+     or `archived` when it was that.
 
   While offline, an API request whose credential names that `iid` answers
   503 `instance_offline` (with `Retry-After`) without its secret being

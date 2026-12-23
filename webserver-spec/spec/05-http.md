@@ -103,6 +103,7 @@ section that owns it (the last table); how credentials are checked is
   `POST /api/logout`, `POST /api/account/login-link/cancel`,
   `POST /api/account/sessions/revoke-others`,
   `POST /api/account/sessions/{session_id}/revoke`,
+  `POST /api/bulk/account/sessions/revoke`,
   `POST /api/keys/self/rotate`, `POST /api/keys/self/mint` (a viewer agent
   key, KEY-31), `POST /api/keys/self/revoke`, and the sign-in routes (`/api/login*`,
   `/api/join/*`, `/api/view`). Anything else is 403 `view_only`. `/mcp` is let through, and

@@ -19,14 +19,15 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   way the server resolves them (defaults, strict decoding, validation, paths,
   URL). Format `sh` single-quotes each value so it is inert under `eval`;
   format `bat` is plain `key=value` with CRLF, for `for /f`. Sections:
-  `server` and `docker` in both templates, `build` in Go only. The secret key
+  `server` and `docker` in every template, `build` in Go and Rust. The secret key
   itself MUST NOT be printed, only its path.
 - **OPS-2** `config shell server` prints: `config_file`, `config_exists`,
   `secret_file`, `secret_exists`, `project_dir`, `app_dir`, `database`,
   `database_exists`, `static_dir`, `static_on_disk`, `language_file`,
   `language_on_disk`, `host`, `port`, `url`, `url_source`, `public_url`,
-  `secure_cookies`, `trust_proxy`. Go adds `control_socket` and
-  `control_socket_path`. `config shell docker` prints `docker_image`,
+  `secure_cookies`, `trust_proxy`. `database` is the path of `control.db`,
+  which the scripts look for to tell a fresh install from one with data. Go
+  and Rust add `control_socket` and `control_socket_path`. `config shell docker` prints `docker_image`,
   `docker_container`, `docker_bind_address`, `docker_host_port`,
   `docker_publish`, `docker_data_dir`, `docker_restart`, `docker_memory`,
   `docker_cpus`, `docker_pids_limit`, `docker_tmpfs_size`, `server_port`,
@@ -94,12 +95,16 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   detached, `server.log`. When the script makes the log, `.run/` MUST be mode
   0700 and the log 0600 whatever the umask, and an existing looser one is
   tightened: a first run's log holds the owner's one-time login link.
-- **OPS-11** Version stamping (Go): a local build is stamped with the UTC build
+- **OPS-11** Version stamping (Go and Rust): a local build is stamped with the UTC build
   time `YYYY.MM.DD-HHMM` as `version`, the short git hash (or `unknown`) as
   `commit`, and the `skill` and `commit` read from `.skill-origin.yaml`
   (empty without the file). Python has no build step; the same values come from
   the image's `app/build_info.py` in a container, and `/api/me` reads the skill
-  origin from `.skill-origin.yaml` otherwise.
+  origin from `.skill-origin.yaml` otherwise. Rust compiles the stamps into a
+  portable binary only; the image and a local build keep them in a file named
+  `build-info` beside the binary, so that a new build time does not compile an
+  unchanged app again (which would keep an app down for minutes while its key
+  is rotated).
 - **OPS-12** `scripts/run.sh` is for development and internal boxes: a plain
   process with the user's permissions. The scripts MUST say so; none of the
   container's isolation (OPS-30) applies.
@@ -174,7 +179,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   theme is checked too. It prints `ok: N themes[, M accents]` and exits 0, or
   prints each failing pair with its ratio and exits 1. The test suites run it.
 
-### scripts/build.sh (Go only)
+### scripts/build.sh (Go and Rust)
 
 - **OPS-21** `scripts/build.sh [os/arch ...]` builds one self-contained binary
   per target: `CGO_ENABLED=0`, `-trimpath -buildvcs=false`, `-ldflags "-s -w"`
@@ -270,11 +275,13 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   directory); that uid 10001 can read `secret.key`, read and write
   `config.yaml` (the script grants group 10001 mode 0640 / 0660 where it can),
   and write the data directory (it creates `.<slug>-data` there and chowns it);
-  and that the host port is free. A `config.yaml` the container cannot write
+  and that the host port is free, waiting up to 15 seconds when it has just
+  removed its own container (Docker in a VM closes the port a moment later).
+  A `config.yaml` the container cannot write
   is allowed: the Settings screen is then read-only, and the script says so.
 - **OPS-34** `docker.data_dir` MUST NOT be `/`, the user's home or its parent,
-  and MUST be new, empty, or already this app's (it holds `app.db` or the marker
-  file `.<slug>-data`), because the script hands it to the container's user.
+  and MUST be new, empty, or already this app's (it holds `control.db` or the
+  marker file `.<slug>-data`), because the script hands it to the container's user.
 - **OPS-35** `config.yaml` is writable from inside the container, so a changed
   `docker:` section MUST NOT be acted on until someone at the host agrees. The
   last start's `config shell docker` output is kept in `.run/docker.last`
@@ -315,9 +322,9 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   failure it exits 1 and still restarts a container it stopped.
 - **OPS-39** `docker/rotate-key.sh --yes` splits a key rotation around the
   marker `<data_dir>/.rotate/pending`, because the key is mounted read-only and
-  `config/` belongs to the host: (1) stop the container; (2) with neither a
-  `config/secret.key.next` nor a pending marker, write a new key to
-  `secret.key.next`; (3) a throwaway container (as OPS-38, key over stdin to
+  `config/` belongs to the host: (1) with neither a `config/secret.key.next`
+  nor a pending marker, write a new key to `secret.key.next`, so that a failure
+  here leaves the app running; (2) stop the container; (3) a throwaway container (as OPS-38, key over stdin to
   `/tmp`) runs `manage rotate-key --yes --new-key-file`; (4) the host keeps the
   old key as `secret.key.retired-<UTC YYYYmmdd-HHMMSS>` (mode 0600), renames the
   new one into place keeping owner, group and mode, removes `.next` and the
@@ -381,7 +388,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   |---|---|
   | `init [--file F \| --dir D]` | write `config.yaml` (default `./config/config.yaml`) and a `secret.key` beside it unless one is there; both mode 0600; `--file -` prints the config |
   | `example [--file F]` | write the committed `config.example.yaml` (every default, no secret); `-` prints |
-  | `secret [--file F]` | write a new `secret.key`, never replacing one; `-` prints a fresh key |
+  | `secret [--file F]` | write a new key file at `F` (default the `secret.key` in use), never replacing one; `-` prints a fresh key |
   | `migrate [--file F \| --dir D]` | move an old `server.secret_key` out of `config.yaml` into `secret.key`; silent when there is nothing to do |
   | `check [--file F]` | validate the config in use and its key, say which files they are, warn on permissions and (container) on a `config.yaml` replaced by rename |
   | `set [--file F] section.key value` | change one value in place keeping every comment, validated first; says whether it applies live, with the scripts, or on restart |
@@ -397,15 +404,17 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   command goes through the same model functions the web routes use, so a rule
   holds whichever door a change comes through (disabling kills sessions and
   live links; a key never outranks its account). The operator acts as no
-  account: AUTH-30 says what that allows.
+  account: AUTH-30 says what that allows. `manage` writes no activity-log entry
+  and sends no webhook.
 - **CLI-9** Commands (a command exists only when its feature is part of the
-  project; both templates have exactly this set):
+  project; every template has exactly this set):
 
   | Command | Flags | Notes |
   |---|---|---|
   | `bootstrap-admin` | `--name` (1-80), `--force` | creates the first admin and prints its link; without `--force` does nothing when an admin exists |
   | `create-login` | `--name`, `--role admin\|user\|viewer` (default `user`), `--uses`, `--expires` | new account and its link |
   | `reissue-login` | `--user-id`, `--uses`, `--expires` | fresh link; once and 30 minutes unless flags say otherwise (AUTH-15) |
+  | `list-instances` | | id, name and status of every instance, whichever one is named |
   | `list-users` | | id, name, role, status (`active`/`disabled`, `, owner`) |
   | `set-disabled` | `--user-id`, `[--enable]` (CLI-10) | disable, or re-enable |
   | `revoke-access` | `--user-id` | AUTH-21; prints the counts and the reissue hint |
@@ -414,7 +423,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   | `transfer-owner` | `--user-id` | AUTH-29 |
   | `list-keys` | `[--user-id]` | feature `api_keys`; id, name, role, owner, status, last used, expires |
   | `create-key` | `--user-id`, `--name` (1-80), `--role` (default `user`), `--days` | `--days` omitted: the server default; `0`: never expires |
-  | `portal-connect` | `[--name ProjectPortal]`, `[--days 365]` (1-365) | PORTAL-12 |
+  | `portal-connect` | `[--name ProjectPortal]`, `[--days 365]` (1-365) | PORTAL-12; in the owner's own account unless `--instance` names an instance (INST-33) |
   | `revoke-key` | `--key-id` | kills the key, keeps the record |
   | `delete-key` | `--key-id` | kills it and removes the record at once, no undo |
   | `create-invite` | `--user-id`, `--label`, `--uses 10` (1-1000), `--days 30` (1-365) | feature `invite_links`; notes when `auth.invite_links` is off |
@@ -449,7 +458,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
 
 ### The Go control socket
 
-- **CLI-15** Go only. bolt hands its file to exactly one process, so the server
+- **CLI-15** Go and Rust. bolt and redb hand their file to exactly one process, so the server
   owns the database and every other process asks the server over a unix socket.
   The server MUST open the socket only after the database is open, so a socket
   that answers proves a live process holds the lock. A socket file left by a
@@ -482,14 +491,16 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   container, that the socket is in another container; with the socket off it
   says the server must be stopped.
 - **CLI-20** The socket speaks JSON over HTTP. Operations (method path):
-  `GET /v1/health`, `GET /v1/users`, `POST /v1/users`,
+  `GET /v1/health`, `GET /v1/instances`, `GET /v1/users`, `POST /v1/users`,
   `POST /v1/users/{id}/login-token`, `/disabled`, `/revoke-access`,
   `/reset-two-factor`, `/delete`, `POST /v1/owner`, `GET /v1/api-keys`,
   `POST /v1/api-keys`, `/v1/portal-connect`, `/v1/api-keys/{id}/revoke`,
-  `/v1/api-keys/{id}/delete`, `POST /v1/invite-links`, `POST /v1/backup`.
+  `/v1/api-keys/{id}/delete`, `POST /v1/invite-links`, `POST /v1/backup`,
+  `POST /v1/instances/restore`. The `X-Instance` header names the database: an
+  instance id, or `c` for control.
   Request bodies are limited to 64 KiB and unknown fields are refused; errors
   are `{"error": "<message>"}`; the header read has a 5-second timeout. Calls
-  carry a 10-second timeout, a backup 30 minutes.
+  carry a 10-second timeout, a backup or a restore 30 minutes.
 - **CLI-21** `server.control_socket` (default true, applies on restart) turns it
   off; `manage` then needs the server stopped, and `scripts/run.sh` and
   `scripts/login.sh` say so. On shutdown the socket is closed first, so no
@@ -793,7 +804,8 @@ docker/run.sh
   in.
 - **The `--instance` flag of the account commands (CLI-9).** `--instance <iid>`,
   or `--instance c` for the owner's own account, can be left out while there is
-  exactly one active instance.
+  exactly one active instance. It may stand before the command or
+  among its flags.
 - **Why the control socket exists, and why it has no token (CLI-15 to CLI-17).**
   A stack whose database admits one process makes the server own the database
   and every other process ask it to act, over a unix socket. `manage` takes

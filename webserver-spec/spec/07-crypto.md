@@ -191,6 +191,8 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
   `manage` command or the server) MUST finish steps 4 and 5 before it reads the
   key. In the container `secret.key` cannot be written, so the server there
   refuses to start until `docker/rotate-key.sh` has finished the swap on the host.
+  Only the marker counts: staging without it was never committed, is removed by
+  the next start or rotation, and MUST NOT stop either.
 - **CRYPTO-30** `docker/rotate-key.sh --yes` on the host: stop the container;
   create the new key as `secret.key.next` if no rotation is pending; stream it to
   `manage rotate-key -yes -new-key-file` in a throwaway container (the key goes
@@ -198,7 +200,11 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
   `secret.key` as `secret.key.retired-<UTC stamp>` (mode `0600`), rename the new
   key in (built beside it and renamed, so a stop cannot leave half a key, taking
   the old file's owner, group and mode), remove `.rotate`, restart. Running it
-  again after an interruption finishes the same rotation.
+  again after an interruption finishes the same rotation. For that,
+  `manage rotate-key` given a key file MUST carry on a pending rotation to that
+  same key instead of refusing it or finishing it first, also when `secret.key`
+  is already the new key; a different key is refused, naming the pending one's
+  fingerprint.
 
 ### TOTP and recovery codes (feature `two_factor`)
 

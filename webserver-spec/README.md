@@ -1,8 +1,9 @@
 # Webserver spec
 
-A language-neutral description of the server that the `go-webserver` and
-`python-webserver` skills scaffold. Both templates are implementations of this
-one spec.
+A language-neutral description of the server that the `go-webserver`,
+`python-webserver` and `rust-webserver` skills scaffold. All three templates
+are implementations of this one spec. Go and Python came first and the spec
+was written from them; Rust was written from the spec.
 
 ## What it is for
 
@@ -34,12 +35,12 @@ whole frontend, kept once in `webserver-frontend/template/`; a port serves it un
 scripts' user-visible output where `spec/11-ops.md` quotes it.
 
 A port's storage does not have to read the templates' database files: the
-two templates already use different engines (bbolt, SQLite). What must match
+templates already use different engines (bbolt, SQLite, redb). What must match
 is behavior on the wire: routes, replies, cookies, headers, config keys.
 
-The Python template carries its own copies; where they differ from Go, the
-difference is either a placeholder or is listed in the relevant section's
-Implementation notes.
+The Python and Rust templates carry their own copies; where they differ from
+Go, the difference is a placeholder, is listed in the relevant section's
+Implementation notes, or is a rule Go does not follow yet (`OPEN-QUESTIONS.md`).
 
 ## Reading order
 
@@ -51,7 +52,8 @@ Implementation notes.
 ## What is not settled yet
 
 `OPEN-QUESTIONS.md` lists what a port could not answer from the spec alone,
-and where the two templates disagree with each other or with their docs.
+where the templates disagree with each other or with their docs, and which
+rules a template does not follow yet.
 
 ## Keeping it true
 

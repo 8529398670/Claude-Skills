@@ -3,7 +3,7 @@
 ## Conventions
 
 - **MUST / MUST NOT / SHOULD / MAY** are used as in RFC 2119. A MUST is
-  something both templates do and a port has to do too. A SHOULD is the
+  something every template does and a port has to do too. A SHOULD is the
   template's choice that a port may change for a stated reason.
 - Rules are numbered per section (`AUTH-12`) so reviews and tests can cite them.
   Numbers are never reused; a removed rule keeps its number marked *withdrawn*.
@@ -30,7 +30,9 @@ Every section file has the same parts, in this order:
 4. **State and flows**: stored records involved, state transitions, and the
    order of checks inside a transaction.
 5. **Implementation notes**: a two-column table, Go | Python, for every place
-   the templates differ, and where the code lives in each.
+   the templates differ, and where the code lives in each. Where the Rust
+   template is worth a note it is in `spec/12-structure.md`, and what it leaves
+   out is in `rust-webserver/references/deviations.md`.
 6. **Why**: one or two lines per non-obvious rule, linking to the skill's
    `references/` section that argues it.
 
@@ -70,6 +72,6 @@ Every section file has the same parts, in this order:
 | `spec/09-config.md` | config.yaml, defaults.yaml, apply modes, live reload, state directory |
 | `spec/10-frontend.md` | Screens, navigation, themes, language.yaml, shortcuts, undo, asset freshness |
 | `spec/11-ops.md` | scripts/, docker/, the CLI and control socket, portable build, portal contract |
-| `spec/12-structure.md` | Module map: neutral, Go, Python; where a new feature goes |
+| `spec/12-structure.md` | Module map: neutral, Go, Python, Rust; where a new feature goes |
 | `spec/13-conformance.md` | Shared test vectors and what each test suite proves |
 | `spec/14-instances.md` | Instances: one database per instance, scope from the credential, the owner above them, `instance_admin`, the move from one database |
