@@ -157,18 +157,21 @@ const Nav = {
   },
 
   // Changing screen reloads nothing, so nothing tells a screen reader or the
-  // browser's tab that anything happened. The title names the screen, and the
-  // focus moves to its heading, except on load, when it belongs to the page.
+  // browser's tab that anything happened. A screen's name is its sidebar link's
+  // text: it goes in the title and labels the section, and the focus moves to
+  // the section, except on load, when it belongs to the page.
   announce( name ) {
-    const heading = document.querySelector( '.view[data-view="' + name + '"] h2' );
-    if ( !heading ) return;
+    const view = document.querySelector( '.view[data-view="' + name + '"]' );
+    const label = document.querySelector( '#sidebar [data-nav="' + name + '"] [data-i18n]' );
+    if ( !view || !label ) return;
+    view.setAttribute( "aria-label" , label.textContent );
     const title = I18n.get( "nav.page_title" );
-    if ( title !== "" ) document.title = title.replace( "{screen}" , heading.textContent ).replace( "{app}" , I18n.get( "app.title" ) );
+    if ( title !== "" ) document.title = title.replace( "{screen}" , label.textContent ).replace( "{app}" , I18n.get( "app.title" ) );
     const moved = this.shown !== undefined && this.shown !== name;
     this.shown = name;
     if ( !moved ) return;
-    heading.setAttribute( "tabindex" , "-1" );
-    heading.focus( { preventScroll: true } );
+    view.setAttribute( "tabindex" , "-1" );
+    view.focus( { preventScroll: true } );
   },
 
   // The menu button: on a wide screen it folds the sidebar column away and

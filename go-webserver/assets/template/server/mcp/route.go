@@ -53,7 +53,7 @@ func ForBulk[ In any , Out any ]( route string , single string , serve func( c f
 		case malformed:
 			err = &invalidArgs{ message: "invalid arguments: " + message }
 		case message != "":
-			err = Refuse( message )
+			err = Refuse( fiber.StatusBadRequest , message )
 		default:
 			reply = answered
 		}
@@ -67,11 +67,11 @@ func bindRoute[ In any ]( route string , tool Tool , call func( call *Call , in 
 	result.route = route
 	result.Call = func( mcp_call *Call ) ( reply any , err error ) {
 		in := new( In )
-		if message , malformed := apidoc.DecodeArguments( route , mcp_call.Args , in ); message != "" {
+		if message , field , malformed := apidoc.DecodeArguments( route , mcp_call.Args , in ); message != "" {
 			if malformed {
 				err = &invalidArgs{ message: "invalid arguments: " + message }
 			} else {
-				err = Refuse( message )
+				err = &Refusal{ Body: apidoc.FieldErrorBody( message , field ) }
 			}
 			return
 		}
@@ -82,16 +82,11 @@ func bindRoute[ In any ]( route string , tool Tool , call func( call *Call , in 
 }
 
 // Answer is a route handler's result as a tool's: a refusal below 500 is the
-// same words as a tool error, anything else wrong is internal.
+// same body as a tool error, anything else wrong is internal.
 func Answer[ Out any ]( reply *Out , err error ) ( result any , failure error ) {
 	if err != nil {
-		if sender , ok := err.( apidoc.Sender ); ok {
-			if status , message := sender.Refused(); status < 500 {
-				failure = Refuse( message )
-				return
-			}
-		}
 		failure = err
+		if _ , body , refused := apidoc.RefusedBy( err ); refused { failure = &Refusal{ Body: body } }
 		return
 	}
 	result = reply

@@ -363,8 +363,8 @@ func issueAPIKey( store *db.Store , user_id uint64 , name string , role string ,
 		}
 
 		owned := []*APIKey{}
-		tx_err = tx.ForEach( db.BucketAPIKeys ,
-			func() any { return &APIKey{} } ,
+		tx_err = tx.ForEach( db.BucketAPIKeys,
+			func() any { return &APIKey{} },
 			func( key []byte , item any ) bool {
 				if stored := item.( *APIKey ); stored.UserID == user_id {
 					owned = append( owned , stored )
@@ -419,8 +419,8 @@ func agentKeyAllowedTx( tx *db.Tx , parent_id string ) ( err error ) {
 		return
 	}
 	live := 0
-	err = tx.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = tx.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( id []byte , item any ) bool {
 			if stored := item.( *APIKey ); stored.AgentKey && stored.MintedByKey == parent_id && stored.Live() {
 				live += 1
@@ -469,8 +469,8 @@ func touchAPIKey( store *db.Store , key *APIKey ) {
 	if key.LastUsedAt != nil && now.Sub( *key.LastUsedAt ) < apiKeyTouchInterval {
 		return
 	}
-	store.UpdateValue( db.BucketAPIKeys , []byte( key.ID ) ,
-		func() any { return &APIKey{} } ,
+	store.UpdateValue( db.BucketAPIKeys , []byte( key.ID ),
+		func() any { return &APIKey{} },
 		func( item any ) ( mutate_err error ) {
 			item.( *APIKey ).LastUsedAt = &now
 			return
@@ -498,8 +498,8 @@ func sortAPIKeys( keys []*APIKey ) {
 // "my keys" goes through ListAPIKeysForUser.
 func ListAPIKeys( store *db.Store ) ( keys []*APIKey , err error ) {
 	keys = []*APIKey{}
-	err = store.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = store.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( key []byte , item any ) bool {
 			if stored := item.( *APIKey ); stored.Deleted() == false {
 				keys = append( keys , stored )
@@ -517,8 +517,8 @@ func ListAPIKeys( store *db.Store ) ( keys []*APIKey , err error ) {
 // they end with that right instead of outliving it.
 func voidWhatKeysMadeTx( tx *db.Tx , user_id uint64 ) ( err error ) {
 	key_ids := []string{}
-	err = tx.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = tx.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( key []byte , item any ) bool {
 			if item.( *APIKey ).UserID == user_id { key_ids = append( key_ids , string( key ) ) }
 			return true
@@ -532,8 +532,8 @@ func voidWhatKeysMadeTx( tx *db.Tx , user_id uint64 ) ( err error ) {
 
 func ListAPIKeysForUser( store *db.Store , user_id uint64 ) ( keys []*APIKey , err error ) {
 	keys = []*APIKey{}
-	err = store.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = store.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( key []byte , item any ) bool {
 			stored := item.( *APIKey )
 			if stored.UserID == user_id && stored.Deleted() == false {
@@ -546,8 +546,8 @@ func ListAPIKeysForUser( store *db.Store , user_id uint64 ) ( keys []*APIKey , e
 }
 
 func CountLiveAPIKeysForUser( store *db.Store , user_id uint64 ) ( count int , err error ) {
-	err = store.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = store.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( key []byte , item any ) bool {
 			stored := item.( *APIKey )
 			if stored.UserID == user_id && stored.Live() {
@@ -665,8 +665,8 @@ func SetAPIKeySignIn( store *db.Store , key_id string , user_id uint64 , on bool
 		stored.MaySignIn = on
 		if tx_err = tx.Put( db.BucketAPIKeys , []byte( key_id ) , stored ); tx_err != nil { return }
 		if on == false {
-			_ , tx_err = tx.DeleteWhere( db.BucketLoginTokens ,
-				func() any { return &LoginToken{} } ,
+			_ , tx_err = tx.DeleteWhere( db.BucketLoginTokens,
+				func() any { return &LoginToken{} },
 				func( _ []byte , item any ) bool {
 					token := item.( *LoginToken )
 					return token.MintedByKey == key_id && token.Usable()
@@ -735,8 +735,8 @@ func SetAPIKeyMinting( store *db.Store , key_id string , actor_id uint64 , on bo
 // A key is always made after the key that made it, so the chain has no loop.
 func revokeKeysMintedByTx( tx *db.Tx , key_id string ) ( revoked int , err error ) {
 	children := []*APIKey{}
-	err = tx.ForEach( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	err = tx.ForEach( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( _ []byte , item any ) bool {
 			if stored := item.( *APIKey ); stored.MintedByKey == key_id && stored.ID != key_id {
 				children = append( children , stored )
@@ -845,8 +845,8 @@ func RestoreAPIKey( store *db.Store , key_id string , actor_id uint64 , actor_is
 		if tx_err = found.unmarkDeleted( actor_id , actor_is_admin , owner_id ); tx_err != nil { return }
 		if found.Live() {
 			live := 0
-			tx_err = tx.ForEach( db.BucketAPIKeys ,
-				func() any { return &APIKey{} } ,
+			tx_err = tx.ForEach( db.BucketAPIKeys,
+				func() any { return &APIKey{} },
 				func( key []byte , item any ) bool {
 					if stored := item.( *APIKey ); stored.UserID == found.UserID && stored.Live() {
 						live += 1
@@ -889,8 +889,8 @@ func PurgeAPIKey( store *db.Store , key_id string ) ( err error ) {
 // PurgeExpiredSessions.
 func PurgeDeadAPIKeys( store *db.Store ) ( removed int , err error ) {
 	cutoff := time.Now().UTC().Add( -apiKeyRetention )
-	removed , err = store.DeleteWhere( db.BucketAPIKeys ,
-		func() any { return &APIKey{} } ,
+	removed , err = store.DeleteWhere( db.BucketAPIKeys,
+		func() any { return &APIKey{} },
 		func( key []byte , item any ) bool {
 			stored := item.( *APIKey )
 			if stored.RevokedAt != nil && stored.RevokedAt.Before( cutoff ) {

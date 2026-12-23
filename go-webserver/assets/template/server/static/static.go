@@ -34,9 +34,9 @@ import (
 
 // Extensions that are text, change often, and must never go stale.
 var alwaysFreshExtensions = map[string]bool{
-	".html": true, ".htm": true, ".css": true, ".js": true, ".mjs": true,
-	".json": true, ".svg": true, ".txt": true, ".map": true,
-	".xml": true, ".webmanifest": true, ".yaml": true, ".yml": true,
+	".html": true , ".htm": true , ".css": true , ".js": true , ".mjs": true,
+	".json": true , ".svg": true , ".txt": true , ".map": true,
+	".xml": true , ".webmanifest": true , ".yaml": true , ".yml": true,
 }
 
 const binaryCacheSeconds = 60 * 60 * 24 * 7 // 7 days
@@ -48,7 +48,7 @@ var screenPath = regexp.MustCompile( `data-path="/([a-z0-9-]+(?:/[a-z0-9-]+)*)"`
 // The signed-out page says why someone is there by its path: a login link that
 // did not work, a sign-in that took too long, a session that ended.
 var signedOutPaths = map[string]bool{
-	"signed-out/invalid": true, "signed-out/expired": true, "signed-out/ended": true,
+	"signed-out/invalid": true , "signed-out/expired": true , "signed-out/ended": true,
 }
 
 // Go's built-in MIME table has no web fonts, and the OS one it consults (if

@@ -1,6 +1,8 @@
 package apidoc
 
 import (
+	errors "errors"
+
 	fiber "github.com/gofiber/fiber/v3"
 )
 
@@ -42,12 +44,12 @@ const (
 
 // ErrorCodes is the whole list, in the contract's order.
 var ErrorCodes = []string{
-	CodeNotAuthenticated , CodeNotAdmin , CodeViewOnly , CodeSessionOnly , CodeOwnerRequired ,
-	CodeOwnerProtected , CodeKeyMintingOff , CodeServiceAccount , CodeNotFound , CodeInvalid ,
-	CodeConflict , CodeRateLimited , CodeForbidden , CodeMaintenance ,
-	CodeOwnerSeat , CodeInstanceFull , CodeInstanceQuota , CodeInstanceOffline , CodeInstancePurged ,
-	CodeTwoFactorNeeded ,
-	CodeBadBundle , CodeFormatUnsupported , CodeAppMismatch , CodeUnknownPart , CodeTooLarge ,
+	CodeNotAuthenticated , CodeNotAdmin , CodeViewOnly , CodeSessionOnly , CodeOwnerRequired,
+	CodeOwnerProtected , CodeKeyMintingOff , CodeServiceAccount , CodeNotFound , CodeInvalid,
+	CodeConflict , CodeRateLimited , CodeForbidden , CodeMaintenance,
+	CodeOwnerSeat , CodeInstanceFull , CodeInstanceQuota , CodeInstanceOffline , CodeInstancePurged,
+	CodeTwoFactorNeeded,
+	CodeBadBundle , CodeFormatUnsupported , CodeAppMismatch , CodeUnknownPart , CodeTooLarge,
 }
 
 // Coded is an error that says how to answer it: a refusal from below the
@@ -85,6 +87,28 @@ func ErrorBody( status int , message string , code string ) ( body fiber.Map ) {
 	if code == "" { code = StatusCode( status ) }
 	body = fiber.Map{ "error": message }
 	if code != "" { body[ "code" ] = code }
+	return
+}
+
+// FieldErrorBody is the body of a 400 about one field, "" when it is about none.
+func FieldErrorBody( message string , field string ) ( body fiber.Map ) {
+	body = ErrorBody( fiber.StatusBadRequest , message , CodeInvalid )
+	if field != "" { body[ "field" ] = field }
+	return
+}
+
+// RefusedBy is the status and body of an error that is a refusal below 500: a
+// route's own (Sender) or one from below the routes (Coded). ok is false for
+// anything else, which is a failure on our side.
+func RefusedBy( err error ) ( status int , body fiber.Map , ok bool ) {
+	var coded Coded
+	if sender , is_sender := err.( Sender ); is_sender {
+		status , body = sender.Refused()
+	} else if errors.As( err , &coded ) {
+		status = coded.HTTPStatus()
+		body = ErrorBody( status , coded.Error() , coded.HTTPCode() )
+	}
+	ok = status >= 400 && status < 500
 	return
 }
 

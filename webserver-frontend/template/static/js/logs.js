@@ -59,7 +59,7 @@ const Logs = {
     // arrows) leave it open; a picked day closes it (pick).
     new bootstrap.Dropdown( Dom.get( "logs-date-button" ) , {
       autoClose: "outside",
-      popperConfig: ( config ) => ( { ...config , modifiers: [ ...config.modifiers ,
+      popperConfig: ( config ) => ( { ...config , modifiers: [ ...config.modifiers,
         { name: "preventOverflow" , options: { padding: 16 } } ] } ),
     } );
     Dom.get( "logs-cal-prev" ).addEventListener( "click" , () => this.shiftMonth( -1 ) );
@@ -259,8 +259,8 @@ const Logs = {
     const open = old && old.getAttribute( "data-date" ) === this.shown ? old.open : true;
     const searching = this.query() !== "";
     const day = this.days.get( this.shown ) || {
-      date: this.shown, bytes: 0, entries: 0, errors: 0, compressed: false,
-      matches: searching ? 0 : undefined, missing: true,
+      date: this.shown , bytes: 0 , entries: 0 , errors: 0 , compressed: false,
+      matches: searching ? 0 : undefined , missing: true,
     };
     const turn = this.dayTurn = ( this.dayTurn || 0 ) + 1;
     const block = await this.dayBlock( day , open );
@@ -337,7 +337,7 @@ const Logs = {
   // shown in the viewer's own zone.
   dayLabel( date ) {
     return new Date( date + "T00:00:00Z" ).toLocaleDateString( undefined , {
-      weekday: "short", year: "numeric", month: "short", day: "numeric", timeZone: "UTC",
+      weekday: "short" , year: "numeric" , month: "short" , day: "numeric" , timeZone: "UTC",
     } );
   },
 

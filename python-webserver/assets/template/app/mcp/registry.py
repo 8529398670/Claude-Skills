@@ -35,16 +35,21 @@ from starlette.requests import Request
 
 from app.core.config import Config
 from app.core.db import Store
-from app.core.error_codes import Coded
+from app.core.error_codes import Coded , error_body
 from app.core.security import Actor , viewer_may_call
 
 
 class Refusal( Exception ):
     """A tool saying no for a reason the caller should read -- "no such user",
     "the owner account cannot be disabled". It becomes a tool result with
-    isError set, worded like the HTTP route's error, so the model sees why and
-    can try something else. Any other exception is logged and reported only as
-    "internal error"."""
+    isError set and the HTTP route's error body, so the model sees why and can
+    try something else. status is what the route would answer; code is left
+    empty where the status says it. Any other exception is logged and reported
+    only as "internal error"."""
+
+    def __init__( self , status: int , message: str , code: str = "" , **extra: Any ) -> None:
+        super().__init__( message )
+        self.body = error_body( status , message , code , **extra )
 
 
 class InvalidArguments( Exception ):
@@ -114,9 +119,11 @@ class Tool:
             return call( tool_call , body , declared.serve )
 
         def run( tool_call: Call ) -> dict[ str , Any ]:
-            body , message , malformed = decode_arguments( endpoint , tool_call.args )
+            body , message , field_name , malformed = decode_arguments( endpoint , tool_call.args )
+            if malformed:
+                raise InvalidArguments( f"invalid arguments: {message}" )
             if message:
-                raise InvalidArguments( f"invalid arguments: {message}" ) if malformed else Refusal( message )
+                raise Refusal( 400 , message , **( { "field": field_name } if field_name else {} ) )
             try:
                 try:
                     result = answer( tool_call , body )
@@ -125,7 +132,7 @@ class Tool:
             except Refused as refused:
                 if refused.status >= 500:
                     raise
-                raise Refusal( refused.message ) from None
+                raise Refusal( refused.status , refused.message , refused.code , **refused.extra ) from None
             return msgspec.to_builtins( result ) if isinstance( result , msgspec.Struct ) else result
 
         return cls( call=run , endpoint=endpoint , **fields )
@@ -145,7 +152,7 @@ class Tool:
         def run( tool_call: Call ) -> dict[ str , Any ]:
             reply , message , malformed = call_bulk( declared , tool_call.request , tool_call.args )
             if message:
-                raise InvalidArguments( f"invalid arguments: {message}" ) if malformed else Refusal( message )
+                raise InvalidArguments( f"invalid arguments: {message}" ) if malformed else Refusal( 400 , message )
             return msgspec.to_builtins( reply )
 
         return cls( call=run , endpoint=endpoint , **fields )

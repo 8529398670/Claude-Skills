@@ -15,6 +15,7 @@ package config
 //	/app/config/secret.key               the container, mounted read-only
 
 import (
+	json "encoding/json"
 	errors "errors"
 	fmt "fmt"
 	fs "io/fs"
@@ -122,14 +123,40 @@ func RotationPending( app_dir string ) ( result bool ) {
 	return
 }
 
+// rotationMark is what the marker holds: which key the data is moving from
+// and to, by fingerprint, so that only that rotation is ever carried on.
+type rotationMark struct {
+	OldFingerprint string `json:"old_fingerprint"`
+	NewFingerprint string `json:"new_fingerprint"`
+}
+
+// PendingFingerprint is the fingerprint of the key a pending rotation moves
+// to. It is empty when the marker does not say, as one written before markers
+// held anything does not.
+func PendingFingerprint( app_dir string ) ( fingerprint string ) {
+	raw , err := os.ReadFile( filepath.Join( RotationDir( app_dir ) , rotationMarker ) )
+	if err != nil { return }
+	var mark rotationMark
+	if json.Unmarshal( raw , &mark ) == nil { fingerprint = mark.NewFingerprint }
+	return
+}
+
 // MarkRotation is the point of no return. Everything staged must already be
 // on disk, which is why the folder is synced before and after.
-func MarkRotation( app_dir string ) ( err error ) {
+func MarkRotation( app_dir string , old_key string , new_key string ) ( err error ) {
 	directory := RotationDir( app_dir )
 	syncDir( directory )
+	content , err := json.Marshal( rotationMark{
+		OldFingerprint: encryption.KeyFingerprint( old_key ),
+		NewFingerprint: encryption.KeyFingerprint( new_key ),
+	} )
+	if err != nil { return }
 	handle , err := os.OpenFile( filepath.Join( directory , rotationMarker ) , os.O_WRONLY|os.O_CREATE|os.O_EXCL , 0o600 )
 	if err != nil { return }
-	err = handle.Sync()
+	_ , err = handle.Write( content )
+	if err == nil {
+		err = handle.Sync()
+	}
 	if close_err := handle.Close(); err == nil {
 		err = close_err
 	}
@@ -206,6 +233,19 @@ func ClearRotation( app_dir string ) ( err error ) {
 	return
 }
 
+// waitsForItsKey is true for a pending rotation whose new key is nowhere to be
+// found: whoever started it holds the key (rotate-key -new-key-file) and has
+// not put it in secret.key yet. Clearing the marker then would leave data on
+// one key and secret.key on another.
+func waitsForItsKey( paths Paths , config_path string ) ( result bool ) {
+	secret_path := SecretPathFor( config_path )
+	wanted := PendingFingerprint( paths.AppDir )
+	if wanted == "" || isFile( secret_path + SecretNextSuffix ) { return }
+	key , err := ReadSecret( secret_path )
+	result = err == nil && encryption.KeyFingerprint( key ) != wanted
+	return
+}
+
 // finishRotation is what Load does on finding the marker.
 func finishRotation( paths Paths , config_path string ) ( err error ) {
 	if err = FinishRotationData( paths.AppDir , paths.DatabasePath , filepath.Join( paths.AppDir , LogsDirName ) ); err != nil { return }
@@ -264,7 +304,7 @@ func MigrateLegacySecret( config_path string ) ( result MigrationResult , err er
 			err = fmt.Errorf(
 				"%s has server.secret_key, and %s holds a different key.\n"+
 					"  Refusing to guess which one encrypted your data. Keep the right one in %s\n"+
-					"  and delete the secret_key line from %s." ,
+					"  and delete the secret_key line from %s.",
 				config_path , result.SecretFile , result.SecretFile , config_path )
 			return
 		}

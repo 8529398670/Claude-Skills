@@ -10,7 +10,7 @@ import (
 
 func TestNameCloseness( t *testing.T ) {
 	type pair struct {
-		typed, existing string
+		typed , existing string
 		similar         bool
 	}
 	pairs := []pair{

@@ -41,8 +41,8 @@ func New( settings *config.Holder , fsys fs.FS ) ( icons *Icons ) {
 
 // Paths are what Register serves. Every page's <head> links them.
 var Paths = []string{
-	"/favicon.ico", "/icon.svg", "/icon-192.png", "/icon-512.png",
-	"/apple-touch-icon.png", "/site.webmanifest", "/js/brand.js",
+	"/favicon.ico" , "/icon.svg" , "/icon-192.png" , "/icon-512.png",
+	"/apple-touch-icon.png" , "/site.webmanifest" , "/js/brand.js",
 }
 
 // Register adds the routes. Call it before the static catch-all.

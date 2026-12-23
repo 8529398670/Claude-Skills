@@ -163,8 +163,8 @@ func FinishChallenge( store *db.Store , credential string , code string , sessio
 // caller's transaction: a challenge is a sign-in in progress, so anything that
 // ends an account's sign-ins ends these too.
 func deleteChallengesForUser( tx *db.Tx , user_id uint64 ) ( err error ) {
-	_ , err = tx.DeleteWhere( db.BucketSignInChallenges ,
-		func() any { return &signInChallenge{} } ,
+	_ , err = tx.DeleteWhere( db.BucketSignInChallenges,
+		func() any { return &signInChallenge{} },
 		func( key []byte , item any ) bool {
 			return item.( *signInChallenge ).UserID == user_id
 		} )
@@ -175,8 +175,8 @@ func deleteChallengesForUser( tx *db.Tx , user_id uint64 ) ( err error ) {
 // >>> feature:two_factor
 func PurgeExpiredChallenges( store *db.Store ) ( removed int , err error ) {
 	now := time.Now().UTC()
-	removed , err = store.DeleteWhere( db.BucketSignInChallenges ,
-		func() any { return &signInChallenge{} } ,
+	removed , err = store.DeleteWhere( db.BucketSignInChallenges,
+		func() any { return &signInChallenge{} },
 		func( key []byte , item any ) bool {
 			return now.After( item.( *signInChallenge ).ExpiresAt )
 		} )

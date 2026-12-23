@@ -398,6 +398,26 @@ func TestRunDeliversPerDatabaseAndNeverAcrossThem( t *testing.T ) {
 	if note , _ = dispatcher.Run(); note != "nothing to send" { t.Fatalf( "sent twice: %s" , note ) }
 }
 
+// A job that failed in one instance is told to that instance's endpoints
+// alone, and the webhooks job's own failure to nobody (spec JOB-4).
+func TestAFailedJobIsToldToItsOwnInstanceAlone( t *testing.T ) {
+	item := newFixture( t , true )
+	other , err := item.manager.Create( "other" )
+	if err != nil { t.Fatal( err ) }
+	other_store , release , err := item.manager.Acquire( other.IID )
+	if err != nil { t.Fatal( err ) }
+	defer release()
+	receiver , address := newCounter( t )
+	if _ , _ , err = models.CreateWebhook( other_store , "other" , address , []string{ models.WebhookAllEvents } , 1 ); err != nil { t.Fatal( err ) }
+
+	item.dispatcher.JobFailed( JobName , []string{ item.iid } )
+	item.dispatcher.JobFailed( "files" , nil )
+	if note , _ := item.dispatcher.Run(); note != "nothing to send" { t.Fatalf( "%s" , note ) }
+	item.dispatcher.JobFailed( "files" , []string{ item.iid } )
+	if note , run_err := item.dispatcher.Run(); run_err != nil || note != "sent 1, failed 0" { t.Fatalf( "%q %v" , note , run_err ) }
+	if len( item.requests ) != 1 || receiver.count() != 0 { t.Fatalf( "its own %d, the other's %d" , len( item.requests ) , receiver.count() ) }
+}
+
 // An instance that is archived stops delivering: Run only visits active ones.
 func TestAnArchivedInstanceDeliversNothing( t *testing.T ) {
 	item := newFixture( t , true )

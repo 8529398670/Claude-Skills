@@ -150,7 +150,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   `LOGIN LINK -- <label>`, the URL `<url>/login/<credential>`, a one-line
   description of the link's uses and expiry, the source of the address, and the
   statement that it cannot be shown again. The first-run owner link is headed
-  `LOGIN LINK -- first-run admin "<name>"`. `scripts/login.sh --background` and
+  `LOGIN LINK -- first-run owner "Owner"`. `scripts/login.sh --background` and
   `docker/run.sh` find the link in a log by the string `LOGIN LINK`.
 
 ### Other scripts in scripts/
@@ -453,7 +453,7 @@ demo mode), `CLI-` (the CLI and the Go control socket), `PORTAL-` (the contract)
   `INVITE LINK -- <label>` or `API KEY -- <label>`, with the address's source
   and the line that it is not stored and cannot be shown again. An API key block
   adds the `curl -H "Authorization: Bearer <key>" <url>/api/me` example and the
-  `manage revoke-key` hint. The first-run admin link uses the same block
+  `manage revoke-key` hint. The first-run owner link uses the same block
   (AUTH-20).
 
 ### The Go control socket

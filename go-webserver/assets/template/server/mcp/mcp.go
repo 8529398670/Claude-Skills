@@ -25,6 +25,7 @@ import (
 	errors "errors"
 	log "log"
 	url "net/url"
+	strings "strings"
 
 	fiber "github.com/gofiber/fiber/v3"
 
@@ -86,7 +87,7 @@ func ( server *Server ) Handle( c fiber.Ctx ) ( err error ) {
 	// so a cross-origin one is refused rather than reasoned about.
 	if origin := c.Get( fiber.HeaderOrigin ); origin != "" {
 		parsed , parse_err := url.Parse( origin )
-		if parse_err != nil || parsed.Host != c.Host() {
+		if parse_err != nil || strings.EqualFold( parsed.Host , c.Host() ) == false {
 			err = apidoc.Refuse( c , fiber.StatusForbidden , "cross-origin requests are not accepted" , "" )
 			return
 		}
@@ -252,7 +253,7 @@ func ( server *Server ) call( c fiber.Ctx , actor *security.Actor , params json.
 		case errors.As( tool_err , &invalid ):
 			err = &rpcError{ Code: codeInvalidParams , Message: invalid.message }
 		case errors.As( tool_err , &refused ):
-			result = toolResult( fiber.Map{ "error": refused.Message } , true )
+			result = toolResult( refused.Body , true )
 		default:
 			// Same rule as the HTTP error handler: the detail goes to the
 			// log, never to the caller.

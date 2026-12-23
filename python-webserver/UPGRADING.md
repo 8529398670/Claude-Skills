@@ -4,6 +4,51 @@ Read by the `webserver-upgrade` skill. Add an entry whenever
 `assets/template/` changes. Changes to `static/` and `config/language.yaml` are
 in `../webserver-frontend/UPGRADING.md` from 37994d2 on.
 
+## After 7e58581
+
+Fixes only, no upgrade; the contract stays 4. Every app needs them. They make
+the template follow rules of the spec it did not follow.
+
+- **Jobs** (`app/core/jobs.py`, `housekeeping.py`, `webhooks.py`, `app/main.py`):
+  the webhook `job.failed` was queued in control, which has no webhooks, so
+  nobody got it. It is queued in each instance the job failed in, whose own log
+  also gets the entry (JOB-4). `registry.on_failure` now takes the instances'
+  ids too: set it to `dispatcher.job_failed`. The due check allows a second of
+  slack (JOB-2).
+- **Purging** (`app/core/instances.py`): an instance brought back while the
+  purge ran lost its files; the status is read again first (INST-34).
+- **Restores.** A second restore in the same second renamed over the first
+  one's kept copy of `control.db`; the stamp now gets `-2`, `-3`, ... (BAK-10). A
+  backup whose manifest has no `schema_version` is refused. An instance left
+  `offline` by a crash during its restore is put back at the next start
+  (INST-38).
+  `main.py` calls `manager.recover_offline()` for this.
+- **Key rotation** (`app/core/config_secret.py`, `rotate.py`,
+  `docker/rotate-key.sh`): given a different key than the pending rotation's,
+  it is refused and names the pending one's fingerprint (CRYPTO-30). The script
+  writes the new key before it stops the container (OPS-39).
+- **Control** (`app/core/security.py`): `/api/changes` and `/metrics` are reached
+  from control, so the owner's Jobs screen updates by itself (INST-8).
+- **MCP** (`app/mcp/`, `app/apidocs/route.py`): a tool's refusal is the route's
+  whole error body, with `code` and `field`, not only its sentence (MCP-9). The
+  GET tools `admin_list_mirrors` and `admin_list_view_links` are marked read
+  only (MCP-11), which changes `config/mcp.json` and `mcp.md`.
+- **Scripts** (`app/core/config_command.py`, `docker/run.sh`): `config shell`
+  names `control.db`, so `scripts/login.sh` works with the server stopped
+  (OPS-2). `run.sh` reads the config and key files to check they can be read,
+  and waits for its own port to come free (OPS-33).
+
+Code of the app's own that has to change if it uses these:
+
+- `Refusal( status , message )` in a tool takes the status a route would give.
+- `decode_arguments` also answers the field, before `malformed`.
+- `config_secret.mark_rotation( app_dir , old_key , new_key )`.
+- `logger.prune_all()` answers `( result , failures )`, and a job over several
+  databases answers `jobs.ScopeErrors` as its error.
+
+No config, no migration. New test: `app/tests/test_crypto_cases.py`, which reads
+vectors shared by every template (`app/tests/crypto_cases.json`).
+
 ## After 73a783e
 
 Security fix, no upgrade; the contract stays 4. Every app needs it.
@@ -2958,7 +3003,7 @@ day still work, and deleting returns to today. Searching `status:5xx` leaves
 only matching dates pickable. No horizontal scroll at phone width.
 
 **Upgrade `account-cards`: One Account screen, and a card per job on every screen.**
-Marks: `view-title`, `card-collapse`, `sessions-card`, `sessions-open`, `account.profile_heading`
+Marks: `card-collapse`, `sessions-card`, `sessions-open`, `account.profile_heading`
 
 Password, PIN, Two-factor and API keys are no longer screens. They are cards on
 Account, which now reads: your name, sign in on another device, password, PIN,

@@ -1,5 +1,5 @@
 // whole-file feature:shortcuts
-use macros::{route, schema};
+use macros::{ route , schema };
 
 use crate::errors::Result;
 use crate::http::Ctx;
@@ -16,13 +16,13 @@ pub struct SetMyShortcutsIn {
     /// Action name to binding, such as "search": "Mod+K". Mod is Cmd on a Mac and Ctrl elsewhere.
     /// Only changed shortcuts are listed; an empty binding switches that key off. Replaces the
     /// whole set; {} puts every key back to its default.
-    pub shortcuts: BTreeMap<String, String>,
+    pub shortcuts: BTreeMap<String , String>,
 }
 
 #[schema]
 pub struct SetMyShortcutsOut {
     pub ok: bool,
-    pub shortcuts: BTreeMap<String, String>,
+    pub shortcuts: BTreeMap<String , String>,
 }
 
 /// Replace your changed keyboard shortcuts: action name to binding, such as "search": "Mod+K" (Mod
@@ -36,10 +36,10 @@ pub struct SetMyShortcutsOut {
     mcp = "set_shortcuts",  // feature:mcp
     mcp_note = "whoami shows the current set.",  // feature:mcp
 )]
-fn set_my_shortcuts(c: &Ctx, input: SetMyShortcutsIn) -> Result<SetMyShortcutsOut> {
+fn set_my_shortcuts( c: &Ctx , input: SetMyShortcutsIn ) -> Result<SetMyShortcutsOut> {
     let user_id = c.user_id()?;
     let count = input.shortcuts.len();
-    let user = c.store()?.write(|tx| shortcuts::set(tx, user_id, input.shortcuts))?;
-    c.audit(Kind::Auth, "changed own shortcuts", json!({"count": count})); // feature:logs
-    Ok(SetMyShortcutsOut { ok: true, shortcuts: user.shortcuts })
+    let user = c.store()?.write( |tx| shortcuts::set( tx , user_id , input.shortcuts ) )?;
+    c.audit( Kind::Auth , "changed own shortcuts" , json!( { "count": count } ) ); // feature:logs
+    Ok( SetMyShortcutsOut { ok: true , shortcuts: user.shortcuts } )
 }

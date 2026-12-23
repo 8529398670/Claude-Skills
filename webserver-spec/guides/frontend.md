@@ -196,8 +196,9 @@ What to know when mixing it with this frontend's rules:
   centred in it (see [Desktop layout](#desktop-layout)).
 - **A screen is a `<section class="view" data-view="name">` in `<main>`
   plus a sidebar link `<a class="nav-link" href="/path" data-nav="name">`.**
-  The view is not a card itself. It holds an `<h2 class="view-title">`, an
-  optional `<p class="view-description">`, and then its
+  The view is not a card itself. It has no heading of its own, because the
+  sidebar already says which screen it is. It holds an optional
+  `<p class="view-description">`, and then its
   `<section class="card">`s, each with an `<h3 class="card-title">` -- one
   column, unless what the screen is calls for another layout on a desktop
   ([Desktop layout](#desktop-layout)).
@@ -843,9 +844,9 @@ them rather than by writing them again.
   A new screen with work to lose does both.
 - **Password fields.** `App.init` gives every `input[type=password]` a show/hide
   button through `Dom.revealable`. It goes back to dots when its form is sent.
-- **Moving between screens.** `Nav.announce` puts the screen's `h2` in the tab's
-  title and moves the focus to it, for a screen reader's sake. So a screen needs
-  an `h2`.
+- **Moving between screens.** `Nav.announce` puts the text of the screen's sidebar
+  link in the tab's title and the section's `aria-label`, and moves the focus to
+  the section, for a screen reader's sake. So a screen needs a sidebar link.
 
 Light stays the default through all of this. The Appearance picker, and the
 navbar's light/dark button in an app without `appearance` (the two never ship
@@ -984,12 +985,13 @@ For both:
 - **One accent.** The accent is for what you can press and the one thing that
   matters most on a screen. Do not add a second bright color; the second
   color (`--app-second`) already says where you are.
-- **Quiet text.** Headings come from the shell (`.view-title`, `.card-title`);
+- **Quiet text.** Card headings come from the shell (`.card-title`);
   muted text is `text-body-secondary`. No custom font sizes.
 
 ## Before calling a screen done
 
-- It sits in a `.view` with an `h2`, and its content is in cards.
+- It sits in a `.view` with no heading naming the screen, and its content is in
+  cards.
 - Every value in any new CSS is a token or a Bootstrap utility.
 - It looks right at 375 px wide and in dark mode.
 - Empty, loading and failed states say something (`data-empty`,

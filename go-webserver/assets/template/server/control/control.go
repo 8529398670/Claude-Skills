@@ -111,7 +111,7 @@ func Listen( manager *instances.Manager , settings *config.Holder ) ( server *Se
 	if len( cfg.ControlSocketPath ) > maxSocketPathLength {
 		err = fmt.Errorf(
 			"control socket path is %d characters, past the %d the kernel allows: %s\n"+
-				"Set server.app_dir in config.yaml to a shorter path, or server.control_socket: false to run without the socket -- manage will then need the server stopped." ,
+				"Set server.app_dir in config.yaml to a shorter path, or server.control_socket: false to run without the socket -- manage will then need the server stopped.",
 			len( cfg.ControlSocketPath ) , maxSocketPathLength , cfg.ControlSocketPath )
 		return
 	}
@@ -181,7 +181,7 @@ func privateDir( dir string ) ( err error ) {
 	if mkdir_err := os.Mkdir( dir , 0o700 ); mkdir_err != nil && errors.Is( mkdir_err , fs.ErrExist ) == false {
 		err = fmt.Errorf(
 			"could not create control socket directory %s: %w\n"+
-				"docker/run.sh mounts a tmpfs at /tmp for this. Without one, set server.control_socket: false -- manage will then need the server stopped." ,
+				"docker/run.sh mounts a tmpfs at /tmp for this. Without one, set server.control_socket: false -- manage will then need the server stopped.",
 			dir , mkdir_err )
 		return
 	}
@@ -193,7 +193,7 @@ func privateDir( dir string ) ( err error ) {
 	}
 	if info.IsDir() == false || config.OwnedByProcess( info ) == false || info.Mode().Perm()&0o077 != 0 {
 		err = fmt.Errorf(
-			"control socket directory %s is not private to this user (%s), so anyone who can reach it could run admin commands. Remove it and start again." ,
+			"control socket directory %s is not private to this user (%s), so anyone who can reach it could run admin commands. Remove it and start again.",
 			dir , info.Mode() )
 	}
 	return

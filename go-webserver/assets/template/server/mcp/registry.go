@@ -64,20 +64,22 @@ type Call struct {
 
 // Refusal is a tool saying no for a reason the caller should read -- "no such
 // user", "the owner account cannot be disabled". It becomes a tool result
-// with isError set, worded like the HTTP route's error, so the model sees why
+// with isError set and the HTTP route's error body, so the model sees why
 // and can try something else. Any other error is logged and reported only as
 // "internal error".
 type Refusal struct {
-	Message string
+	Body fiber.Map
 }
 
 func ( refusal *Refusal ) Error() ( result string ) {
-	result = refusal.Message
+	result , _ = refusal.Body[ "error" ].( string )
 	return
 }
 
-func Refuse( message string ) ( err error ) {
-	err = &Refusal{ Message: message }
+// Refuse is a tool's refusal with the status a route would give it, whose code
+// goes in the body.
+func Refuse( status int , message string ) ( err error ) {
+	err = &Refusal{ Body: apidoc.ErrorBody( status , message , "" ) }
 	return
 }
 

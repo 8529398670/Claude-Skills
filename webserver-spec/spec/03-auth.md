@@ -52,14 +52,21 @@ in, are `04-api-keys-mcp.md`.
   `last_seen_at` is written and `expires_at` moves to
   `min(now + auth.session_ttl_seconds, created_at + auth.session_max_age_seconds)`,
   never earlier than it already was. When it moves, the cookie is re-sent with
-  the new `Max-Age`. A request whose reply a shared cache may keep (HTTP-32)
+  the new `Max-Age` (the full `auth.session_ttl_seconds`). A request whose reply a shared cache may keep (HTTP-32)
   MUST NOT renew: neither field is written and no cookie is sent. So whether to
   renew is decided once the reply's headers are known, and before they are sent.
   A server MAY also leave a request with a streamed reply unrenewed.
+  `Expires` is not required, and neither the order nor the casing of the
+  attributes matters. A cookie that cannot be opened is simply no session; it
+  is not cleared. A request with an `Authorization: Bearer` header is never
+  read for a cookie: a bad key there is nobody, not the browser's account.
 - **AUTH-10** Signing in on a browser that already holds a session MUST delete
-  that old session record server-side, not only replace the cookie.
+  that old session record server-side, not only replace the cookie. With
+  two-factor on, that happens when the code succeeds and the new session is
+  made, not when the challenge is issued.
 - **AUTH-11** Signing out (`POST /api/logout`) deletes the session record and
-  clears the cookie (overwrite with empty value, `Max-Age=-1`, same attributes).
+  clears the cookie (overwrite with empty value, `Max-Age` of 0 or less, same
+  attributes).
 - **AUTH-12** Every way of signing in for an existing account MUST end in one
   function, inside the transaction that spent the first factor: it refuses a
   service account, and for an account with 2FA on (and `auth.two_factor` on)
@@ -74,19 +81,26 @@ in, are `04-api-keys-mcp.md`.
 ### Login links
 
 - **AUTH-14** A login link is for one existing account. An account has at most
-  one live link; issuing a new one deletes the old.
+  one live link; issuing a new one deletes the old. Used-up and expired ones
+  stay for `purge` (AUTH-18). The record keeps the bcrypt of the credential's
+  secret part only. An unlimited link is stored as `max_uses: 0` with
+  `unlimited: true` and still counts its uses; one that never expires has no
+  `expires_at`.
 - **AUTH-15** Options, the same at every door (UI, API, MCP, CLI, scripts):
   - uses: once (default), N in 1-1000, or unlimited (`max_uses: 0`);
   - expiry: `expires_in_minutes`, 0 for never, at most 365 days; left out, a
     once link lasts `auth.login_token_ttl_seconds` (30 min) and any other
     `auth.multi_use_login_token_ttl_seconds` (7 days).
-  Out-of-range values are refused with 400.
+  Out-of-range values are refused with 400 `max_uses must be 0 (unlimited) or
+  1-1000, expires_in_minutes 0 (never) or 1-525600`.
 - **AUTH-16** `GET /login/{credential...}` MUST only serve `index.html` with
   `Referrer-Policy: no-referrer`; it spends nothing. The page shows a confirm
   step (and warns when it would switch accounts), then POSTs the credential to
   `POST /api/login`.
-- **AUTH-17** Redeeming: trim whitespace and `/` from the credential; run the
-  bcrypt comparison first, outside any write transaction; then in one write
+- **AUTH-17** Redeeming: trim whitespace, then `/`, from both ends of the
+  credential; run the bcrypt comparison first, outside any write transaction
+  (a wrong shape, an unknown id or a link no longer usable compares against a
+  dummy hash, so all take the same time); then in one write
   transaction re-check the link still has a use left and is unexpired, check the
   account is enabled, count the use (`uses++`, `used_at = now`), and run the
   sign-in of AUTH-12. Two requests racing for the last use MUST NOT both succeed.
@@ -100,8 +114,12 @@ in, are `04-api-keys-mcp.md`.
   keys, except one the account has given `may_sign_in` (KEY-18); the MCP tool
   `create_my_login_link` is that door, and `cancel_my_login_link` cancels it.
 - **AUTH-20** First-run bootstrap: when no enabled admin exists at startup, the
-  server creates an admin (who becomes owner) and prints a one-time login link
-  for it to its own log. It never fires while an enabled admin exists.
+  server creates an admin named `Owner` (who becomes owner) and prints a
+  one-time login link for it to its own log (stdout; the block is OPS-17), which
+  lasts `auth.login_token_ttl_seconds`. It never fires while an enabled admin
+  exists in `control.db`. The owner of AUTH-25 is settled first. A server with
+  no instance also gets one, named `Default`, holding only its owner seat, so
+  the owner has somewhere to go at once.
 
 ### Account lifecycle
 
@@ -513,7 +531,9 @@ INST-26 adds `instance_admin` to the ladder.
   from it), `confirm` takes a code proving the app has it, turns 2FA on and
   returns the recovery codes once. `confirm` also ends the account's other
   sessions: turning 2FA on is what someone does who fears another device has the
-  account. `disable` needs a valid code and ends nothing. Already on: 409
+  account. `start` answers `{secret}` and replaces a setup not yet confirmed;
+  `confirm` stores the code's step as the last one used, so that code cannot
+  sign in. `disable` needs a valid code and ends nothing. Already on: 409
   `two_factor_on`; already off: 409 `two_factor_off`.
 - **AUTH-50** Sign-in with 2FA: the first factor answers
   `{"two_factor": true, "challenge": "<id>.<secret>"}` instead of `{"ok": true}`;
@@ -522,9 +542,17 @@ INST-26 adds `instance_admin` to the ladder.
   check the challenge, the account is enabled and still has 2FA, the code (TOTP
   or recovery), then delete the challenge and create the session, carrying the
   challenge's key-born and issued-by marks. Bad challenge: 400
-  `challenge_invalid`. Wrong code: 403 `two_factor_wrong`, challenge stays.
-- **AUTH-51** 5 wrong codes lock that account's codes for 15 minutes: 429
-  `two_factor_locked`.
+  `challenge_invalid`. Wrong code: 403 `two_factor_wrong`, challenge stays. A
+  bad challenge is answered before the lockout of AUTH-51, and the lockout
+  before the code. A new challenge leaves older ones alone; they end with the
+  account's sessions, or expire. A challenge can still be finished when
+  `auth.two_factor` was switched off meanwhile.
+
+  Spaces are removed from the code. Six ASCII digits are a TOTP code; anything
+  else is a recovery code, uppercased and stripped of all but letters and
+  digits before the sha256. A recovery code used is deleted.
+- **AUTH-51** 5 wrong codes lock that account's codes (one scope's account id)
+  for 15 minutes: 429 `two_factor_locked`.
 - **AUTH-52** Reset by an admin follows AUTH-26/27; it also deletes the
   account's challenges and every session. Revoke access leaves 2FA alone.
 - **AUTH-53** API keys never need a code.

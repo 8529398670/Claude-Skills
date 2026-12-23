@@ -11,6 +11,9 @@ ssh-add -k /home/sd/.ssh/github-8529398670
 LastCommit=$(git log --pretty=%s | grep -E '^[0-9]+$' | sort -n | tail -1)
 NextCommitNumber=$((${LastCommit:-0}+1))
 
+# Space the templates' code. A file it cannot space is reported and left as it is.
+python3 "$(dirname "$0")/restyle.py"
+
 git add .
 git tag -l | xargs git tag -d
 # With nothing to commit there is no new number, so no tag is made or moved.

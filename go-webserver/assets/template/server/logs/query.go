@@ -53,8 +53,8 @@ type term struct {
 }
 
 var queryKeys = map[string]bool{
-	"kind": true , "level": true , "user": true , "status": true , "method": true ,
-	"path": true , "ip": true , "action": true , "screen": true ,
+	"kind": true , "level": true , "user": true , "status": true , "method": true,
+	"path": true , "ip": true , "action": true , "screen": true,
 }
 
 // ParseQuery never fails: anything it does not understand is free text.

@@ -64,6 +64,10 @@ screen.
   - sign-in (`/api/login*`, `/api/join/*`), `/api/ready`, the API and MCP
     references, `/api/logs/events`, and `/api/live` (live reload of the
     frontend's own files, which holds no data)
+  - `/api/changes`, so the owner's screens hear of changes: a control session
+    hears only what is published for control (the `jobs` topic is), never an
+    instance's topics
+  - `/metrics`, for a control API key: its numbers are the container's
   - `/api/owner/*`, including the container-level screens of INST-28
   - the page shell and static files
 

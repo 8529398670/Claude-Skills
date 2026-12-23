@@ -495,15 +495,15 @@ def input_schema( handler: Any ) -> dict[ str , Any ]:
     return declared.input.arguments_schema( Schemas() )
 
 
-def decode_arguments( handler: Any , args: Any ) -> tuple[ Any , str , bool ]:
-    """decode for an MCP tool: the arguments object, checked the way the
+def decode_arguments( handler: Any , args: Any ) -> tuple[ Any , str , str , bool ]:
+    """decode_field for an MCP tool: the arguments object, checked the way the
     route checks a request."""
     declared = declared_of( handler )
     if declared is None:
-        return None , "no such route" , True
+        return None , "no such route" , "" , True
     if args is None:
         args = {}
     if not isinstance( args , dict ):
-        return None , "malformed request body" , True
-    return declared.input.decode( dict( args ) , strict_places=True )
+        return None , "malformed request body" , "" , True
+    return declared.input.decode_field( dict( args ) , strict_places=True )
 

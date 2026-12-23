@@ -166,7 +166,7 @@ docker run --rm --user 0:0 -v "${CONFIG_FILE}:/config.yaml" -v "${SECRET_FILE}:/
   --entrypoint sh "$IMAGE_ID" -c "chgrp ${APP_GID} /config.yaml /secret.key && chmod 660 /config.yaml && chmod 640 /secret.key" >/dev/null 2>&1 || true
 
 if ! docker run --rm --user "${APP_UID}:${APP_GID}" -v "${CONFIG_FILE}:/config.yaml:ro" -v "${SECRET_FILE}:/secret.key:ro" \
-     --entrypoint sh "$IMAGE_ID" -c 'test -r /config.yaml && test -r /secret.key' >/dev/null 2>&1; then
+     --entrypoint sh "$IMAGE_ID" -c 'cat /config.yaml /secret.key' >/dev/null 2>&1; then
   echo "" >&2
   echo "ERROR: the container runs as uid ${APP_UID}, which cannot read" >&2
   echo "       ${CONFIG_FILE} and ${SECRET_FILE}" >&2
@@ -193,7 +193,7 @@ fi
 # A bind mount ignores the image's own ownership: /app/data is chowned to "app"
 # at build time, but mounting a host directory over it replaces that with
 # whatever the host says. Get this wrong and the container starts, fails to
-# create app.db, and crash-loops on "permission denied" -- a slow thing to
+# create control.db, and crash-loops on "permission denied" -- a slow thing to
 # diagnose from the outside, so it is worth settling here.
 #
 # The marker is written twice, and either may fail. After a first run on Linux
@@ -249,7 +249,17 @@ if command -v lsof >/dev/null 2>&1; then
   # lsof exits 1 when nothing is listening -- the usual case -- and under
   # pipefail that failure would end this script silently, before it starts
   # the container. An empty answer is the one we want, so swallow it.
-  PORT_PID="$( lsof -nP -iTCP:"$docker_host_port" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true )"
+  #
+  # Docker in a VM (Docker Desktop, Colima) closes the host port a moment after
+  # the container has gone, so give our own port up to 15 seconds to come free.
+  PORT_WAIT=0
+  [ -n "$EXISTING" ] && PORT_WAIT=15
+  while true; do
+    PORT_PID="$( lsof -nP -iTCP:"$docker_host_port" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true )"
+    if [ -z "$PORT_PID" ] || [ "$PORT_WAIT" -eq 0 ]; then break; fi
+    PORT_WAIT=$(( PORT_WAIT - 1 ))
+    sleep 1
+  done
   if [ -n "$PORT_PID" ]; then
     PORT_OWNER="$( ps -p "$PORT_PID" -o command= 2>/dev/null | awk '{ n = split( $1 , part , "/" ); $1 = part[ n ]; print }' | cut -c1-100 )"
     OTHER_CONTAINER="$( docker ps --filter "publish=${docker_host_port}" --format '{{.Names}}' | head -n 1 )"

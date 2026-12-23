@@ -32,8 +32,8 @@ func SetUserPin( store *db.Store , user_id uint64 , pin string ) ( err error ) {
 		}
 		if hash , err = encryption.BcryptHash( pin ); err != nil { return }
 	}
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			if item.( *User ).IsSeat() && hash != "" {
 				mutate_err = ErrOwnerSeat

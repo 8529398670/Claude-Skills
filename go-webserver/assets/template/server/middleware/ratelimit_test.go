@@ -19,7 +19,12 @@ import (
 // are separate, and no spelling of a path gets around either.
 
 func limitedApp( general int , sign_in int ) ( app *fiber.App ) {
-	cfg := &config.Config{ RateLimitMax: general , RateLimitSignInMax: sign_in , RateLimitWindow: time.Minute }
+	app = limitedAppFor( general , sign_in , time.Minute )
+	return
+}
+
+func limitedAppFor( general int , sign_in int , window time.Duration ) ( app *fiber.App ) {
+	cfg := &config.Config{ RateLimitMax: general , RateLimitSignInMax: sign_in , RateLimitWindow: window }
 	cfg.RateLimitUploadMax = 3 // feature:files
 	settings := config.NewHolder( cfg )
 	app = fiber.New()
@@ -72,6 +77,26 @@ func TestPiecesOfAnUploadHaveTheirOwnBudget( t *testing.T ) {
 	if code := status( t , app , http.MethodPost , "/api/files/abc/finish" ); code != 429 { t.Fatalf( "general budget: %d" , code ) }
 }
 // <<< feature:files
+
+// The window slides (HTTP-16): a budget spent at the end of one window is not
+// whole again the moment the next one starts.
+func TestTheBudgetIsNotWholeAgainAtTheWindowsEdge( t *testing.T ) {
+	const budget = 20
+	const window = 4 * time.Second
+	app := limitedAppFor( budget , budget , window )
+	started := time.Now()
+	if code := status( t , app , http.MethodGet , "/api/me" ); code != 200 { t.Fatalf( "first call: %d" , code ) }
+	time.Sleep( window - 1500 * time.Millisecond )
+	for count := 1; count < budget; count++ {
+		if code := status( t , app , http.MethodGet , "/api/me" ); code != 200 { t.Fatalf( "call %d: %d" , count , code ) }
+	}
+	time.Sleep( time.Until( started.Add( window + 200 * time.Millisecond ) ) )
+	passed := 0
+	for count := 0; count < budget; count++ {
+		if status( t , app , http.MethodGet , "/api/me" ) == 200 { passed++ }
+	}
+	if passed > budget / 2 { t.Fatalf( "%d of %d passed just past the window's edge" , passed , budget ) }
+}
 
 func TestTheBudgetsAreSeparate( t *testing.T ) {
 	app := limitedApp( 3 , 2 )

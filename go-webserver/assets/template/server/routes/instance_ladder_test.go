@@ -180,10 +180,10 @@ func TestContainerPowersAreTheOwnersAlone( t *testing.T ) {
 	adam , _ := models.CreateUser( store , "Adam" , models.RoleAdmin )
 	iid := store.Scope()
 	container := []string{
-		"/api/owner/instances" , "/api/owner/instances/" + iid + "/accounts" , "/api/owner/storage" ,
-		"/api/owner/settings" , // feature:settings
-		"/api/owner/webhooks" , // feature:webhooks
-		"/api/owner/portal" , // feature:api_keys
+		"/api/owner/instances" , "/api/owner/instances/" + iid + "/accounts" , "/api/owner/storage",
+		"/api/owner/settings", // feature:settings
+		"/api/owner/webhooks", // feature:webhooks
+		"/api/owner/portal", // feature:api_keys
 	}
 	for _ , actor := range []*models.User{ pia , adam } {
 		client := &browser{ fixture: fixture , cookie: sessionCookie( t , store , fixture.cfg , actor.ID ) }
@@ -195,8 +195,8 @@ func TestContainerPowersAreTheOwnersAlone( t *testing.T ) {
 		if actor == adam && status != fiber.StatusNotFound { t.Errorf( "an admin read the log: %d" , status ) }
 		// <<< feature:logs
 		for _ , path := range []string{
-			"/api/owner/logs/prune" , // feature:logs
-			"/api/owner/instances/" + iid + "/export" ,
+			"/api/owner/logs/prune", // feature:logs
+			"/api/owner/instances/" + iid + "/export",
 		} {
 			if status , _ := send( t , client , path , fiber.Map{} ); status != fiber.StatusNotFound { t.Errorf( "%s POST %s: %d" , actor.DisplayName , path , status ) }
 		}

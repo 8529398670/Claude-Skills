@@ -129,7 +129,7 @@ def create_mirror( request: Request , body: CreateMirror ) -> MirrorReply:
     "GET /api/admin/mirrors" , summary="Mirrors between accounts" , tag="Admin" , role=ADMIN ,
     description="Every mirror, or with user_id only those that account is on, with each one's last sync, its "
     "report and any error." ,
-    mcp="admin_list_mirrors" ,  # feature:mcp
+    mcp="admin_list_mirrors" , read_only=True ,  # feature:mcp
 )
 def list_mirrors( request: Request , body: ListMirrors ) -> MirrorsReply:
     """Every mirror, or one account's."""

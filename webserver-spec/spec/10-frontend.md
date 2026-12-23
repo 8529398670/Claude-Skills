@@ -101,10 +101,12 @@ How to build screens that keep these rules (hard rules in full, layout, helpers,
 - **UI-11** After each change of screen the page MUST: toggle `view-active` on
   the sections and `active` plus `aria-current="page"` on the links; scroll to
   the card a path names, or to the top; set the tab title from `nav.page_title`
-  (`{screen}` is the screen heading, `{app}` is `app.title`); move focus to the
-  screen's `<h2>` except on first load; send the activity log a `nav` event
+  (`{screen}` is the text of the screen's sidebar link, `{app}` is `app.title`)
+  and the section's `aria-label` from the same text; move focus to the section
+  except on first load; send the activity log a `nav` event
   (UI-41); and dispatch a `nav` event on `window` with `detail.screen`. Moving
-  between screens is not an undo step.
+  between screens is not an undo step. A screen MUST NOT open with a heading
+  that names it: the sidebar already does.
 - **UI-12** Feature switches the server reports in `/api/me` are authoritative
   for what shows: a screen whose feature is off stays hidden and its sidebar link
   with it. The same checks run again on the server for every call.
@@ -213,6 +215,12 @@ How to build screens that keep these rules (hard rules in full, layout, helpers,
   (public, `Cache-Control: no-store`, the whole tree as JSON). The file is read
   once, at start; changing it takes a restart. `I18n.load` fetches it; `I18n.get`
   resolves a dotted key and returns `""` for anything missing or not a string.
+  It is a plain YAML mapping; an empty file is `{}`, and any other top level
+  stops the start. The template's own copy has some keys twice, under
+  `# feature:x` and `# feature:!x` marks. Those are for the scaffolder, which
+  keeps one of the two (`!x` is the text for an app built without `x`), so the
+  file an app has never repeats a key and a strict parser reads it. A feature
+  that is switched off, not cut, keeps the text of the feature.
 - **UI-30** In the markup, `data-i18n="a.b"` replaces an element's text with
   `textContent`; a missing or empty key hides the element (`hidden`). `i18n`
   never un-hides: elements shown or hidden by state stay under the script's
@@ -458,7 +466,7 @@ How to build screens that keep these rules (hard rules in full, layout, helpers,
   rest are checked by eye at 375, 1440 and 1920 px.
 - **UI-56** Every screen MUST work by keyboard and be announced: skip link,
   `aria-label`s from language keys (`data-i18n-attr`), focus moved to the
-  heading on a screen change (UI-11), `role="status"` on banners.
+  screen on a screen change (UI-11), `role="status"` on banners.
 
 ### Brand, About, announcement
 

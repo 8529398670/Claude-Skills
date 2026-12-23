@@ -169,7 +169,7 @@ def revoke_my_view_link( request: Request , body: RevokeMyViewLink ) -> RevokeVi
     errors=( 404 , ) ,
     description="The account's view links, newest first, with what each allows and whether it still opens "
     "the account. Revoked and expired ones stay listed for 30 days." ,
-    mcp="admin_list_view_links" ,  # feature:mcp
+    mcp="admin_list_view_links" , read_only=True ,  # feature:mcp
 )
 def list_user_view_links( request: Request , body: UserIDPath ) -> ViewLinksReply:
     """An account's view links, for an admin."""

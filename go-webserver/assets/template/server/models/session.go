@@ -185,8 +185,8 @@ func RecordSessionDevice( store *db.Store , credential string , ip string , user
 	session_id , _ , ok := splitCredential( store , credential )
 	if ok == false { return }
 	now := time.Now().UTC()
-	store.UpdateValue( db.BucketSessions , []byte( session_id ) ,
-		func() any { return &Session{} } ,
+	store.UpdateValue( db.BucketSessions , []byte( session_id ),
+		func() any { return &Session{} },
 		func( item any ) ( mutate_err error ) {
 			session := item.( *Session )
 			session.IP = ip
@@ -228,8 +228,8 @@ func TouchSession( store *db.Store , session *Session , ttl time.Duration , max_
 		return
 	}
 	expires := sessionExpiry( session , now , ttl , max_age )
-	update_err := store.UpdateValue( db.BucketSessions , []byte( session.ID ) ,
-		func() any { return &Session{} } ,
+	update_err := store.UpdateValue( db.BucketSessions , []byte( session.ID ),
+		func() any { return &Session{} },
 		func( item any ) ( mutate_err error ) {
 			stored := item.( *Session )
 			stored.LastSeenAt = &now
@@ -248,8 +248,8 @@ func TouchSession( store *db.Store , session *Session , ttl time.Duration , max_
 func ListSessionsForUser( store *db.Store , user_id uint64 ) ( sessions []*Session , err error ) {
 	sessions = []*Session{}
 	now := time.Now().UTC()
-	err = store.ForEach( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	err = store.ForEach( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			stored := item.( *Session )
 			if stored.UserID == user_id && now.After( stored.ExpiresAt ) == false {
@@ -280,8 +280,8 @@ func ValidSessionLabel( label string ) ( result bool ) {
 // when not nil, is the label the caller believes is stored, as in RenameUser: a
 // *RenameConflictError if it is not.
 func LabelSession( store *db.Store , user_id uint64 , session_id string , label string , expect *string ) ( err error ) {
-	err = store.UpdateValue( db.BucketSessions , []byte( session_id ) ,
-		func() any { return &Session{} } ,
+	err = store.UpdateValue( db.BucketSessions , []byte( session_id ),
+		func() any { return &Session{} },
 		func( item any ) ( mutate_err error ) {
 			session := item.( *Session )
 			if session.UserID != user_id {
@@ -330,8 +330,8 @@ func RevokeSessionAs( store *db.Store , user_id uint64 , actor_id uint64 , sessi
 // >>> feature:sessions
 // RevokeOtherSessions ends every session an account holds but keep_session_id.
 func RevokeOtherSessions( store *db.Store , user_id uint64 , keep_session_id string ) ( removed int , err error ) {
-	removed , err = store.DeleteWhere( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	removed , err = store.DeleteWhere( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			return item.( *Session ).UserID == user_id && string( key ) != keep_session_id
 		} )
@@ -353,8 +353,8 @@ func DestroySession( store *db.Store , credential string ) ( err error ) {
 // redeemed at the same moment either lands before (and its session is
 // deleted here) or after (and sees the change).
 func destroySessionsForUser( tx *db.Tx , user_id uint64 ) ( removed int , err error ) {
-	removed , err = tx.DeleteWhere( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	removed , err = tx.DeleteWhere( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			return item.( *Session ).UserID == user_id
 		} )
@@ -364,8 +364,8 @@ func destroySessionsForUser( tx *db.Tx , user_id uint64 ) ( removed int , err er
 // destroyOtherSessionsForUser is destroySessionsForUser keeping one session:
 // the one the account is using to make the change.
 func destroyOtherSessionsForUser( tx *db.Tx , user_id uint64 , keep_session_id string ) ( removed int , err error ) {
-	removed , err = tx.DeleteWhere( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	removed , err = tx.DeleteWhere( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			return item.( *Session ).UserID == user_id && string( key ) != keep_session_id
 		} )
@@ -379,8 +379,8 @@ func destroyOtherSessionsForUser( tx *db.Tx , user_id uint64 , keep_session_id s
 // transaction per row would stall every request handler waiting to write.
 func PurgeExpiredSessions( store *db.Store ) ( removed int , err error ) {
 	now := time.Now().UTC()
-	removed , err = store.DeleteWhere( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	removed , err = store.DeleteWhere( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			return now.After( item.( *Session ).ExpiresAt )
 		} )

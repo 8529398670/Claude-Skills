@@ -63,11 +63,11 @@ var (
 // that are not the public internet. The Python template has the same list, and
 // webhook_cases.json holds both to it.
 var blockedPrefixes = parsePrefixes(
-	"0.0.0.0/8" , "10.0.0.0/8" , "100.64.0.0/10" , "127.0.0.0/8" , "169.254.0.0/16" ,
-	"172.16.0.0/12" , "192.0.0.0/24" , "192.0.2.0/24" , "192.168.0.0/16" , "198.18.0.0/15" ,
-	"198.51.100.0/24" , "203.0.113.0/24" , "224.0.0.0/4" , "240.0.0.0/4" ,
-	"::/128" , "::1/128" , "64:ff9b::/96" , "100::/64" , "2001:db8::/32" , "2002::/16" ,
-	"fc00::/7" , "fe80::/10" , "ff00::/8" ,
+	"0.0.0.0/8" , "10.0.0.0/8" , "100.64.0.0/10" , "127.0.0.0/8" , "169.254.0.0/16",
+	"172.16.0.0/12" , "192.0.0.0/24" , "192.0.2.0/24" , "192.168.0.0/16" , "198.18.0.0/15",
+	"198.51.100.0/24" , "203.0.113.0/24" , "224.0.0.0/4" , "240.0.0.0/4",
+	"::/128" , "::1/128" , "64:ff9b::/96" , "100::/64" , "2001:db8::/32" , "2002::/16",
+	"fc00::/7" , "fe80::/10" , "ff00::/8",
 )
 
 func parsePrefixes( values ...string ) ( prefixes []netip.Prefix ) {
@@ -161,6 +161,23 @@ func ( dispatcher *Dispatcher ) EmitAs( store *db.Store , actor map[string]any ,
 	}
 	if queued > 0 {
 		dispatcher.nudge()
+	}
+}
+
+// JobFailed queues job.failed in each instance the job failed in (spec
+// JOB-4). A failure in control has the log entry only, since webhooks live in
+// instances. The webhooks job's own failure queues nothing: that would be a
+// delivery about being unable to deliver.
+func ( dispatcher *Dispatcher ) JobFailed( name string , instance_ids []string ) {
+	if dispatcher == nil || name == JobName { return }
+	for _ , iid := range instance_ids {
+		store , release , err := dispatcher.instances.Acquire( iid )
+		if err != nil {
+			log.Printf( "[webhooks] could not say that %s failed in %s: %v" , name , iid , err )
+			continue
+		}
+		dispatcher.Emit( store , models.EventJobFailed , map[string]any{ "job": name } )
+		release()
 	}
 }
 

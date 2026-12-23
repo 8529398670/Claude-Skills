@@ -239,7 +239,7 @@ class RotateTest( unittest.TestCase ):
                 new_key = config_secret.generate_secret()
                 rotate.stage( d.cfg , new_key )
                 config_secret.write_secret( d.cfg.secret_file.with_name( "secret.key.next" ) , new_key )
-                config_secret.mark_rotation( d.cfg.app_dir )
+                config_secret.mark_rotation( d.cfg.app_dir , d.cfg.secret_key , new_key )
                 stop( d )
                 self.assertEqual( d.assert_whole( self ).secret_key , new_key )
 
@@ -266,7 +266,7 @@ class RotateTest( unittest.TestCase ):
         new_key = config_secret.generate_secret()
         rotate.stage( d.cfg , new_key )
         config_secret.write_secret( d.cfg.secret_file.with_name( "secret.key.next" ) , new_key )
-        config_secret.mark_rotation( d.cfg.app_dir )
+        config_secret.mark_rotation( d.cfg.app_dir , d.cfg.secret_key , new_key )
         wal = path.with_name( "app.db-wal" )
         self.assertTrue( wal.exists() )
         leftover = wal.read_bytes()
@@ -296,6 +296,28 @@ class RotateTest( unittest.TestCase ):
         self.assertEqual( cfg.secret_key , new_key )
         with self.assertRaisesRegex( rotate.RotateError , "already in use" ):
             rotate.run( cfg , new_key_file=str( key_file ) )
+
+    def test_a_pending_rotation_takes_only_its_own_key( self ) -> None:
+        d = Deployment( self )
+        new_key , other_key = config_secret.generate_secret() , config_secret.generate_secret()
+        key_file , other_file = d.root / "next.key" , d.root / "other.key"
+        key_file.write_text( new_key + "\n" )
+        other_file.write_text( other_key + "\n" )
+        rotate.run( d.cfg , new_key_file=str( key_file ) )
+        self.assertEqual( config_secret.pending_fingerprint( d.cfg.app_dir ) , encryption.key_fingerprint( new_key ) )
+        with self.assertRaisesRegex( rotate.RotateError , "another key" ):
+            rotate.run( d.cfg , new_key_file=str( other_file ) )
+        with self.assertRaisesRegex( rotate.RotateError , "cut short" ):
+            rotate.run( d.cfg )
+
+        # Whoever started it still holds the key, so a start neither clears the
+        # marker nor serves.
+        waiting = config.load_path( d.path , True )
+        self.assertTrue( waiting.rotation_pending )
+        self.assertTrue( config_secret.rotation_pending( d.cfg.app_dir ) )
+
+        d.cfg.secret_file.write_text( new_key + "\n" )
+        self.assertEqual( d.assert_whole( self ).secret_key , new_key )
 
     def test_a_backup_from_before_a_rotation_restores_with_the_retired_key( self ) -> None:
         d = Deployment( self )

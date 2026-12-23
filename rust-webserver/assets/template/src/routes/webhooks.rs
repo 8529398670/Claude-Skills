@@ -1,24 +1,24 @@
 // whole-file feature:webhooks
-use macros::{route, schema};
-use serde_json::{Value, json};
+use macros::{ route , schema };
+use serde_json::{ Value , json };
 
-use super::paging::{self, Page, SortKey};
+use super::paging::{ self , Page , SortKey };
 use super::types::*;
-use crate::errors::{Result, conflict};
+use crate::errors::{ Result , conflict };
 use crate::http::Ctx;
 use crate::logs::Kind; // feature:logs
-use crate::models::webhooks::{self, DeliveryView, Settings, WebhookView};
+use crate::models::webhooks::{ self , DeliveryView , Settings , WebhookView };
 use crate::time::Time;
 
-fn settings(c: &Ctx) -> Settings {
+fn settings( c: &Ctx ) -> Settings {
     let config = &c.config().webhooks;
     Settings {
-        timeout_seconds: config.timeout_seconds.max(1) as u64,
+        timeout_seconds: config.timeout_seconds.max( 1 ) as u64,
         allow_private_targets: config.allow_private_targets,
     }
 }
 
-fn row(view: WebhookView) -> Webhook {
+fn row( view: WebhookView ) -> Webhook {
     Webhook {
         created_at: view.created_at,
         enabled: view.enabled,
@@ -29,15 +29,15 @@ fn row(view: WebhookView) -> Webhook {
     }
 }
 
-fn delivery(view: DeliveryView) -> WebhookDelivery {
+fn delivery( view: DeliveryView ) -> WebhookDelivery {
     WebhookDelivery {
-        attempts: u64::from(view.attempts),
+        attempts: u64::from( view.attempts ),
         created_at: view.created_at,
         event: view.event,
         finished_at: view.finished_at,
         id: view.id,
         last_error: view.last_error,
-        last_status: view.last_status.map(u64::from),
+        last_status: view.last_status.map( u64::from ),
         next_attempt_at: view.next_attempt_at,
         status: view.status,
     }
@@ -45,25 +45,25 @@ fn delivery(view: DeliveryView) -> WebhookDelivery {
 
 /// Writes down what the owner did to an endpoint. Never the url, which can
 /// hold a token of its own.
-#[allow(unused_variables)]
-fn note(c: &Ctx, message: &str, detail: Value) {
+#[allow( unused_variables )]
+fn note( c: &Ctx , message: &str , detail: Value ) {
     // >>> feature:logs
-    c.audit(Kind::Admin, message, detail);
+    c.audit( Kind::Admin , message , detail );
     // <<< feature:logs
 }
 
 #[schema]
 pub struct ListWebhooksIn {
-    #[field(flatten)]
+    #[field( flatten )]
     pub page: Page,
     /// Keep webhooks whose name or address contains this, in any case.
-    #[field(query)]
+    #[field( query )]
     pub q: Option<String>,
     /// Field to sort the whole list by. Rows without it go last.
-    #[field(query, one_of = ["name", "url", "enabled"])]
+    #[field( query , one_of = [ "name" , "url" , "enabled" ] )]
     pub sort: Option<String>,
     /// Default asc.
-    #[field(query, one_of = ["asc", "desc"], error = "dir must be asc or desc")]
+    #[field( query , one_of = [ "asc" , "desc" ] , error = "dir must be asc or desc" )]
     pub dir: Option<String>,
 }
 
@@ -83,20 +83,20 @@ pub struct ListWebhooksOut {
     role = OWNER,
     feature = "webhooks",
 )]
-fn list_webhooks(c: &Ctx, input: ListWebhooksIn) -> Result<ListWebhooksOut> {
-    let hooks = c.store()?.read(webhooks::list)?;
-    let mut rows: Vec<Webhook> = hooks.iter().map(|hook| row(hook.view())).collect();
-    rows.retain(|row| paging::contains(input.q.as_deref(), &[&row.name, &row.url]));
+fn list_webhooks( c: &Ctx , input: ListWebhooksIn ) -> Result<ListWebhooksOut> {
+    let hooks = c.store()?.read( webhooks::list )?;
+    let mut rows: Vec<Webhook> = hooks.iter().map( |hook| row( hook.view() ) ).collect();
+    rows.retain( |row| paging::contains( input.q.as_deref() , &[ &row.name , &row.url ] ) );
     match input.sort.as_deref() {
-        None => rows.sort_by(|a, b| a.created_at.cmp(&b.created_at)),
-        Some(by) => paging::sort_rows(&mut rows, input.dir.as_deref(), |row| match by {
-            "url" => SortKey::text(&row.url),
-            "enabled" => SortKey::Number(f64::from(u8::from(row.enabled))),
-            _ => SortKey::text(&row.name),
-        }),
+        None => rows.sort_by( |a , b| a.created_at.cmp( &b.created_at ) ),
+        Some( by ) => paging::sort_rows( &mut rows , input.dir.as_deref() , |row| match by {
+            "url" => SortKey::text( &row.url ),
+            "enabled" => SortKey::Number( f64::from( u8::from( row.enabled ) ) ),
+            _ => SortKey::text( &row.name ),
+        } ),
     }
-    let cut = input.page.cut(rows);
-    Ok(ListWebhooksOut { next: cut.next, total: cut.total, webhooks: cut.rows })
+    let cut = input.page.cut( rows );
+    Ok( ListWebhooksOut { next: cut.next , total: cut.total , webhooks: cut.rows } )
 }
 
 #[schema]
@@ -141,15 +141,15 @@ pub struct CreateWebhookOut {
     feature = "webhooks",
     status = 201,
 )]
-fn create_webhook(c: &Ctx, input: CreateWebhookIn) -> Result<CreateWebhookOut> {
+fn create_webhook( c: &Ctx , input: CreateWebhookIn ) -> Result<CreateWebhookOut> {
     let by = c.actor()?.by();
-    let settings = settings(c);
+    let settings = settings( c );
     let made = c
         .store()?
-        .write(|tx| webhooks::create(tx, &settings, &by, &input.name, &input.url, &input.events))?;
-    note(c, "webhook created", json!({"webhook_id": made.webhook.id, "name": made.webhook.name}));
-    let hook = row(made.webhook);
-    Ok(CreateWebhookOut {
+        .write( |tx| webhooks::create( tx , &settings , &by , &input.name , &input.url , &input.events ) )?;
+    note( c , "webhook created" , json!( { "webhook_id": made.webhook.id , "name": made.webhook.name } ) );
+    let hook = row( made.webhook );
+    Ok( CreateWebhookOut {
         created_at: hook.created_at,
         enabled: hook.enabled,
         events: hook.events,
@@ -157,7 +157,7 @@ fn create_webhook(c: &Ctx, input: CreateWebhookIn) -> Result<CreateWebhookOut> {
         name: hook.name,
         secret: made.secret,
         url: hook.url,
-    })
+    } )
 }
 
 #[schema]
@@ -173,16 +173,16 @@ pub struct ListWebhookEventsOut {
     role = OWNER,
     feature = "webhooks",
 )]
-fn list_webhook_events(_c: &Ctx) -> Result<ListWebhookEventsOut> {
-    Ok(ListWebhookEventsOut {
-        events: webhooks::event::ALL.iter().map(|name| name.to_string()).collect(),
-    })
+fn list_webhook_events( _c: &Ctx ) -> Result<ListWebhookEventsOut> {
+    Ok( ListWebhookEventsOut {
+        events: webhooks::event::ALL.iter().map( |name| name.to_string() ).collect(),
+    } )
 }
 
 #[schema]
 pub struct DeleteWebhookIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
 }
 
@@ -199,23 +199,23 @@ pub struct DeleteWebhookOut {
     role = OWNER,
     feature = "webhooks",
 )]
-fn delete_webhook(c: &Ctx, input: DeleteWebhookIn) -> Result<DeleteWebhookOut> {
+fn delete_webhook( c: &Ctx , input: DeleteWebhookIn ) -> Result<DeleteWebhookOut> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| webhooks::delete(tx, &by, &input.webhook_id))?;
-    note(c, "webhook deleted", json!({"webhook_id": input.webhook_id}));
-    Ok(DeleteWebhookOut { ok: true })
+    c.store()?.write( |tx| webhooks::delete( tx , &by , &input.webhook_id ) )?;
+    note( c , "webhook deleted" , json!( { "webhook_id": input.webhook_id } ) );
+    Ok( DeleteWebhookOut { ok: true } )
 }
 
 #[schema]
 pub struct ListWebhookDeliveriesIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
     /// Rows to return. Default 200.
-    #[field(query, default = 200, minimum = 1, maximum = 1000, error = "limit must be 1-1000")]
+    #[field( query , default = 200 , minimum = 1 , maximum = 1000 , error = "limit must be 1-1000" )]
     pub limit: u64,
     /// Rows to skip: the next value of the previous page.
-    #[field(query, minimum = 0, error = "offset must be 0 or more")]
+    #[field( query , minimum = 0 , error = "offset must be 0 or more" )]
     pub offset: Option<u64>,
 }
 
@@ -239,24 +239,24 @@ fn list_webhook_deliveries(
     c: &Ctx,
     input: ListWebhookDeliveriesIn,
 ) -> Result<ListWebhookDeliveriesOut> {
-    let offset = input.offset.unwrap_or(0) as usize;
+    let offset = input.offset.unwrap_or( 0 ) as usize;
     let page = c
         .store()?
-        .read(|tx| webhooks::deliveries(tx, &input.webhook_id, input.limit as usize, offset))?;
-    Ok(ListWebhookDeliveriesOut {
-        deliveries: page.rows.into_iter().map(delivery).collect(),
-        next: page.next.map(|next| next as u64),
+        .read( |tx| webhooks::deliveries( tx , &input.webhook_id , input.limit as usize , offset ) )?;
+    Ok( ListWebhookDeliveriesOut {
+        deliveries: page.rows.into_iter().map( delivery ).collect(),
+        next: page.next.map( |next| next as u64 ),
         total: page.total as u64,
-    })
+    } )
 }
 
 #[schema]
 pub struct ResendWebhookDeliveryIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
     /// The delivery's id, from GET /api/owner/webhooks/{webhook_id}/deliveries.
-    #[field(path)]
+    #[field( path )]
     pub delivery_id: String,
 }
 
@@ -274,26 +274,26 @@ pub struct ResendWebhookDeliveryOut {
     role = OWNER,
     feature = "webhooks",
     status = 202,
-    errors = [401, 409],
+    errors = [ 401 , 409 ],
 )]
 fn resend_webhook_delivery(
     c: &Ctx,
     input: ResendWebhookDeliveryIn,
 ) -> Result<ResendWebhookDeliveryOut> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| webhooks::resend(tx, &by, &input.webhook_id, &input.delivery_id))?;
+    c.store()?.write( |tx| webhooks::resend( tx , &by , &input.webhook_id , &input.delivery_id ) )?;
     note(
         c,
         "webhook delivery resent",
-        json!({"webhook_id": input.webhook_id, "delivery_id": input.delivery_id}),
+        json!( { "webhook_id": input.webhook_id , "delivery_id": input.delivery_id } ),
     );
-    Ok(ResendWebhookDeliveryOut { ok: true })
+    Ok( ResendWebhookDeliveryOut { ok: true } )
 }
 
 #[schema]
 pub struct SetWebhookEnabledIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
     pub enabled: bool,
 }
@@ -311,29 +311,29 @@ pub struct SetWebhookEnabledOut {
     role = OWNER,
     feature = "webhooks",
 )]
-fn set_webhook_enabled(c: &Ctx, input: SetWebhookEnabledIn) -> Result<SetWebhookEnabledOut> {
+fn set_webhook_enabled( c: &Ctx , input: SetWebhookEnabledIn ) -> Result<SetWebhookEnabledOut> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| {
-        webhooks::set_enabled_for(tx, &by, &input.webhook_id, input.enabled).map(|_| ())
-    })?;
+    c.store()?.write( |tx| {
+        webhooks::set_enabled_for( tx , &by , &input.webhook_id , input.enabled ).map( |_| () )
+    } )?;
     note(
         c,
         "webhook enabled set",
-        json!({"webhook_id": input.webhook_id, "enabled": input.enabled}),
+        json!( { "webhook_id": input.webhook_id , "enabled": input.enabled } ),
     );
-    Ok(SetWebhookEnabledOut { ok: true })
+    Ok( SetWebhookEnabledOut { ok: true } )
 }
 
 #[schema]
 pub struct RenameWebhookIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
     /// The name you think it has. Answers 409 if it has another.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub expect: Option<String>,
     /// 1-80 characters.
-    #[field(min_length = 1, max_length = 80, error = "name must be 1-80 characters")]
+    #[field( min_length = 1 , max_length = 80 , error = "name must be 1-80 characters" )]
     pub name: String,
 }
 
@@ -350,21 +350,21 @@ pub struct RenameWebhookOut {
     access = SESSION_ONLY,
     role = OWNER,
     feature = "webhooks",
-    errors = [409],
+    errors = [ 409 ],
 )]
-fn rename_webhook(c: &Ctx, input: RenameWebhookIn) -> Result<RenameWebhookOut> {
+fn rename_webhook( c: &Ctx , input: RenameWebhookIn ) -> Result<RenameWebhookOut> {
     let by = c.actor()?.by();
-    let hook = c.store()?.write(|tx| {
-        webhooks::rename(tx, &by, &input.webhook_id, &input.name, input.expect.as_deref())
-    })?;
-    note(c, "webhook renamed", json!({"webhook_id": hook.id, "name": hook.name}));
-    Ok(RenameWebhookOut { name: hook.name, ok: true })
+    let hook = c.store()?.write( |tx| {
+        webhooks::rename( tx , &by , &input.webhook_id , &input.name , input.expect.as_deref() )
+    } )?;
+    note( c , "webhook renamed" , json!( { "webhook_id": hook.id , "name": hook.name } ) );
+    Ok( RenameWebhookOut { name: hook.name , ok: true } )
 }
 
 #[schema]
 pub struct RestoreWebhookIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
 }
 
@@ -375,19 +375,19 @@ pub struct RestoreWebhookIn {
     access = SESSION_ONLY,
     role = OWNER,
     feature = "webhooks",
-    errors = [409],
+    errors = [ 409 ],
 )]
-fn restore_webhook(c: &Ctx, input: RestoreWebhookIn) -> Result<Webhook> {
+fn restore_webhook( c: &Ctx , input: RestoreWebhookIn ) -> Result<Webhook> {
     let by = c.actor()?.by();
-    let hook = c.store()?.write(|tx| webhooks::restore(tx, &by, &input.webhook_id))?;
-    note(c, "webhook restored", json!({"webhook_id": hook.id}));
-    Ok(row(hook.view()))
+    let hook = c.store()?.write( |tx| webhooks::restore( tx , &by , &input.webhook_id ) )?;
+    note( c , "webhook restored" , json!( { "webhook_id": hook.id } ) );
+    Ok( row( hook.view() ) )
 }
 
 #[schema]
 pub struct RotateWebhookSecretIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
 }
 
@@ -405,11 +405,11 @@ pub struct RotateWebhookSecretOut {
     role = OWNER,
     feature = "webhooks",
 )]
-fn rotate_webhook_secret(c: &Ctx, input: RotateWebhookSecretIn) -> Result<RotateWebhookSecretOut> {
+fn rotate_webhook_secret( c: &Ctx , input: RotateWebhookSecretIn ) -> Result<RotateWebhookSecretOut> {
     let by = c.actor()?.by();
-    let made = c.store()?.write(|tx| webhooks::rotate_secret(tx, &by, &input.webhook_id))?;
-    note(c, "webhook secret rotated", json!({"webhook_id": input.webhook_id}));
-    Ok(RotateWebhookSecretOut { secret: made.secret })
+    let made = c.store()?.write( |tx| webhooks::rotate_secret( tx , &by , &input.webhook_id ) )?;
+    note( c , "webhook secret rotated" , json!( { "webhook_id": input.webhook_id } ) );
+    Ok( RotateWebhookSecretOut { secret: made.secret } )
 }
 
 #[schema]
@@ -427,7 +427,7 @@ pub struct SetWebhookTargetExpect {
 #[schema]
 pub struct SetWebhookTargetIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
     #[field(
         min_items = 1,
@@ -435,7 +435,7 @@ pub struct SetWebhookTargetIn {
     )]
     pub events: Vec<String>,
     /// What you think it has now. Answers 409 if it has something else.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub expect: Option<SetWebhookTargetExpect>,
     /// Checked like a new webhook's.
     #[field(
@@ -458,33 +458,33 @@ pub struct SetWebhookTargetOut {
     access = SESSION_ONLY,
     role = OWNER,
     feature = "webhooks",
-    errors = [409],
+    errors = [ 409 ],
 )]
-fn set_webhook_target(c: &Ctx, input: SetWebhookTargetIn) -> Result<SetWebhookTargetOut> {
+fn set_webhook_target( c: &Ctx , input: SetWebhookTargetIn ) -> Result<SetWebhookTargetOut> {
     let by = c.actor()?.by();
-    let settings = settings(c);
+    let settings = settings( c );
     let events = input.events.clone();
-    c.store()?.write(|tx| {
+    c.store()?.write( |tx| {
         // The 409 compares the address and the events together (HOOK-15).
-        if let Some(expect) = &input.expect {
-            let hook = webhooks::get(tx, &input.webhook_id)?;
+        if let Some( expect ) = &input.expect {
+            let hook = webhooks::get( tx , &input.webhook_id )?;
             if hook.url != expect.url || hook.events != expect.events {
                 return Err(
-                    conflict("the webhook was changed somewhere else in the meantime").into()
+                    conflict( "the webhook was changed somewhere else in the meantime" ).into()
                 );
             }
         }
-        webhooks::set_target(tx, &settings, &by, &input.webhook_id, &input.url, &input.events, None)
-            .map(|_| ())
-    })?;
-    note(c, "webhook target changed", json!({"webhook_id": input.webhook_id, "events": events}));
-    Ok(SetWebhookTargetOut { ok: true })
+        webhooks::set_target( tx , &settings , &by , &input.webhook_id , &input.url , &input.events , None )
+            .map( |_| () )
+    } )?;
+    note( c , "webhook target changed" , json!( { "webhook_id": input.webhook_id , "events": events } ) );
+    Ok( SetWebhookTargetOut { ok: true } )
 }
 
 #[schema]
 pub struct TestWebhookIn {
     /// The webhook's id, from GET /api/owner/webhooks.
-    #[field(path)]
+    #[field( path )]
     pub webhook_id: String,
 }
 
@@ -502,8 +502,8 @@ pub struct TestWebhookOut {
     feature = "webhooks",
     status = 202,
 )]
-fn test_webhook(c: &Ctx, input: TestWebhookIn) -> Result<TestWebhookOut> {
+fn test_webhook( c: &Ctx , input: TestWebhookIn ) -> Result<TestWebhookOut> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| webhooks::send_test(tx, &by, &input.webhook_id))?;
-    Ok(TestWebhookOut { ok: true })
+    c.store()?.write( |tx| webhooks::send_test( tx , &by , &input.webhook_id ) )?;
+    Ok( TestWebhookOut { ok: true } )
 }

@@ -110,7 +110,7 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
   `webserver subkey v1: ` (with the single trailing space) followed by the purpose
   name; no salt, no personalization. The subkey is the 32-byte output written as 64
   lowercase hex characters, and is used wherever a "key" is taken (CRYPTO-20).
-  Vector (both templates test it): with `secret.key` bytes `00 01 02 ... 1f`,
+  Vector (every template tests it): with `secret.key` bytes `00 01 02 ... 1f`,
   purpose `db` gives
   `5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd`.
 - **CRYPTO-20** The purposes, and what each seals:
@@ -193,8 +193,8 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
   refuses to start until `docker/rotate-key.sh` has finished the swap on the host.
   Only the marker counts: staging without it was never committed, is removed by
   the next start or rotation, and MUST NOT stop either.
-- **CRYPTO-30** `docker/rotate-key.sh --yes` on the host: stop the container;
-  create the new key as `secret.key.next` if no rotation is pending; stream it to
+- **CRYPTO-30** `docker/rotate-key.sh --yes` on the host: create the new
+  key as `secret.key.next` if no rotation is pending; stop the container; stream it to
   `manage rotate-key -yes -new-key-file` in a throwaway container (the key goes
   in over stdin to a tmpfs, never into the data directory); on success retire
   `secret.key` as `secret.key.retired-<UTC stamp>` (mode `0600`), rename the new
@@ -245,7 +245,7 @@ primitive. This section is the byte-level contract behind `AUTH-*` and `DATA-*`.
 | `secret.key` | 64 hex characters, `\n` |
 | webhook signature header | `t=<unix seconds>,v1=<64 hex>` |
 
-The subkey derivation has a test vector in Go `server/encryption/subkey_test.go`, listed in `13-conformance.md`. There is no shared seal/open vector yet (see `OPEN-QUESTIONS.md`).
+Shared vectors for the subkeys, sealed values and recovery codes are in `crypto_cases.json`, listed in `13-conformance.md`.
 
 ## State and flows
 

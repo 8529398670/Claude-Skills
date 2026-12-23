@@ -82,7 +82,7 @@ const ViewLinks = {
     return [
       { name: "label" , label: I18n.get( "view_links.label_label" ) , maxLength: 80 , help: I18n.get( "view_links.label_help" ) },
       { name: "uses" , type: "number" , label: I18n.get( "view_links.uses_label" ) , min: 1 , max: 1000 , help: I18n.get( "view_links.uses_help" ) },
-      { name: "expires" , type: "select" , label: I18n.get( "view_links.expires_label" ) , value: "" ,
+      { name: "expires" , type: "select" , label: I18n.get( "view_links.expires_label" ) , value: "",
         options: this.EXPIRES.map( ( [ value , key ] ) => ( { value: value , label: I18n.get( "view_links." + key ) } ) ),
         help: I18n.get( "view_links.expires_help" ) },
       { name: "show_banner" , type: "checkbox" , label: I18n.get( "view_links.show_banner_label" ) , value: false , help: I18n.get( "view_links.show_banner_help" ) },

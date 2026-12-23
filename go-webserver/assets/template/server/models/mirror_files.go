@@ -24,7 +24,7 @@ func ( filesMirror ) MirrorFields() ( fields MirrorFields ) {
 	fields = MirrorFields{ Rename: func( name string , from string , taken func( string ) bool ) string {
 		extension := filepath.Ext( name )
 		if extension == name { extension = "" }
-		return suffixedName( strings.TrimSuffix( name , extension ) , extension , from ,
+		return suffixedName( strings.TrimSuffix( name , extension ) , extension , from,
 			func( text string ) bool { return len( text ) <= fileNameMax } , taken )
 	} }
 	return
@@ -45,8 +45,8 @@ func ( filesMirror ) MirrorList( tx *db.Tx , user *User ) ( records map[ string 
 // side's own (its key).
 func fileMirrorRecord( file *File ) ( record MirrorRecord ) {
 	encoded , _ := json.Marshal( map[ string ]any{
-		"id": file.ID , "user_id": file.UserID , "name": file.Name , "type": file.Type , "size": file.Size ,
-		"created_at": file.CreatedAt , "deleted_at": file.DeletedAt ,
+		"id": file.ID , "user_id": file.UserID , "name": file.Name , "type": file.Type , "size": file.Size,
+		"created_at": file.CreatedAt , "deleted_at": file.DeletedAt,
 	} )
 	record = MirrorRecord{}
 	json.Unmarshal( encoded , &record )
@@ -74,9 +74,9 @@ func ( filesMirror ) MirrorWrite( tx *db.Tx , user *User , id string , record Mi
 			return
 		}
 		file = &File{
-			ID: encryption.GenerateURLToken( 12 ) , UserID: user.ID , Type: source.Type , Size: source.Size ,
-			Chunks: source.Chunks , Received: source.Chunks , State: FileReady , Key: key ,
-			CreatedAt: source.CreatedAt , UpdatedAt: time.Now().UTC() ,
+			ID: encryption.GenerateURLToken( 12 ) , UserID: user.ID , Type: source.Type , Size: source.Size,
+			Chunks: source.Chunks , Received: source.Chunks , State: FileReady , Key: key,
+			CreatedAt: source.CreatedAt , UpdatedAt: time.Now().UTC(),
 		}
 		copy_err := copyFileBytes( store , source , file )
 		if errors.Is( copy_err , ErrFileMissing ) {

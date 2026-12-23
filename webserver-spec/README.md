@@ -40,7 +40,7 @@ is behavior on the wire: routes, replies, cookies, headers, config keys.
 
 The Python and Rust templates carry their own copies; where they differ from
 Go, the difference is a placeholder, is listed in the relevant section's
-Implementation notes, or is a rule Go does not follow yet (`OPEN-QUESTIONS.md`).
+Implementation notes, or in `OPEN-QUESTIONS.md`.
 
 ## Reading order
 
@@ -51,9 +51,8 @@ Implementation notes, or is a rule Go does not follow yet (`OPEN-QUESTIONS.md`).
 
 ## What is not settled yet
 
-`OPEN-QUESTIONS.md` lists what a port could not answer from the spec alone,
-where the templates disagree with each other or with their docs, and which
-rules a template does not follow yet.
+`OPEN-QUESTIONS.md` lists what the spec does not answer yet and where the
+templates disagree with each other or with their docs.
 
 ## Keeping it true
 

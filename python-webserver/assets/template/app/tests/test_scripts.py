@@ -6,11 +6,29 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
+from app.core import config , config_command
+
 LIB = Path( __file__ ).resolve().parents[ 2 ] / "scripts" / "lib.sh"
 DOCKER_LIB = Path( __file__ ).resolve().parents[ 2 ] / "docker" / "lib.sh"
+
+
+class DatabaseNameTest( unittest.TestCase ):
+    def test_the_scripts_name_the_control_database( self ) -> None:
+        """`config shell` tells the scripts which database is the server's:
+        control.db, or an app.db from before instances while that is all there
+        is (spec OPS-2)."""
+        with tempfile.TemporaryDirectory() as directory:
+            legacy , control = Path( directory ) / "app.db" , Path( directory ) / config.CONTROL_FILE_NAME
+            paths = types.SimpleNamespace( app_dir=Path( directory ) , database_path=legacy )
+            self.assertEqual( config_command._database_file( paths ) , control )
+            legacy.write_bytes( b"x" )
+            self.assertEqual( config_command._database_file( paths ) , legacy )
+            control.write_bytes( b"x" )
+            self.assertEqual( config_command._database_file( paths ) , control )
 
 
 @unittest.skipIf( sys.platform == "win32" , "run.sh is for unix shells" )

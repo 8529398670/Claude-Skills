@@ -1574,6 +1574,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Name: "admin_list_mirrors",
 		Title: "Mirrors between accounts (admin)",
 		Description: "Every mirror, or with user_id only those that account is on, with each one's last sync, its report and any error.",
+		ReadOnly: true,
 		AdminOnly: true,
 	} , nil ) )
 	// >>> feature:sessions
@@ -1596,6 +1597,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Name: "admin_list_view_links",
 		Title: "An account's view links (admin)",
 		Description: "The account's view links, newest first, with what each allows and whether it still opens the account. Revoked and expired ones stay listed for 30 days.",
+		ReadOnly: true,
 		AdminOnly: true,
 	} , nil ) )
 	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/reissue-login" , handlers.reissueLogin , mcp.Tool{

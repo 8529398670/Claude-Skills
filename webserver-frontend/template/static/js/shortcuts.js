@@ -149,10 +149,10 @@ const Shortcuts = {
     const mac = this.mac();
     const parts = this.normal( binding ).split( /\+(?=.)/ );
     const names = {
-      Escape: "Esc", Enter: mac ? "Return" : "Enter", Space: "Space", Backspace: mac ? "Delete" : "Backspace",
-      Delete: mac ? "⌦" : "Delete", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Tab: "Tab",
+      Escape: "Esc" , Enter: mac ? "Return" : "Enter" , Space: "Space" , Backspace: mac ? "Delete" : "Backspace",
+      Delete: mac ? "⌦" : "Delete" , ArrowUp: "↑" , ArrowDown: "↓" , ArrowLeft: "←" , ArrowRight: "→" , Tab: "Tab",
     };
-    const mods = mac ? { Mod: "⌘", Ctrl: "⌃", Alt: "⌥", Shift: "⇧" } : { Mod: "Ctrl", Ctrl: "Ctrl", Alt: "Alt", Shift: "Shift" };
+    const mods = mac ? { Mod: "⌘" , Ctrl: "⌃" , Alt: "⌥" , Shift: "⇧" } : { Mod: "Ctrl" , Ctrl: "Ctrl" , Alt: "Alt" , Shift: "Shift" };
     return parts.map( ( part , index ) => index < parts.length - 1 ? mods[ part ] || part : names[ part ] || part );
   },
 
@@ -409,17 +409,17 @@ const Shortcuts = {
 
 // The ones the template ships with. Labels are language.yaml keys; one set to
 // "" is left off the lists but keeps working.
-Shortcuts.register( { id: "search" , label: "shortcuts.search" , keys: [ "/" ] ,
+Shortcuts.register( { id: "search" , label: "shortcuts.search" , keys: [ "/" ],
   run: () => ( Shortcuts.focusSearch() ? undefined : false ) } );
-Shortcuts.register( { id: "help" , label: "shortcuts.help" , keys: [ "?" ] ,
+Shortcuts.register( { id: "help" , label: "shortcuts.help" , keys: [ "?" ],
   run: () => ( Shortcuts.listed() ? Shortcuts.showList() : false ) } );
 Shortcuts.register( { id: "undo" , label: "shortcuts.undo" , keys: [ "Mod+Z" ] , run: () => { Undo.undo(); } } );
-Shortcuts.register( { id: "redo" , label: "shortcuts.redo" ,
+Shortcuts.register( { id: "redo" , label: "shortcuts.redo",
   keys: { mac: [ "Mod+Shift+Z" ] , other: [ "Mod+Y" , "Mod+Shift+Z" ] } , run: () => { Undo.redo(); } } );
 Shortcuts.register( { id: "edit_save" , label: "shortcuts.edit_save" , keys: [ "Enter" ] , context: "editing" } );
 Shortcuts.register( { id: "edit_cancel" , label: "shortcuts.edit_cancel" , keys: [ "Escape" ] , context: "editing" } );
 // Bootstrap closes a dialog on Esc itself; this is for any other keys chosen.
-Shortcuts.register( { id: "close_dialog" , label: "shortcuts.close_dialog" , keys: [ "Escape" ] , context: "dialog" ,
+Shortcuts.register( { id: "close_dialog" , label: "shortcuts.close_dialog" , keys: [ "Escape" ] , context: "dialog",
   run: ( event , dialog ) => {
     if ( Shortcuts.fromEvent( event ) === "Escape" ) return false;
     bootstrap.Modal.getOrCreateInstance( dialog ).hide();

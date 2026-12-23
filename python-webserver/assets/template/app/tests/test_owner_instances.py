@@ -49,6 +49,8 @@ class OwnerInstancesTest( RoutesTestCase ):
             self.assertEqual( self.get( claire , path )[ 0 ] , 404 , f"{path} from control" )
         status , me = self.get( claire , "/api/me" )
         self.assertEqual( ( status , me[ "owner" ] ) , ( 200 , True ) , me )
+        # Nudges are allowed, in control's own scope: the 400 is the route's.
+        self.assertEqual( self.get( claire , "/api/changes" )[ 0 ] , 400 , "/api/changes from control" )
 
     # >>> feature:two_factor
     def test_a_second_instance_needs_the_owners_two_factor( self ) -> None:

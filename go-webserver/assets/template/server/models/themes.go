@@ -94,10 +94,10 @@ var (
 	themeColor = regexp.MustCompile( `^#[0-9a-f]{6}$` )
 	// The fields of Theme.colors() in theme.js that an override may replace.
 	ThemeOverrideFields = map[string]bool{
-		"text": true , "accent": true , "accentFg": true , "accentText": true , "second": true , "secondFg": true ,
-		"secondText": true , "link": true , "navLink": true , "background": true , "surface": true ,
-		"nested": true , "chrome": true , "bar": true , "barText": true , "info": true , "infoBorder": true , "border": true ,
-		"rowOdd": true , "rowEven": true ,
+		"text": true , "accent": true , "accentFg": true , "accentText": true , "second": true , "secondFg": true,
+		"secondText": true , "link": true , "navLink": true , "background": true , "surface": true,
+		"nested": true , "chrome": true , "bar": true , "barText": true , "info": true , "infoBorder": true , "border": true,
+		"rowOdd": true , "rowEven": true,
 	}
 	// Theme.buttonChoices in theme.js.
 	ThemeButtonChoices = map[string]map[string]bool{
@@ -289,8 +289,8 @@ func SetUserThemes( store *db.Store , user_id uint64 , themes []Theme , builtins
 		err = errors.New( "not a theme id" )
 		return
 	}
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			user := item.( *User )
 			user.Themes = themes
@@ -309,8 +309,8 @@ func SetUserThemeID( store *db.Store , user_id uint64 , theme_id string ) ( err 
 		err = errors.New( "not a theme id" )
 		return
 	}
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			item.( *User ).ThemeID = theme_id
 			return

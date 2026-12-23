@@ -171,8 +171,8 @@ func TestAFailedImportLeavesNoStagedBytes( t *testing.T ) {
 	bob , _ := models.CreateUser( fixture.store , "Bob" , models.RoleUser )
 	alice := fixture.signIn( t , fixture.alice.ID )
 	uploaded( t , alice , "notes.txt" , bytes.Repeat( []byte( "x" ) , 1 << 20 ) )
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes ,
-		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) } ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes,
+		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) },
 		Import: func( *db.Tx , *models.User , *models.PartReader , *models.IDMap , models.CopyOptions ) ( models.PartReport , error ) {
 			return models.PartReport{} , errors.New( "broken on purpose" )
 		} } ) )

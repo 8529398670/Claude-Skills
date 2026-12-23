@@ -62,7 +62,7 @@ func TestARawPasswordIsRefused( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	alice := fixture.signIn( t , fixture.alice.ID )
 	_ , reply := alice.post( t , "/api/account/password" , fiber.Map{
-		"username": "alice" , "password_digest": "hunter2" , "csrf_token": alice.csrf( t ) ,
+		"username": "alice" , "password_digest": "hunter2" , "csrf_token": alice.csrf( t ),
 	} )
 	if reply[ "error" ] != "bad_digest" { t.Errorf( "%v" , reply ) }
 }

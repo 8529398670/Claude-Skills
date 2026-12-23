@@ -1325,7 +1325,7 @@ func order( routes []*route , found *problems ) ( ordered []mounted ) {
 	for a := 0 ; a < len( ordered ) ; a++ {
 		for b := a + 1 ; b < len( ordered ) ; b++ {
 			if ambiguous( ordered[ a ] , ordered[ b ] ) {
-				found.add( ordered[ b ].declared.file , ordered[ b ].line , "%s %s and %s %s (%s:%d) can match the same request" ,
+				found.add( ordered[ b ].declared.file , ordered[ b ].line , "%s %s and %s %s (%s:%d) can match the same request",
 					ordered[ b ].method , ordered[ b ].path , ordered[ a ].method , ordered[ a ].path , ordered[ a ].declared.file , ordered[ a ].line )
 			}
 		}

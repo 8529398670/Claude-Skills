@@ -665,7 +665,7 @@ func laterOrEqual( a MirrorRecord , b MirrorRecord ) ( result bool ) {
 func ( records UserDataRecords ) MirrorFields() ( fields MirrorFields ) {
 	limit := records.NameMax
 	if limit <= 0 { limit = defaultCopyNameMax }
-	fields = MirrorFields{ UserField: records.UserField , NameField: records.NameField ,
+	fields = MirrorFields{ UserField: records.UserField , NameField: records.NameField,
 		Rename: func( name string , from string , taken func( string ) bool ) string {
 			return suffixedName( name , "" , from , func( text string ) bool { return utf8.RuneCountInString( text ) <= limit } , taken )
 		},

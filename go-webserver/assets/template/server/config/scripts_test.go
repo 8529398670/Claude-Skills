@@ -64,8 +64,8 @@ func TestDockerChangesWaitForAYes( t *testing.T ) {
 			os.MkdirAll( filepath.Dir( last_file ) , 0o700 )
 			os.WriteFile( last_file , []byte( test.last + "\n" ) , 0o600 )
 		}
-		command := exec.Command( "bash" , "-c" ,
-			`set -euo pipefail; source "$1"; DOCKER_SETTINGS="$2"; ACCEPT_DOCKER_CHANGES="$3"; confirm_docker_changes` ,
+		command := exec.Command( "bash" , "-c",
+			`set -euo pipefail; source "$1"; DOCKER_SETTINGS="$2"; ACCEPT_DOCKER_CHANGES="$3"; confirm_docker_changes`,
 			"bash" , lib , now , test.accept )
 		command.Dir = dir
 		output , run_err := command.CombinedOutput()

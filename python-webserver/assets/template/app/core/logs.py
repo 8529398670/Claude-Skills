@@ -606,12 +606,16 @@ class Logger:
         with self._children_lock:
             return list( self._children.values() )
 
-    def prune_all( self ) -> dict[ str , int ]:
+    def prune_all( self ) -> tuple[ dict[ str , int ] , dict[ str , str ] ]:
         """prune for the control log and every instance's, which the hourly
-        job runs. One instance's failure does not stop the others; the first
-        is raised once all have been tried."""
-        result = self.prune()
-        failure: BaseException | None = None
+        job runs. One log's failure does not stop the others: they are the
+        second answer, by scope."""
+        result = { "deleted": 0 , "compressed": 0 }
+        failures: dict[ str , str ] = {}
+        try:
+            result.update( self.prune() )
+        except OSError as error:
+            failures[ CONTROL_SCOPE ] = str( error )
         if self._finder is not None:
             for scope in self._finder.list():
                 child = self.for_scope( scope )
@@ -620,13 +624,11 @@ class Logger:
                 try:
                     pruned = child.prune()
                 except OSError as error:
-                    failure = failure or error
+                    failures[ scope ] = str( error )
                     continue
                 for name , count in pruned.items():
-                    result[ name ] += count
-        if failure is not None:
-            raise failure
-        return result
+                    result[ name ] = result.get( name , 0 ) + count
+        return result , failures
 
     @property
     def dropped_all( self ) -> int:

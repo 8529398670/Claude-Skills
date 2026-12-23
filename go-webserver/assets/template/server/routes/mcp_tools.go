@@ -111,7 +111,7 @@ func ( handlers *Handlers ) downloadURLTool( call *mcp.Call , in *fileIDPath ) (
 	reply , serve_err := handlers.getMyFile( call.Ctx , in )
 	if _ , err = mcp.Answer( reply , serve_err ); err != nil { return }
 	if reply.State != models.FileReady {
-		err = mcp.Refuse( "that file has not finished uploading" )
+		err = mcp.Refuse( fiber.StatusBadRequest , "that file has not finished uploading" )
 		return
 	}
 	result = &fileDownload{ ID: in.FileID , Name: reply.Name , Size: reply.Size , URL: fileURL( call , "/api/files/" + in.FileID + "/download" ) }

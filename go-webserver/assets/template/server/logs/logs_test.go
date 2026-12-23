@@ -77,14 +77,14 @@ func TestAnEntryOwnsItsStrings( t *testing.T ) {
 	buffer := []byte( "request" )
 	view := unsafe.String( &buffer[ 0 ] , len( buffer ) )
 	logger.Log( Entry{
-		Kind: KindAdmin , RequestID: view , IP: view , UA: view , Msg: view ,
+		Kind: KindAdmin , RequestID: view , IP: view , UA: view , Msg: view,
 		Request: &Request{ Method: view , Path: view , Referer: view },
 		Detail: map[string]any{ "link_id": view , "count": 1 },
 	} )
 	copy( buffer , "another" )
 
 	entry := <-logger.queue
-	got := []any{ entry.RequestID , entry.IP , entry.UA , entry.Msg ,
+	got := []any{ entry.RequestID , entry.IP , entry.UA , entry.Msg,
 		entry.Request.Method , entry.Request.Path , entry.Request.Referer , entry.Detail[ "link_id" ] }
 	for index , value := range got {
 		if value != "request" { t.Errorf( "field %d reads %q" , index , value ) }

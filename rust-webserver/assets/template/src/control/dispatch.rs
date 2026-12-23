@@ -7,18 +7,18 @@ use serde::de::DeserializeOwned;
 
 use serde::Serialize;
 
-use super::http::{Reply, Request};
+use super::http::{ Reply , Request };
 use crate::errors::as_refusal;
-use crate::manage::backend::{Backend, LinkAsk};
-use crate::manage::backend::{BackupAsk, RestoreInstanceAsk};
+use crate::manage::backend::{ Backend , LinkAsk };
+use crate::manage::backend::{ BackupAsk , RestoreInstanceAsk };
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct Empty {}
 
 /// `POST /v1/users`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct NewUserBody {
     pub display_name: String,
     pub role: String,
@@ -27,22 +27,22 @@ pub struct NewUserBody {
 }
 
 /// `POST /v1/users/{id}/disabled`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct DisabledBody {
     pub disabled: bool,
 }
 
 /// `POST /v1/owner`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct OwnerBody {
     pub user_id: u64,
 }
 
 /// `POST /v1/api-keys`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct NewKeyBody {
     pub user_id: u64,
     pub name: String,
@@ -51,8 +51,8 @@ pub struct NewKeyBody {
 }
 
 /// `POST /v1/portal-connect`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct PortalBody {
     pub name: String,
     pub days: i64,
@@ -60,8 +60,8 @@ pub struct PortalBody {
 
 // >>> feature:invite_links
 /// `POST /v1/invite-links`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct InviteBody {
     pub user_id: u64,
     pub label: String,
@@ -71,23 +71,23 @@ pub struct InviteBody {
 // <<< feature:invite_links
 
 /// What a request asks for.
-#[derive(Debug, PartialEq, Eq)]
+#[derive( Debug , PartialEq , Eq )]
 enum Op<'a> {
     Health,
     Instances,
     Users,
     NewUser,
-    Login(u64),
-    Disabled(u64),
-    RevokeAccess(u64),
-    ResetTwoFactor(u64), // feature:two_factor
-    DeleteUser(u64),
+    Login( u64 ),
+    Disabled( u64 ),
+    RevokeAccess( u64 ),
+    ResetTwoFactor( u64 ), // feature:two_factor
+    DeleteUser( u64 ),
     Owner,
     Keys,
     NewKey,
     Portal,
-    RevokeKey(&'a str),
-    DeleteKey(&'a str),
+    RevokeKey( &'a str ),
+    DeleteKey( &'a str ),
     NewInvite, // feature:invite_links
     Backup,
     RestoreInstance,
@@ -95,142 +95,142 @@ enum Op<'a> {
 
 /// The call a path and method name, or the refusal for a path that is
 /// nothing, or a method it does not take.
-fn route<'a>(method: &str, segments: &[&'a str]) -> Result<Op<'a>, Reply> {
-    let (op, takes) = match segments {
-        ["v1", "health"] => (Op::Health, "GET"),
-        ["v1", "instances"] => (Op::Instances, "GET"),
-        ["v1", "users"] if method == "GET" => (Op::Users, "GET"),
-        ["v1", "users"] => (Op::NewUser, "POST"),
-        ["v1", "users", id, action] => {
+fn route<'a>( method: &str , segments: &[ &'a str ] ) -> Result<Op<'a> , Reply> {
+    let ( op , takes ) = match segments {
+        [ "v1" , "health" ] => ( Op::Health , "GET" ),
+        [ "v1" , "instances" ] => ( Op::Instances , "GET" ),
+        [ "v1" , "users" ] if method == "GET" => ( Op::Users , "GET" ),
+        [ "v1" , "users" ] => ( Op::NewUser , "POST" ),
+        [ "v1" , "users" , id , action ] => {
             let id = id
                 .parse::<u64>()
                 .ok()
-                .filter(|id| *id > 0)
-                .ok_or_else(|| Reply::error(400, "user id must be a positive integer"))?;
+                .filter( |id| *id > 0 )
+                .ok_or_else( || Reply::error( 400 , "user id must be a positive integer" ) )?;
             let op = match *action {
-                "login-token" => Op::Login(id),
-                "disabled" => Op::Disabled(id),
-                "revoke-access" => Op::RevokeAccess(id),
-                "reset-two-factor" => Op::ResetTwoFactor(id), // feature:two_factor
-                "delete" => Op::DeleteUser(id),
-                _ => return Err(unknown()),
+                "login-token" => Op::Login( id ),
+                "disabled" => Op::Disabled( id ),
+                "revoke-access" => Op::RevokeAccess( id ),
+                "reset-two-factor" => Op::ResetTwoFactor( id ), // feature:two_factor
+                "delete" => Op::DeleteUser( id ),
+                _ => return Err( unknown() ),
             };
-            (op, "POST")
+            ( op , "POST" )
         }
-        ["v1", "owner"] => (Op::Owner, "POST"),
-        ["v1", "api-keys"] if method == "GET" => (Op::Keys, "GET"),
-        ["v1", "api-keys"] => (Op::NewKey, "POST"),
-        ["v1", "portal-connect"] => (Op::Portal, "POST"),
-        ["v1", "api-keys", id, "revoke"] => (Op::RevokeKey(id), "POST"),
-        ["v1", "api-keys", id, "delete"] => (Op::DeleteKey(id), "POST"),
-        ["v1", "invite-links"] => (Op::NewInvite, "POST"), // feature:invite_links
-        ["v1", "backup"] => (Op::Backup, "POST"),
-        ["v1", "instances", "restore"] => (Op::RestoreInstance, "POST"),
-        _ => return Err(unknown()),
+        [ "v1" , "owner" ] => ( Op::Owner , "POST" ),
+        [ "v1" , "api-keys" ] if method == "GET" => ( Op::Keys , "GET" ),
+        [ "v1" , "api-keys" ] => ( Op::NewKey , "POST" ),
+        [ "v1" , "portal-connect" ] => ( Op::Portal , "POST" ),
+        [ "v1" , "api-keys" , id , "revoke" ] => ( Op::RevokeKey( id ) , "POST" ),
+        [ "v1" , "api-keys" , id , "delete" ] => ( Op::DeleteKey( id ) , "POST" ),
+        [ "v1" , "invite-links" ] => ( Op::NewInvite , "POST" ), // feature:invite_links
+        [ "v1" , "backup" ] => ( Op::Backup , "POST" ),
+        [ "v1" , "instances" , "restore" ] => ( Op::RestoreInstance , "POST" ),
+        _ => return Err( unknown() ),
     };
-    if method == takes { Ok(op) } else { Err(Reply::error(405, "method not allowed")) }
+    if method == takes { Ok( op ) } else { Err( Reply::error( 405 , "method not allowed" ) ) }
 }
 
 fn unknown() -> Reply {
-    Reply::error(404, "no such operation")
+    Reply::error( 404 , "no such operation" )
 }
 
 // >>> feature:two_factor
 /// `{"ok": true}`, for an operation with nothing to give back.
-#[derive(Serialize)]
+#[derive( Serialize )]
 struct Done {
     ok: bool,
 }
 // <<< feature:two_factor
 
 /// Answers one request with `backend`.
-pub fn dispatch(backend: &dyn Backend, request: &Request) -> Reply {
-    let segments: Vec<&str> = request.path.trim_matches('/').split('/').collect();
-    let op = match route(&request.method, &segments) {
-        Ok(op) => op,
-        Err(reply) => return reply,
+pub fn dispatch( backend: &dyn Backend , request: &Request ) -> Reply {
+    let segments: Vec<&str> = request.path.trim_matches( '/' ).split( '/' ).collect();
+    let op = match route( &request.method , &segments ) {
+        Ok( op ) => op,
+        Err( reply ) => return reply,
     };
     let body = request.body.as_slice();
     match op {
-        Op::Health => answer(backend.health()),
-        Op::Instances => answer(backend.instances()),
-        Op::Users => answer(backend.users()),
-        Op::NewUser => with::<NewUserBody>(body, |new| {
+        Op::Health => answer( backend.health() ),
+        Op::Instances => answer( backend.instances() ),
+        Op::Users => answer( backend.users() ),
+        Op::NewUser => with::<NewUserBody>( body , |new| {
             let link =
-                LinkAsk { max_uses: new.max_uses, expires_in_minutes: new.expires_in_minutes };
-            answer(backend.create_user(&new.display_name, &new.role, link))
-        }),
-        Op::Login(id) => with::<LinkAsk>(body, |link| answer(backend.reissue_login(id, link))),
-        Op::Disabled(id) => {
-            with::<DisabledBody>(body, |set| answer(backend.set_disabled(id, set.disabled)))
+                LinkAsk { max_uses: new.max_uses , expires_in_minutes: new.expires_in_minutes };
+            answer( backend.create_user( &new.display_name , &new.role , link ) )
+        } ),
+        Op::Login( id ) => with::<LinkAsk>( body , |link| answer( backend.reissue_login( id , link ) ) ),
+        Op::Disabled( id ) => {
+            with::<DisabledBody>( body , |set| answer( backend.set_disabled( id , set.disabled ) ) )
         }
-        Op::RevokeAccess(id) => with::<Empty>(body, |_| answer(backend.revoke_access(id))),
+        Op::RevokeAccess( id ) => with::<Empty>( body , |_| answer( backend.revoke_access( id ) ) ),
         // >>> feature:two_factor
-        Op::ResetTwoFactor(id) => with::<Empty>(body, |_| {
-            answer(backend.reset_two_factor(id).map(|()| Done { ok: true }))
-        }),
+        Op::ResetTwoFactor( id ) => with::<Empty>( body , |_| {
+            answer( backend.reset_two_factor( id ).map( |()| Done { ok: true } ) )
+        } ),
         // <<< feature:two_factor
-        Op::DeleteUser(id) => with::<Empty>(body, |_| answer(backend.delete_user(id))),
-        Op::Owner => with::<OwnerBody>(body, |owner| answer(backend.transfer_owner(owner.user_id))),
-        Op::Keys => match user_id_of(&request.query) {
-            Ok(user_id) => answer(backend.keys(user_id)),
-            Err(reply) => reply,
+        Op::DeleteUser( id ) => with::<Empty>( body , |_| answer( backend.delete_user( id ) ) ),
+        Op::Owner => with::<OwnerBody>( body , |owner| answer( backend.transfer_owner( owner.user_id ) ) ),
+        Op::Keys => match user_id_of( &request.query ) {
+            Ok( user_id ) => answer( backend.keys( user_id ) ),
+            Err( reply ) => reply,
         },
-        Op::NewKey => with::<NewKeyBody>(body, |new| {
-            answer(backend.create_key(new.user_id, &new.name, &new.role, new.days))
-        }),
-        Op::Portal => with::<PortalBody>(body, |portal| {
-            answer(backend.portal_connect(&portal.name, portal.days))
-        }),
-        Op::RevokeKey(id) => with::<Empty>(body, |_| answer(backend.revoke_key(id))),
-        Op::DeleteKey(id) => with::<Empty>(body, |_| answer(backend.delete_key(id))),
+        Op::NewKey => with::<NewKeyBody>( body , |new| {
+            answer( backend.create_key( new.user_id , &new.name , &new.role , new.days ) )
+        } ),
+        Op::Portal => with::<PortalBody>( body , |portal| {
+            answer( backend.portal_connect( &portal.name , portal.days ) )
+        } ),
+        Op::RevokeKey( id ) => with::<Empty>( body , |_| answer( backend.revoke_key( id ) ) ),
+        Op::DeleteKey( id ) => with::<Empty>( body , |_| answer( backend.delete_key( id ) ) ),
         // >>> feature:invite_links
-        Op::NewInvite => with::<InviteBody>(body, |new| {
-            answer(backend.create_invite(new.user_id, &new.label, new.uses, new.days))
-        }),
+        Op::NewInvite => with::<InviteBody>( body , |new| {
+            answer( backend.create_invite( new.user_id , &new.label , new.uses , new.days ) )
+        } ),
         // <<< feature:invite_links
-        Op::Backup => with::<BackupAsk>(body, |ask| answer(backend.backup(&ask))),
+        Op::Backup => with::<BackupAsk>( body , |ask| answer( backend.backup( &ask ) ) ),
         Op::RestoreInstance => {
-            with::<RestoreInstanceAsk>(body, |ask| answer(backend.restore_instance(&ask)))
+            with::<RestoreInstanceAsk>( body , |ask| answer( backend.restore_instance( &ask ) ) )
         }
     }
 }
 
 /// The body as `T`; an empty one reads as `{}` so an operation with only
 /// optional fields can be sent bare. Unknown fields are refused (CLI-20).
-fn with<T: DeserializeOwned>(body: &[u8], run: impl FnOnce(T) -> Reply) -> Reply {
-    let text: &[u8] = if body.iter().all(u8::is_ascii_whitespace) { b"{}" } else { body };
-    match serde_json::from_slice::<T>(text) {
-        Ok(parsed) => run(parsed),
-        Err(err) => Reply::error(400, &format!("malformed request body: {err}")),
+fn with<T: DeserializeOwned>( body: &[ u8 ] , run: impl FnOnce( T ) -> Reply ) -> Reply {
+    let text: &[ u8 ] = if body.iter().all( u8::is_ascii_whitespace ) { b"{}" } else { body };
+    match serde_json::from_slice::<T>( text ) {
+        Ok( parsed ) => run( parsed ),
+        Err( err ) => Reply::error( 400 , &format!( "malformed request body: {err}" ) ),
     }
 }
 
 /// `user_id=3` in the query, or none.
-fn user_id_of(query: &str) -> Result<Option<u64>, Reply> {
+fn user_id_of( query: &str ) -> Result<Option<u64> , Reply> {
     let mut found = None;
-    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
-        match pair.split_once('=') {
-            Some(("user_id", value)) => {
-                let id = value.parse::<u64>().ok().filter(|id| *id > 0);
+    for pair in query.split( '&' ).filter( |pair| !pair.is_empty() ) {
+        match pair.split_once( '=' ) {
+            Some( ( "user_id" , value ) ) => {
+                let id = value.parse::<u64>().ok().filter( |id| *id > 0 );
                 found = Some(
-                    id.ok_or_else(|| Reply::error(400, "user id must be a positive integer"))?,
+                    id.ok_or_else( || Reply::error( 400 , "user id must be a positive integer" ) )?,
                 );
             }
-            _ => return Err(Reply::error(400, "unknown query parameter")),
+            _ => return Err( Reply::error( 400 , "unknown query parameter" ) ),
         }
     }
-    Ok(found)
+    Ok( found )
 }
 
 /// 200 and the value, or the status the refusal carries, else 500 with the
 /// reason: a caller on this machine may read it (the console has it anyway).
-fn answer<T: Serialize>(result: crate::errors::Result<T>) -> Reply {
+fn answer<T: Serialize>( result: crate::errors::Result<T> ) -> Reply {
     match result {
-        Ok(value) => Reply::json(200, &value),
-        Err(err) => match as_refusal(&err) {
-            Some(refusal) => Reply::error(refusal.status, &refusal.message),
-            None => Reply::error(500, &format!("{err:#}")),
+        Ok( value ) => Reply::json( 200 , &value ),
+        Err( err ) => match as_refusal( &err ) {
+            Some( refusal ) => Reply::error( refusal.status , &refusal.message ),
+            None => Reply::error( 500 , &format!( "{err:#}" ) ),
         },
     }
 }

@@ -11,6 +11,7 @@ import (
 
 	config "{{MODULE_PATH}}/server/config"
 	db "{{MODULE_PATH}}/server/db"
+	instances "{{MODULE_PATH}}/server/instances"
 	models "{{MODULE_PATH}}/server/models"
 )
 
@@ -95,6 +96,52 @@ func TestNotDueUntilTheIntervalHasPassed( t *testing.T ) {
 		t.Fatal( "did not run when due" )
 	}
 	settle( t , registry )
+}
+
+// A tick may come a little early, and a job whose interval is one tick still
+// runs on every one of them (spec JOB-2).
+func TestATickALittleEarlyStillRunsTheJob( t *testing.T ) {
+	registry , _ := testRegistry( t )
+	registry.Register( "a" , tick , func() ( note string , err error ) { return } )
+	now := time.Now().UTC()
+	registry.RunDue( now )
+	settle( t , registry )
+	if started := registry.RunDue( now.Add( tick - 2 * time.Second ) ); started != 0 { t.Fatal( "ran two seconds early" ) }
+	if started := registry.RunDue( now.Add( tick - 100 * time.Millisecond ) ); started != 1 { t.Fatal( "a tick 100 ms early was skipped" ) }
+	settle( t , registry )
+}
+
+// A job run per database says which instances it failed in: that is who hears
+// job.failed (spec JOB-4).
+func TestOnFailureNamesTheInstancesThatFailed( t *testing.T ) {
+	manager , err := instances.Open( &config.Config{ AppDir: t.TempDir() , SecretKey: strings.Repeat( "ab" , 32 ) } )
+	if err != nil { t.Fatal( err ) }
+	t.Cleanup( func() { manager.Close() } )
+	good , err := manager.Create( "good" )
+	if err != nil { t.Fatal( err ) }
+	bad , err := manager.Create( "bad" )
+	if err != nil { t.Fatal( err ) }
+
+	broken := errors.New( "the disk is full" )
+	fails_in := map[string]bool{ instances.ControlScope: true , bad.IID: true }
+	registry , _ := testRegistry( t )
+	heard := map[string][]string{}
+	registry.OnFailure = func( name string , iids []string ) { heard[ name ] = iids }
+	registry.Register( "each" , hour , PerScope( manager , func( store *db.Store ) Func {
+		return func() ( note string , err error ) {
+			if fails_in[ store.Scope() ] { err = broken }
+			return
+		}
+	} ) )
+	registry.Register( "whole" , hour , func() ( note string , err error ) { err = broken; return } )
+	for _ , name := range []string{ "each" , "whole" } {
+		if err := registry.RunNow( name ); err != nil { t.Fatal( err ) }
+		settle( t , registry )
+	}
+	if len( heard ) != 2 || len( heard[ "whole" ] ) != 0 { t.Fatalf( "%v" , heard ) }
+	if iids := heard[ "each" ]; len( iids ) != 1 || iids[ 0 ] != bad.IID { t.Fatalf( "%v, not %s alone" , iids , bad.IID ) }
+	text := row( t , registry , "each" ).LastError
+	if strings.Contains( text , "c: the disk is full" ) == false || strings.Contains( text , bad.IID ) == false || strings.Contains( text , good.IID ) { t.Fatalf( "%q" , text ) }
 }
 
 func TestDueTimeSurvivesARestart( t *testing.T ) {

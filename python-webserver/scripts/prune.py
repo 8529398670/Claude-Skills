@@ -379,7 +379,7 @@ KEEP_WITHOUT_TESTS = {
 }
 PYTHON_TESTS = "app/tests"
 # Rust: a test module in its own file, declared as `#[cfg(test)]` and `mod x;`.
-RUST_TEST_MODULE = re.compile(r"^[ \t]*#\[cfg\(test\)\][ \t]*\n[ \t]*mod ([A-Za-z0-9_]+);[ \t]*\n", re.MULTILINE)
+RUST_TEST_MODULE = re.compile(r"^[ \t]*#\[cfg\( ?test ?\)\][ \t]*\n[ \t]*mod ([A-Za-z0-9_]+);[ \t]*\n", re.MULTILINE)
 SKILLS_CONFIG = Path(__file__).resolve().parent.parent.parent / "config.yaml"
 
 

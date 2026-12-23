@@ -1,0 +1,231 @@
+{
+  "about": "Shared test vectors for spec 07-crypto.md. sealed is base64url of nonce, ciphertext and tag; bound is UTF-8 text.",
+  "subkeys": [
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "db",
+      "subkey": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "logs",
+      "subkey": "4089e813cbcc80dac7dbc49a5f37c94b926c13ee0865587d2d6e8e048c5946ed"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "cookie",
+      "subkey": "898e3b16da4bde8646eb6d50d8b24568c3465a8305908d81fbc764d3a02733b5"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "totp",
+      "subkey": "d784c421bf7b092d4dbecc473aa091bb25a64e921c9e5e82c84f0fb046db3420"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "files",
+      "subkey": "edfcd5af9d1e13044a3425eb047c7a12e3799fe47ff9926f46e2167349e9282b"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "webhooks",
+      "subkey": "f3d90e9635874fedc30187ec6dce9f0b79aaf9b30394b2519a64ee0eea4c5a8a"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "fake-salt",
+      "subkey": "2fed1efce26af9c55322c4c6713e18c50fbe75d05b0125b221205542ef62b265"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "purpose": "instance:Zm9vYmFyMTIz",
+      "subkey": "b1e6dc213c85c7835b5debeb02f7954289fbb15767bb29cc84a7ff9d85a389d1"
+    },
+    {
+      "key": "b1e6dc213c85c7835b5debeb02f7954289fbb15767bb29cc84a7ff9d85a389d1",
+      "purpose": "db",
+      "subkey": "7adf31d3e8e658f0e312dc6624ace14b952aa3fbaffada9a6ef6f79a2dff7172"
+    },
+    {
+      "key": "b1e6dc213c85c7835b5debeb02f7954289fbb15767bb29cc84a7ff9d85a389d1",
+      "purpose": "files",
+      "subkey": "4e65f470f2cf95badd28f1f6d8cc44c5baf739d81decbfa7e6fab5f1bc84f68a"
+    },
+    {
+      "key": "not hex",
+      "purpose": "db",
+      "subkey": ""
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+      "purpose": "db",
+      "subkey": ""
+    },
+    {
+      "key": "",
+      "purpose": "db",
+      "subkey": ""
+    }
+  ],
+  "fingerprints": [
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "fingerprint": "2a6620945d285461"
+    },
+    {
+      "key": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "fingerprint": "80e3f649a4d0506f"
+    }
+  ],
+  "opens": [
+    {
+      "name": "a record, bound to bucket and key",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw",
+      "plain": "{\"id\":1,\"name\":\"Ada\"}"
+    },
+    {
+      "name": "a session cookie, no bound",
+      "key": "898e3b16da4bde8646eb6d50d8b24568c3465a8305908d81fbc764d3a02733b5",
+      "bound": "",
+      "sealed": "KCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_8ezT25nq3xS5hG_HnnJsOxABzXdqQ23trA73W1fZKgMvPyZMkwCRAcA",
+      "plain": "Zm9vYmFyMTIzNDU2.c2VjcmV0"
+    },
+    {
+      "name": "an instance's record",
+      "key": "7adf31d3e8e658f0e312dc6624ace14b952aa3fbaffada9a6ef6f79a2dff7172",
+      "bound": "users\u00001",
+      "sealed": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnWHQIoghgNev5hl7IxOrAgruBW7rTiG5v",
+      "plain": "{\"id\":1}"
+    },
+    {
+      "name": "empty text",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "",
+      "sealed": "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7QZplR0IpP7XcwyHfU9luYQ",
+      "plain": ""
+    },
+    {
+      "name": "text beyond ASCII",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "",
+      "sealed": "eHl6e3x9fn-AgYKDhIWGh4iJiouMjY6P1y7iJgFOPXUYuS0Gwm1XJNV3SYK_84akTxQ",
+      "plain": "na\u00efve \u2713"
+    }
+  ],
+  "refused": [
+    {
+      "name": "another key",
+      "key": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "secret.key itself",
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "another purpose",
+      "key": "4089e813cbcc80dac7dbc49a5f37c94b926c13ee0865587d2d6e8e048c5946ed",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "another bound",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00002",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "no bound",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "a changed nonce",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AQECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "a changed ciphertext",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXriKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63nw"
+    },
+    {
+      "name": "a changed tag",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63ng"
+    },
+    {
+      "name": "cut short",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn61wvpgPNu3rX48W9x8xsv1VJ32a63"
+    },
+    {
+      "name": "39 bytes",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXryKh57CIaae-9E6aykn6"
+    },
+    {
+      "name": "nothing",
+      "key": "5e724771cefe68145ad1684f85845a31bd5bf8cdeb61a78bd6a1bde0656139fd",
+      "bound": "users\u00001",
+      "sealed": ""
+    }
+  ],
+  "totp": [
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 59,
+      "code": "287082"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 1111111109,
+      "code": "081804"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 1111111111,
+      "code": "050471"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 1234567890,
+      "code": "005924"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 2000000000,
+      "code": "279037"
+    },
+    {
+      "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      "seconds": 20000000000,
+      "code": "353130"
+    }
+  ],
+  "recovery_codes": [
+    {
+      "typed": "ABCD-EFGH-2345-67AB",
+      "sha256": "53cd57336c6ddb96ee819d976c7f465f18ca8707ca3612134d3f15e633a3a389"
+    },
+    {
+      "typed": "abcd efgh 2345 67ab",
+      "sha256": "53cd57336c6ddb96ee819d976c7f465f18ca8707ca3612134d3f15e633a3a389"
+    },
+    {
+      "typed": " abcdefgh234567ab ",
+      "sha256": "53cd57336c6ddb96ee819d976c7f465f18ca8707ca3612134d3f15e633a3a389"
+    }
+  ]
+}

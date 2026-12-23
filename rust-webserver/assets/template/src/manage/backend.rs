@@ -2,7 +2,7 @@
 //! running server's control socket and the database opened from the files both
 //! implement it, so the two routes cannot disagree.
 
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize , Serialize };
 
 use crate::errors::Result;
 use crate::time::Time;
@@ -10,14 +10,14 @@ use crate::time::Time;
 /// What a login link may do, as typed: uses and lifetime (AUTH-15). `None`
 /// leaves the default; `max_uses` 0 is unlimited and `expires_in_minutes` 0
 /// never expires.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Clone , Copy , Default , PartialEq , Eq , Serialize , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct LinkAsk {
     pub max_uses: Option<i64>,
     pub expires_in_minutes: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct UserRow {
     pub id: u64,
     pub display_name: String,
@@ -29,7 +29,7 @@ pub struct UserRow {
 }
 
 /// A login link just made. `credential` carries its scope and is shown once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct LoginMade {
     pub user: UserRow,
     pub credential: String,
@@ -40,7 +40,7 @@ pub struct LoginMade {
 }
 
 /// What ending an account's access ended.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , Copy , Default , PartialEq , Eq , Serialize , Deserialize )]
 pub struct Ended {
     pub sessions: u64,
     pub login_links: u64,
@@ -48,7 +48,7 @@ pub struct Ended {
     pub passwords: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct KeyRow {
     pub id: String,
     pub user_id: u64,
@@ -63,14 +63,14 @@ pub struct KeyRow {
 }
 
 /// A key just made. `credential` carries its scope and is shown once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct KeyMade {
     pub key: KeyRow,
     pub credential: String,
 }
 
 // >>> feature:invite_links
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct InviteMade {
     pub label: String,
     pub places: u32,
@@ -79,14 +79,14 @@ pub struct InviteMade {
 }
 // <<< feature:invite_links
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct Health {
     pub project_name: String,
     pub app_dir: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct BackupAsk {
     /// A file, or a folder to write into; absolute, because the server's
     /// working directory is not the caller's.
@@ -94,14 +94,14 @@ pub struct BackupAsk {
     pub include_key: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct InstanceRow {
     pub iid: String,
     pub name: String,
     pub status: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct BackupDone {
     pub path: String,
     pub bytes: u64,
@@ -110,8 +110,8 @@ pub struct BackupDone {
     pub encrypt_at_rest: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
+#[serde( deny_unknown_fields )]
 pub struct RestoreInstanceAsk {
     /// An absolute path the server can read: an export is far larger than a
     /// request may be (INST-38).
@@ -122,7 +122,7 @@ pub struct RestoreInstanceAsk {
     pub key: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive( Debug , Clone , PartialEq , Eq , Serialize , Deserialize )]
 pub struct InstanceRestoreDone {
     pub iid: String,
     pub set_aside: String,
@@ -135,21 +135,21 @@ pub struct InstanceRestoreDone {
 /// the operator (AUTH-30).
 pub trait Backend {
     /// Where the answers come from, for the line on stderr (CLI-13).
-    fn route(&self) -> String;
-    fn health(&self) -> Result<Health>;
+    fn route( &self ) -> String;
+    fn health( &self ) -> Result<Health>;
     /// Every instance, whichever one was named.
-    fn instances(&self) -> Result<Vec<InstanceRow>>;
-    fn users(&self) -> Result<Vec<UserRow>>;
-    fn create_user(&self, name: &str, role: &str, link: LinkAsk) -> Result<LoginMade>;
-    fn reissue_login(&self, user_id: u64, link: LinkAsk) -> Result<LoginMade>;
-    fn set_disabled(&self, user_id: u64, disabled: bool) -> Result<UserRow>;
-    fn revoke_access(&self, user_id: u64) -> Result<Ended>;
+    fn instances( &self ) -> Result<Vec<InstanceRow>>;
+    fn users( &self ) -> Result<Vec<UserRow>>;
+    fn create_user( &self , name: &str , role: &str , link: LinkAsk ) -> Result<LoginMade>;
+    fn reissue_login( &self , user_id: u64 , link: LinkAsk ) -> Result<LoginMade>;
+    fn set_disabled( &self , user_id: u64 , disabled: bool ) -> Result<UserRow>;
+    fn revoke_access( &self , user_id: u64 ) -> Result<Ended>;
     // >>> feature:two_factor
-    fn reset_two_factor(&self, user_id: u64) -> Result<()>;
+    fn reset_two_factor( &self , user_id: u64 ) -> Result<()>;
     // <<< feature:two_factor
-    fn delete_user(&self, user_id: u64) -> Result<Ended>;
-    fn transfer_owner(&self, user_id: u64) -> Result<UserRow>;
-    fn keys(&self, user_id: Option<u64>) -> Result<Vec<KeyRow>>;
+    fn delete_user( &self , user_id: u64 ) -> Result<Ended>;
+    fn transfer_owner( &self , user_id: u64 ) -> Result<UserRow>;
+    fn keys( &self , user_id: Option<u64> ) -> Result<Vec<KeyRow>>;
     /// `days`: `None` the server default, 0 never.
     fn create_key(
         &self,
@@ -158,12 +158,12 @@ pub trait Backend {
         role: &str,
         days: Option<i64>,
     ) -> Result<KeyMade>;
-    fn portal_connect(&self, name: &str, days: i64) -> Result<KeyMade>;
-    fn revoke_key(&self, key_id: &str) -> Result<KeyRow>;
-    fn delete_key(&self, key_id: &str) -> Result<KeyRow>;
+    fn portal_connect( &self , name: &str , days: i64 ) -> Result<KeyMade>;
+    fn revoke_key( &self , key_id: &str ) -> Result<KeyRow>;
+    fn delete_key( &self , key_id: &str ) -> Result<KeyRow>;
     // >>> feature:invite_links
-    fn create_invite(&self, user_id: u64, label: &str, uses: i64, days: i64) -> Result<InviteMade>;
+    fn create_invite( &self , user_id: u64 , label: &str , uses: i64 , days: i64 ) -> Result<InviteMade>;
     // <<< feature:invite_links
-    fn backup(&self, ask: &BackupAsk) -> Result<BackupDone>;
-    fn restore_instance(&self, ask: &RestoreInstanceAsk) -> Result<InstanceRestoreDone>;
+    fn backup( &self , ask: &BackupAsk ) -> Result<BackupDone>;
+    fn restore_instance( &self , ask: &RestoreInstanceAsk ) -> Result<InstanceRestoreDone>;
 }

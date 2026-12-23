@@ -127,8 +127,8 @@ func StartTwoFactorSetup( store *db.Store , user_id uint64 ) ( secret string , e
 	new_secret := encryption.TOTPNewSecret()
 	encrypted , err := encryption.ChaChaEncryptString( encryption.SubKey( store.Root() , encryption.PurposeTOTP ) , new_secret )
 	if err != nil { return }
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			user := item.( *User )
 			if user.IsService() {
@@ -208,8 +208,8 @@ func clearTwoFactor( user *User ) {
 // DisableTwoFactor turns 2FA off, which takes a valid code: a stolen session
 // must not be able to remove it.
 func DisableTwoFactor( store *db.Store , user_id uint64 , code string ) ( err error ) {
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			user := item.( *User )
 			if user.TwoFactorOn() == false {

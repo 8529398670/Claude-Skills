@@ -56,8 +56,8 @@ type notReady struct{}
 
 func ( notReady ) Error() ( text string ) { text = "not ready"; return }
 
-func ( notReady ) Refused() ( status int , message string ) {
-	status , message = fiber.StatusServiceUnavailable , "not ready"
+func ( notReady ) Refused() ( status int , body fiber.Map ) {
+	status , body = fiber.StatusServiceUnavailable , fiber.Map{ "ok": false }
 	return
 }
 

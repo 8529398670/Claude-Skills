@@ -46,13 +46,13 @@ const Portal = {
       const warning = expires !== null && expires.getTime() < soon;
       const when = expires === null ? I18n.get( "portal.never_expires" ) : I18n.get( "portal.expires" ).replace( "{date}" , () => expires.toLocaleDateString() );
       list.appendChild( Dom.el( "li" , {
-        class: "list-group-item d-flex flex-wrap align-items-center gap-2" ,
+        class: "list-group-item d-flex flex-wrap align-items-center gap-2",
         children: [
-          Dom.el( "i" , { class: "bi bi-plug" , attrs: { "aria-hidden": "true" } } ) ,
-          Dom.el( "span" , { class: "fw-semibold" , text: account.display_name } ) ,
-          Dom.el( "span" , { class: "text-body-secondary" , text: key.name } ) ,
-          Dom.badge( when , warning ? "warning" : "secondary" ) ,
-        ] ,
+          Dom.el( "i" , { class: "bi bi-plug" , attrs: { "aria-hidden": "true" } } ),
+          Dom.el( "span" , { class: "fw-semibold" , text: account.display_name } ),
+          Dom.el( "span" , { class: "text-body-secondary" , text: key.name } ),
+          Dom.badge( when , warning ? "warning" : "secondary" ),
+        ],
       } ) );
     }
     // Each connected account's "Sign me in from ProjectPortal" (owner_sign_in).
@@ -64,9 +64,9 @@ const Portal = {
       toggle.addEventListener( "change" , () => this.onOwnerSignIn( account , toggle ) );
       list.appendChild( Dom.el( "li" , { class: "list-group-item" , children: [
         Dom.el( "div" , { class: "form-check form-switch mb-0" , children: [
-          toggle ,
-          Dom.el( "label" , { class: "form-check-label" , attrs: { for: id } , text: I18n.get( "portal.owner_sign_in_label" ) + " (" + account.display_name + ")" } ) ,
-        ] } ) ,
+          toggle,
+          Dom.el( "label" , { class: "form-check-label" , attrs: { for: id } , text: I18n.get( "portal.owner_sign_in_label" ) + " (" + account.display_name + ")" } ),
+        ] } ),
       ] } ) );
     }
     const button = Dom.get( "portal-disconnect-button" );

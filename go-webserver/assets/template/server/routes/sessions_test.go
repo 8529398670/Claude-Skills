@@ -216,8 +216,8 @@ func TestAnAPIKeyManagesDevices( t *testing.T ) {
 // sessionsOf reads an account's session records straight from the bucket.
 func ( fixture *authFixture ) sessionsOf( t *testing.T , user_id uint64 ) ( sessions []*models.Session ) {
 	t.Helper()
-	err := fixture.store.ForEach( db.BucketSessions ,
-		func() any { return &models.Session{} } ,
+	err := fixture.store.ForEach( db.BucketSessions,
+		func() any { return &models.Session{} },
 		func( key []byte , item any ) bool {
 			session := item.( *models.Session )
 			if session.UserID == user_id {
@@ -265,8 +265,8 @@ func ( fixture *authFixture ) age( t *testing.T , user_id uint64 , signed_in tim
 	session_id = sessions[ 0 ].ID
 	now := time.Now().UTC()
 	stale := now.Add( -time.Hour )
-	err := fixture.store.UpdateValue( db.BucketSessions , []byte( session_id ) ,
-		func() any { return &models.Session{} } ,
+	err := fixture.store.UpdateValue( db.BucketSessions , []byte( session_id ),
+		func() any { return &models.Session{} },
 		func( item any ) ( mutate_err error ) {
 			stored := item.( *models.Session )
 			stored.CreatedAt = now.Add( -signed_in )
@@ -442,16 +442,16 @@ func TestWhichRepliesRenew( t *testing.T ) {
 		return
 	} )
 	for _ , check := range []struct{ values []string ; renews bool }{
-		{ nil , false } ,
-		{ []string{ "" } , false } ,
-		{ []string{ "no-store" } , true } ,
-		{ []string{ "private, no-cache" } , true } ,
-		{ []string{ "No-Store, Private" } , true } ,
-		{ []string{ "max-age=60" , "private" } , true } ,
-		{ []string{ "public, max-age=604800" } , false } ,
-		{ []string{ "max-age=60" } , false } ,
-		{ []string{ "no-cache" } , false } ,
-		{ []string{ `private="x-name", max-age=60` } , false } , // only that header is private
+		{ nil , false },
+		{ []string{ "" } , false },
+		{ []string{ "no-store" } , true },
+		{ []string{ "private, no-cache" } , true },
+		{ []string{ "No-Store, Private" } , true },
+		{ []string{ "max-age=60" , "private" } , true },
+		{ []string{ "public, max-age=604800" } , false },
+		{ []string{ "max-age=60" } , false },
+		{ []string{ "no-cache" } , false },
+		{ []string{ `private="x-name", max-age=60` } , false }, // only that header is private
 	} {
 		values = check.values
 		session_id := fixture.age( t , fixture.alice.ID , 2 * time.Hour , 10 * time.Minute )

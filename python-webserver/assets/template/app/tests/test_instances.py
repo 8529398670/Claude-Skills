@@ -11,6 +11,7 @@ import unittest
 from dataclasses import replace
 from datetime import datetime , timedelta , timezone
 from pathlib import Path
+from unittest import mock
 
 from app.core import config , db , encryption , instances , instances_migrate
 from app.models import login_tokens , users
@@ -115,6 +116,33 @@ class RegistryTest( InstancesTestCase ):
         self.assertFalse( instances.instance_dir( self.cfg.app_dir , north.iid ).exists() , "files left" )
         with self.assertRaises( instances.Purged ):
             manager.restore( north.iid )
+
+    def test_purge_leaves_an_instance_restored_meanwhile_alone( self ) -> None:
+        """The row is read again when it is marked, so a purge that decided on
+        an old list deletes nothing (spec INST-34)."""
+        manager = self.open_manager()
+        north = manager.create( "North" )
+        manager.archive( north.iid )
+        stale = manager.list()
+        manager.restore( north.iid )
+        later = datetime.now( timezone.utc ) + timedelta( hours=2 )
+        with mock.patch.object( manager , "list" , return_value=stale ):
+            self.assertEqual( manager.purge_archived( later , 3600 ) , [] )
+        self.assertTrue( instances.database_path( self.cfg.app_dir , north.iid ).is_file() )
+        self.assertEqual( manager.refresh( north.iid ).status , instances.STATUS_ACTIVE )
+
+    def test_a_purge_that_could_not_delete_is_finished_by_the_next( self ) -> None:
+        manager = self.open_manager()
+        north = manager.create( "North" )
+        manager.archive( north.iid )
+        later = datetime.now( timezone.utc ) + timedelta( hours=2 )
+        with mock.patch.object( instances.shutil , "rmtree" , side_effect=OSError( "busy" ) ) , self.assertRaises( ExceptionGroup ):
+            manager.purge_archived( later , 3600 )
+        with self.assertRaises( instances.Purged ):
+            manager.restore( north.iid )
+        self.assertTrue( instances.instance_dir( self.cfg.app_dir , north.iid ).exists() )
+        self.assertEqual( manager.purge_archived( later , 3600 ) , [] )
+        self.assertFalse( instances.instance_dir( self.cfg.app_dir , north.iid ).exists() )
 
     def test_the_pool_closes_only_idle_databases( self ) -> None:
         """Past max_open the pool lets go of the longest-idle database nothing

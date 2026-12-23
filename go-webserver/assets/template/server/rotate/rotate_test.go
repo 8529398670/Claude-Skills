@@ -122,7 +122,7 @@ func newDeploymentWith( t *testing.T , encrypt_at_rest bool ) ( result *deployme
 
 func defaultsForTest( t *testing.T ) ( raw []byte ) {
 	t.Helper()
-	raw , err := os.ReadFile( filepath.Join( "..", ".." , "config" , "defaults.yaml" ) )
+	raw , err := os.ReadFile( filepath.Join( ".." , ".." , "config" , "defaults.yaml" ) )
 	if err != nil { t.Fatal( err ) }
 	return
 }
@@ -135,7 +135,7 @@ func ( d *deployment ) assertWhole( t *testing.T ) ( cfg *config.Config ) {
 	cfg , err := config.LoadPath( d.path , true )
 	if err != nil { t.Fatal( err ) }
 	manager , err := instances.Open( cfg )
-	if err != nil { t.Fatalf( "the key does not open control.db: %v" , err )  }
+	if err != nil { t.Fatalf( "the key does not open control.db: %v" , err ) }
 	defer manager.Close()
 	if len( manager.Active() ) != 2 { t.Fatalf( "instances: %+v" , manager.List() ) }
 	for index , iid := range d.iids {
@@ -347,7 +347,7 @@ func TestAStopAfterTheMarkerFinishesForward( t *testing.T ) {
 			new_key := config.GenerateSecret()
 			if _ , err := stage( d.cfg , new_key ); err != nil { t.Fatal( err ) }
 			if err := config.WriteSecret( d.cfg.SecretFile + config.SecretNextSuffix , new_key ); err != nil { t.Fatal( err ) }
-			if err := config.MarkRotation( d.cfg.AppDir ); err != nil { t.Fatal( err ) }
+			if err := config.MarkRotation( d.cfg.AppDir , d.cfg.SecretKey , new_key ); err != nil { t.Fatal( err ) }
 			stop( d )
 
 			if cfg := d.assertWhole( t ); cfg.SecretKey != new_key { t.Fatal( "did not end on the new key" ) }
@@ -387,8 +387,24 @@ func TestTheContainerHalfLeavesTheKeyToTheHost( t *testing.T ) {
 	result , err := Run( d.cfg , Options{ NewKeyFile: key_file } )
 	if err != nil || result.Resumed == false { t.Fatalf( "resume: %+v %v" , result , err ) }
 
+	// A different key is refused by the pending one's fingerprint, and a load
+	// neither finishes nor forgets a rotation whose key it does not have.
+	other := filepath.Join( t.TempDir() , "other.key" )
+	os.WriteFile( other , []byte( config.GenerateSecret() + "\n" ) , 0o600 )
+	if _ , err := Run( d.cfg , Options{ NewKeyFile: other } ); err == nil || strings.Contains( err.Error() , encryption.KeyFingerprint( new_key ) ) == false {
+		t.Fatalf( "another key while one is pending: %v" , err )
+	}
+	if waiting , err := config.LoadPath( d.path , true ); err != nil || waiting.RotationPending == false || waiting.RotationFinished {
+		t.Fatalf( "a load with the new key nowhere: %+v %v" , waiting , err )
+	}
+
 	// What docker/rotate-key.sh does on the host.
 	if err := os.WriteFile( d.cfg.SecretFile , []byte( new_key + "\n" ) , 0o600 ); err != nil { t.Fatal( err ) }
+	swapped := *d.cfg
+	swapped.SecretKey = new_key
+	if result , err := Run( &swapped , Options{ NewKeyFile: key_file } ); err != nil || result.Resumed == false {
+		t.Fatalf( "carrying on with the key already swapped in: %+v %v" , result , err )
+	}
 	if err := config.ClearRotation( d.cfg.AppDir ); err != nil { t.Fatal( err ) }
 	if cfg := d.assertWhole( t ); cfg.SecretKey != new_key { t.Fatal( "did not end on the new key" ) }
 

@@ -35,7 +35,7 @@ const LoginLinks = {
   fields( help ) {
     return [
       { name: "uses" , type: "select" , label: I18n.get( "login_links.uses_label" ) , options: this.usesOptions() , value: "" },
-      { name: "expires" , type: "select" , label: I18n.get( "login_links.expires_label" ) , options: this.expiresOptions() , value: "" ,
+      { name: "expires" , type: "select" , label: I18n.get( "login_links.expires_label" ) , options: this.expiresOptions() , value: "",
         help: [ I18n.get( "login_links.expires_help" ) , help || "" ].filter( Boolean ).join( " " ) },
     ];
   },

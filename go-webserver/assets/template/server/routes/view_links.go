@@ -149,7 +149,7 @@ func ( handlers *Handlers ) revokeMyViewLink( c fiber.Ctx , in *viewLinkIDPath )
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="The account's view links, newest first, with what each allows and whether it still "
 //         "opens the account. Revoked and expired ones stay listed for 30 days.",
-//     mcp="admin_list_view_links",  // feature:mcp
+//     mcp="admin_list_view_links", read_only=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) listUserViewLinks( c fiber.Ctx , in *userIDPath ) ( reply *viewLinksReply , err error ) {
 	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {

@@ -236,24 +236,43 @@ one tool call at a time is too slow or a route has no tool.
 
 - **MCP-1** `POST /mcp` MUST be KEY_ONLY, stateless Streamable HTTP: one JSON-RPC
   2.0 message per POST, one JSON reply. No SSE, no session id, no batches.
+  `Content-Type` and `Accept` are not checked. The checks run in this order:
+  the route's guards, `Origin` (MCP-5), the version header (MCP-2), then the
+  message.
 - **MCP-2** Supported protocol versions: `2025-11-25`, `2025-06-18`, `2025-03-26`.
   A request's `MCP-Protocol-Version` header, when present, MUST be one of them
-  (otherwise 400).
+  (otherwise 400 `unsupported MCP-Protocol-Version`, an ordinary error body and
+  not JSON-RPC).
 - **MCP-3** Methods: `initialize`, `ping`, `tools/list`, `tools/call`. A message
   with no `id` is a notification and gets `202` and an empty body. An unknown
   method is JSON-RPC `-32601` at HTTP 200.
 - **MCP-4** Parse error: `-32700` at HTTP 400. Invalid request (including a
   batch array, a missing `jsonrpc: "2.0"`, a bad `id`): `-32600` at 400. Invalid
-  params: `-32602` at 200.
-- **MCP-5** A cross-origin `Origin` header (its host differs from the request's
-  `Host`) MUST be refused 403 `cross-origin requests are not accepted`. A
+  params: `-32602` at 200. An `id` is a string or an integer, and is echoed
+  whenever it is usable, else null. Absent or null `params` and `arguments` are
+  `{}`. The messages:
+
+  | Code | Messages |
+  |---|---|
+  | `-32700` | `parse error` |
+  | `-32600` | `batch requests are not supported`, `invalid request`, `id must be a string or a number` |
+  | `-32601` | `method not found: <method>` |
+  | `-32602` | `params must be an object`, `tools/call needs a tool name`, `arguments must be an object`, `unknown tool: <name>`, `invalid arguments: <message>` |
+  | `-32603` | `internal error`, at 200 |
+
+  `invalid arguments` is for arguments that do not fit the tool at all: a wrong
+  JSON type or an unknown name (HTTP-33's first two faults). A missing field or
+  a value outside a limit is a refusal of the tool (MCP-9).
+- **MCP-5** A cross-origin `Origin` header (its host and port differ from the
+  request's `Host`, ignoring case) MUST be refused 403 `cross-origin requests are not accepted`. A
   request with no `Origin` is fine (non-browser client).
 - **MCP-6** `initialize` replies `protocolVersion` (the client's if supported,
   else the newest), `capabilities: {tools: {listChanged: false}}`, and
   `serverInfo: {name: <project name>, version: <app version>}`, and
   `instructions` (MCP-18).
 - **MCP-7** `tools/list` returns the tools the **acting role** may use: admin-only
-  tools are hidden from non-admin keys (MCP-16 for viewers). Each carries
+  tools are hidden from non-admin keys (MCP-16 for viewers), and so are the
+  tools of a feature that is switched off. Each carries
   `name`, `title`, `description`, `inputSchema` and
   `annotations: {title, readOnlyHint, destructiveHint, openWorldHint: false}`.
   The title is the route's summary, plus ` (admin)` for admin-only tools. An
@@ -265,7 +284,8 @@ one tool call at a time is too slow or a route has no tool.
   assembles them.
 - **MCP-9** A tool result is `{content: [{type: "text", text: <json>}],
   structuredContent: <json>, isError: false}`. A refusal (4xx) is the same shape
-  with `isError: true` and the route's error body. An internal error is
+  with `isError: true` and the route's error body (`error`, `code`, and `field`
+  or whatever else the route adds). An internal error is
   `{"error": "internal error"}` with `isError: true` (no detail leaks). A tool
   failing is never a JSON-RPC error.
 - **MCP-10** Bulk routes (HTTP-21) get their own tool named `<tool>_bulk`

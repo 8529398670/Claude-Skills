@@ -217,7 +217,7 @@ func digest( text string ) ( result string ) {
 func ( client *browser ) setPassword( t *testing.T , username string , text string , code string ) ( status int , reply map[ string ]any ) {
 	t.Helper()
 	status , reply = client.post( t , "/api/account/password" , fiber.Map{
-		"username": username , "password_digest": digest( text ) , "code": code , "csrf_token": client.csrf( t ) ,
+		"username": username , "password_digest": digest( text ) , "code": code , "csrf_token": client.csrf( t ),
 	} )
 	return
 }

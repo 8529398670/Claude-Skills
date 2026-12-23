@@ -31,7 +31,6 @@ from app.core.request_log import RequestLog  # feature:logs
 from app.core.security import LoadActor , ViewOnly
 from app.core.static_files import StaticServer
 from app.core.skill_origin import skill_origin
-from app.models import webhooks as webhook_models  # feature:webhooks
 from app.routes import build_routes
 
 # Open pages per scope with a live screen (app/core/changes.py): each holds a
@@ -105,13 +104,7 @@ def build_app(
     dispatcher.registry = registry
     registry.register( webhooks.JOB_NAME , webhooks.JOB_INTERVAL_SECONDS , dispatcher.run )
 
-    def job_failed( name: str ) -> None:
-        # Not its own failure: that would queue a delivery about being unable
-        # to deliver.
-        if name != webhooks.JOB_NAME:
-            dispatcher.emit( manager.control , webhook_models.EVENT_JOB_FAILED , { "job": name } )
-
-    registry.on_failure = job_failed
+    registry.on_failure = dispatcher.job_failed
     # <<< feature:webhooks
     # Nudges open pages when something they show changes. See app/core/changes.
     notifier = changes.Notifier( CHANGES_LIMIT )
@@ -216,6 +209,7 @@ def serve( version: str ) -> None:
     # server from before instances is moved into one here, before serving
     # (INST-40).
     manager = instances.Manager.open( cfg )
+    manager.recover_offline()
     lang = language.parse( bundle.language_yaml )
     static_server = StaticServer( bundle.static_dir )
 

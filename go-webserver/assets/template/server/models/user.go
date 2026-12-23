@@ -254,8 +254,8 @@ func GetUser( store *db.Store , user_id uint64 ) ( user *User , err error ) {
 
 func ListUsers( store *db.Store ) ( users []*User , err error ) {
 	users = []*User{}
-	err = store.ForEach( db.BucketUsers ,
-		func() any { return &User{} } ,
+	err = store.ForEach( db.BucketUsers,
+		func() any { return &User{} },
 		func( key []byte , item any ) bool {
 			users = append( users , item.( *User ) )
 			return true
@@ -279,8 +279,8 @@ func SaveUser( store *db.Store , user *User ) ( err error ) {
 // an undo of a rename safe -- putting the old name back must not overwrite
 // one somebody chose in another tab since.
 func RenameUser( store *db.Store , user_id uint64 , display_name string , expect *string ) ( err error ) {
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			user := item.( *User )
 			if expect != nil && user.DisplayName != strings.TrimSpace( *expect ) {
@@ -442,8 +442,8 @@ func SetUserDisabledAs( store *db.Store , user_id uint64 , actor_id uint64 , dis
 // AnyAdminExists decides whether the server prints a first-run login link on
 // boot. Once one admin exists, that bootstrap path stays closed.
 func AnyAdminExists( store *db.Store ) ( result bool , err error ) {
-	err = store.ForEach( db.BucketUsers ,
-		func() any { return &User{} } ,
+	err = store.ForEach( db.BucketUsers,
+		func() any { return &User{} },
 		func( key []byte , item any ) bool {
 			user := item.( *User )
 			if user.IsAdmin() && user.Disabled() == false {

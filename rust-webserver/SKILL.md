@@ -163,6 +163,11 @@ changed only where an app has to hook in.** That is what lets
 `webserver-upgrade` bring later template fixes into the app with a clean
 merge.
 
+- **Code is spaced one way:** a space inside every bracket and on both sides of
+  a comma -- `f( a , b )`, `rows[ 0 ]` -- while an empty pair stays closed.
+  Write it however it comes out, then run `python3 ~/.claude/skills/restyle.py
+  <file or folder>`: it changes only the spaces between tokens. `rustfmt.toml`
+  switches `cargo fmt` off, because it would undo the spacing.
 - **Routes.** One file per area in `src/routes/`, added to `src/routes/mod.rs`
   with `mod x;`. Write `#[route(...)]` and `#[schema]` types. Never write a
   JSON shape by hand twice. `references/architecture.md` has a complete

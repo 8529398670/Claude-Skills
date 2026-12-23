@@ -388,7 +388,7 @@ func LiveLoginLink( store *db.Store , user_id uint64 ) ( info *LoginLinkInfo , e
 // the admin user list. There is at most one per account (see IssueLoginLink).
 func LiveLoginLinks( store *db.Store ) ( links map[uint64]LoginLinkInfo , err error ) {
 	links = map[uint64]LoginLinkInfo{}
-	err = store.ForEach( db.BucketLoginTokens , func() any { return &LoginToken{} } ,
+	err = store.ForEach( db.BucketLoginTokens , func() any { return &LoginToken{} },
 		func( key []byte , item any ) bool {
 			token := item.( *LoginToken )
 			if token.Usable() { links[ token.UserID ] = token.Info() }
@@ -414,8 +414,8 @@ func CancelLoginLink( store *db.Store , user_id uint64 , actor_id uint64 ) ( rem
 // with uses left. Used-up and expired ones are left for the `purge` job, so
 // a second click on a spent link still fails as "already used".
 func deletePendingLoginTokens( tx *db.Tx , user_id uint64 ) ( removed int , err error ) {
-	removed , err = tx.DeleteWhere( db.BucketLoginTokens ,
-		func() any { return &LoginToken{} } ,
+	removed , err = tx.DeleteWhere( db.BucketLoginTokens,
+		func() any { return &LoginToken{} },
 		func( key []byte , item any ) bool {
 			token := item.( *LoginToken )
 			return token.UserID == user_id && token.Usable()
@@ -437,23 +437,23 @@ func deletePendingLoginTokens( tx *db.Tx , user_id uint64 ) ( removed int , err 
 // accounts of the people who joined, not a way into an existing one.
 func VoidLinksMintedByKeyTx( tx *db.Tx , key_id string ) ( voided int , err error ) {
 	if key_id == "" { return }
-	voided , err = tx.DeleteWhere( db.BucketLoginTokens ,
-		func() any { return &LoginToken{} } ,
+	voided , err = tx.DeleteWhere( db.BucketLoginTokens,
+		func() any { return &LoginToken{} },
 		func( key []byte , item any ) bool {
 			token := item.( *LoginToken )
 			return token.MintedByKey == key_id && token.Usable()
 		} )
 	if err != nil { return }
-	ended , err := tx.DeleteWhere( db.BucketSessions ,
-		func() any { return &Session{} } ,
+	ended , err := tx.DeleteWhere( db.BucketSessions,
+		func() any { return &Session{} },
 		func( key []byte , item any ) bool {
 			return item.( *Session ).MintedByKey == key_id
 		} )
 	voided += ended
 	if err != nil { return }
 	// >>> feature:two_factor
-	waiting , err := tx.DeleteWhere( db.BucketSignInChallenges ,
-		func() any { return &signInChallenge{} } ,
+	waiting , err := tx.DeleteWhere( db.BucketSignInChallenges,
+		func() any { return &signInChallenge{} },
 		func( key []byte , item any ) bool {
 			return item.( *signInChallenge ).MintedByKey == key_id
 		} )
@@ -477,8 +477,8 @@ func VoidLinksMintedByKeyTx( tx *db.Tx , key_id string ) ( voided int , err erro
 // included, inside the caller's transaction. Only DeleteUser wants this: once
 // the account is gone, "already used" has nothing left to refer to.
 func deleteLoginTokensForUser( tx *db.Tx , user_id uint64 ) ( removed int , err error ) {
-	removed , err = tx.DeleteWhere( db.BucketLoginTokens ,
-		func() any { return &LoginToken{} } ,
+	removed , err = tx.DeleteWhere( db.BucketLoginTokens,
+		func() any { return &LoginToken{} },
 		func( key []byte , item any ) bool {
 			return item.( *LoginToken ).UserID == user_id
 		} )
@@ -492,8 +492,8 @@ func deleteLoginTokensForUser( tx *db.Tx , user_id uint64 ) ( removed int , err 
 // last use. One transaction, for the same reason as PurgeExpiredSessions.
 func PurgeExpiredLoginTokens( store *db.Store ) ( removed int , err error ) {
 	now := time.Now().UTC()
-	removed , err = store.DeleteWhere( db.BucketLoginTokens ,
-		func() any { return &LoginToken{} } ,
+	removed , err = store.DeleteWhere( db.BucketLoginTokens,
+		func() any { return &LoginToken{} },
 		func( key []byte , item any ) bool {
 			token := item.( *LoginToken )
 			if token.Expired( now ) { return true }

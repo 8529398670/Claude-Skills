@@ -209,6 +209,9 @@ func RateLimit( settings *config.Holder , logger *logs.Logger ) ( handler fiber.
 	refusals := &limitNotices{ last: map[ string ]time.Time{} }
 	limited := func( prefix string , limit func( cfg *config.Config ) int ) ( result fiber.Handler ) {
 		result = limiter.New( limiter.Config{
+			// Fiber's own default starts every window afresh, which lets twice
+			// the budget through around the moment one ends (HTTP-16).
+			LimiterMiddleware: limiter.SlidingWindow{},
 			MaxFunc: func( fiber.Ctx ) ( max int ) {
 				max = limit( settings.Get() )
 				return

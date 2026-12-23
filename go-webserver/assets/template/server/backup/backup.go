@@ -76,6 +76,8 @@ const (
 	suffix       = ".tar.gz"
 	stampLayout  = "20060102-150405"
 
+	setAsideSuffix = instances.SetAsideSuffix
+
 	// A scheduled backup is due this much before its interval is up, so the
 	// hourly job's drift cannot push a daily backup back by a whole hour.
 	dueSlack = 5 * time.Minute
@@ -90,6 +92,34 @@ var ErrServerRunning = errors.New( "the server is running -- stop it first, rest
 
 // now is here so a test can make two backups with different names.
 var now = time.Now
+
+// freeStamp is the time as it goes into the names a restore keeps. One that is
+// taken gets a number after it, because renaming over an earlier copy would
+// delete it. taken answers for every name one restore gives, so they all share
+// the stamp.
+func freeStamp( taken func( stamp string ) bool ) ( stamp string ) {
+	base := now().UTC().Format( stampLayout )
+	stamp = base
+	for count := 2; taken( stamp ); count++ {
+		stamp = fmt.Sprintf( "%s-%d" , base , count )
+	}
+	return
+}
+
+func present( path string ) ( result bool ) {
+	_ , err := os.Lstat( path )
+	result = err == nil
+	return
+}
+
+// hasSchemaVersion is whether a manifest says what schema it holds. Every one
+// this app writes does, and reading a missing one as 0 would let a newer
+// schema through.
+func hasSchemaVersion( raw []byte ) ( result bool ) {
+	var found struct{ SchemaVersion *int `json:"schema_version"` }
+	result = json.Unmarshal( raw , &found ) == nil && found.SchemaVersion != nil
+	return
+}
 
 // Manifest is a backup's description of itself.
 type Manifest struct {
@@ -421,7 +451,12 @@ func Restore( cfg *config.Config , options RestoreOptions ) ( result RestoreResu
 	// Again, because unpacking a big backup takes long enough for a server
 	// to have been started in the meantime.
 	if err = ensureStopped( cfg ); err != nil { return }
-	stamp := now().UTC().Format( stampLayout )
+	stamp := freeStamp( func( stamp string ) bool {
+		for _ , name := range []string{ instances.ControlPath( cfg.AppDir ) , filepath.Join( cfg.AppDir , instances.DirName ) , cfg.DatabasePath , cfg.StorageDir } {
+			if present( name + setAsideSuffix + stamp ) { return true }
+		}
+		return present( filepath.Join( cfg.AppDir , configName + ".from-backup-" + stamp ) )
+	} )
 	if manifest.Format >= 2 {
 		err = swapInInstances( cfg , staging , stamp , &result )
 	} else {
@@ -510,7 +545,7 @@ func ensureStopped( cfg *config.Config ) ( err error ) {
 // swapIn is the only step that changes anything in place. Everything it does
 // is a rename, and a failure half way puts back what it moved.
 func swapIn( cfg *config.Config , staging string , stamp string , result *RestoreResult ) ( err error ) {
-	saved := cfg.DatabasePath + ".before-restore-" + stamp
+	saved := cfg.DatabasePath + setAsideSuffix + stamp
 	if _ , stat_err := os.Stat( cfg.DatabasePath ); stat_err == nil {
 		if err = os.Rename( cfg.DatabasePath , saved ); err != nil { return }
 		result.SavedDatabase = saved
@@ -524,7 +559,7 @@ func swapIn( cfg *config.Config , staging string , stamp string , result *Restor
 	}
 
 	if _ , stat_err := os.Stat( cfg.StorageDir ); stat_err == nil {
-		kept := cfg.StorageDir + ".before-restore-" + stamp
+		kept := cfg.StorageDir + setAsideSuffix + stamp
 		if err = os.Rename( cfg.StorageDir , kept ); err != nil { return }
 		result.SavedStorage = kept
 	}
@@ -544,11 +579,21 @@ func swapIn( cfg *config.Config , staging string , stamp string , result *Restor
 // swapInInstances puts a format 2 backup's control.db and instances folder in
 // place, keeping what was there beside them.
 func swapInInstances( cfg *config.Config , staging string , stamp string , result *RestoreResult ) ( err error ) {
+	control_path , folder := instances.ControlPath( cfg.AppDir ) , filepath.Join( cfg.AppDir , instances.DirName )
+	staged_control , staged := filepath.Join( staging , controlName ) , filepath.Join( staging , instancesDir )
+	placed := false
+	defer func() {
+		if err == nil { return }
+		if placed { os.Rename( control_path , staged_control ) }
+		if result.SavedDatabase != "" { os.Rename( result.SavedDatabase , control_path ) }
+		if result.SavedInstances != "" { os.Rename( result.SavedInstances , folder ) }
+		result.SavedDatabase , result.SavedInstances = "" , ""
+	}()
 	if err = setAside( cfg , stamp , result ); err != nil { return }
-	if err = os.Rename( filepath.Join( staging , controlName ) , instances.ControlPath( cfg.AppDir ) ); err != nil { return }
-	staged := filepath.Join( staging , instancesDir )
+	if err = os.Rename( staged_control , control_path ); err != nil { return }
+	placed = true
 	if _ , stat_err := os.Stat( staged ); stat_err == nil {
-		err = os.Rename( staged , filepath.Join( cfg.AppDir , instances.DirName ) )
+		err = os.Rename( staged , folder )
 	}
 	if err != nil { return }
 	carryLogs( cfg , result.SavedInstances )
@@ -579,13 +624,13 @@ func carryLogs( cfg *config.Config , saved string ) {
 func setAside( cfg *config.Config , stamp string , result *RestoreResult ) ( err error ) {
 	control_path := instances.ControlPath( cfg.AppDir )
 	if _ , stat_err := os.Stat( control_path ); stat_err == nil {
-		saved := control_path + ".before-restore-" + stamp
+		saved := control_path + setAsideSuffix + stamp
 		if err = os.Rename( control_path , saved ); err != nil { return }
 		result.SavedDatabase = saved
 	}
 	folder := filepath.Join( cfg.AppDir , instances.DirName )
 	if _ , stat_err := os.Stat( folder ); stat_err == nil {
-		saved := folder + ".before-restore-" + stamp
+		saved := folder + setAsideSuffix + stamp
 		if err = os.Rename( folder , saved ); err != nil { return }
 		result.SavedInstances = saved
 	}
@@ -692,6 +737,10 @@ func readManifest( staging string ) ( manifest Manifest , err error ) {
 		err = fmt.Errorf( "this backup's manifest cannot be read: %w" , err )
 		return
 	}
+	if hasSchemaVersion( raw ) == false {
+		err = errors.New( "this backup's manifest has no schema_version, so there is no telling whether this build can read it" )
+		return
+	}
 	if manifest.Format < 1 || manifest.Format > formatVersion {
 		err = fmt.Errorf( "this backup is format %d and this app reads up to %d -- restore it with the version that made it" , manifest.Format , formatVersion )
 		return
@@ -741,7 +790,7 @@ func findKey( manifest Manifest , staging string , cfg *config.Config , key_file
 	}
 	err = fmt.Errorf(
 		"this backup was made with a different key (fingerprint %s) and secret.key is %s.\n"+
-			"  Pass the key it was made with: -key-file path/to/secret.key.retired-<date>" ,
+			"  Pass the key it was made with: -key-file path/to/secret.key.retired-<date>",
 		manifest.KeyFingerprint , encryption.KeyFingerprint( cfg.SecretKey ) )
 	return
 }

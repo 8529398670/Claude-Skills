@@ -116,7 +116,7 @@ type ApplyResult struct {
 // loaded, and a save is refused if the file is no longer that one.
 func Version( raw []byte ) ( version string ) {
 	sum := sha256.Sum256( raw )
-	version = "sha256:" + hex.EncodeToString( sum[:] )
+	version = "sha256:" + hex.EncodeToString( sum[ : ] )
 	return
 }
 
@@ -128,7 +128,7 @@ type fileStat struct {
 
 // Holder owns the running Config.
 type Holder struct {
-	current atomic.Pointer[Config]
+	current atomic.Pointer[ Config ]
 	boot    *Config
 	// bootFile is the File the server started on: a [restart] key whose
 	// value differs from it is pending a restart.
@@ -514,7 +514,7 @@ func ( holder *Holder ) Poll() {
 func describe( result ApplyResult ) ( text string ) {
 	var parts []string
 	for _ , group := range []struct{ label string ; keys []string }{
-		{ "live" , result.Live } , { "on restart" , result.Restart } , { "for the scripts" , result.Scripts } ,
+		{ "live" , result.Live } , { "on restart" , result.Restart } , { "for the scripts" , result.Scripts },
 	} {
 		if len( group.keys ) > 0 {
 			parts = append( parts , group.label + " " + strings.Join( group.keys , ", " ) )

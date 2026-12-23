@@ -265,9 +265,6 @@
         <!-- Everything about you: who you are, how you sign in, and what can
              act as you. A feature's card stays hidden until its own JS shows it. -->
         <section class="view" data-view="account" data-path="/account" id="account-panel">
-          <h2 class="view-title" data-i18n="account.heading"></h2>
-
-
           <section class="card">
             <div class="card-body">
               <h3 class="card-title" data-i18n="account.profile_heading"></h3>
@@ -679,7 +676,6 @@
         <!-- Your themes, and for admins the defaults everyone starts from.
              Drawn by themes_editor.js; see theme.js for where they are kept. -->
         <section class="view view-full" data-view="appearance" data-path="/appearance" id="appearance">
-          <h2 class="view-title" data-i18n="theme.heading"></h2>
           <ul class="nav nav-tabs mb-3" id="theme-tabs" role="tablist" hidden>
             <li class="nav-item" role="presentation">
               <button class="nav-link active" id="theme-tab-mine" type="button" role="tab" data-bs-toggle="tab"
@@ -706,7 +702,6 @@
         <!-- >>> feature:shortcuts -->
         <!-- Each person's own keys, saved to their account. See shortcuts.js. -->
         <section class="view" data-view="shortcuts" data-path="/shortcuts" id="shortcuts">
-          <h2 class="view-title" data-i18n="shortcuts.heading"></h2>
           <section class="card">
             <div class="card-body">
               <p class="text-body-secondary" data-i18n="shortcuts.description"></p>
@@ -732,7 +727,6 @@
         <!-- <<< feature:shortcuts -->
         <!-- >>> feature:files -->
         <section class="view view-wide" data-view="files" data-path="/files" id="files-panel" hidden>
-          <h2 class="view-title" data-i18n="files.heading"></h2>
           <p class="view-description" data-i18n="files.description"></p>
 
           <!-- Upload above, the list it adds to below at the full width, as on
@@ -803,7 +797,6 @@
              version, app.repo and the API reference. Shown only when
              app.show_about is on. See about.js. -->
         <section class="view" data-view="about" data-path="/about" id="about-panel" hidden>
-          <h2 class="view-title" data-i18n="about.heading"></h2>
           <section class="card">
             <div class="card-body">
               <p id="about-description" class="card-text" hidden></p>
@@ -823,7 +816,6 @@
 
         <!-- <<< feature:about -->
         <section class="view" data-view="users" data-path="/admin/users" id="admin-panel" hidden>
-          <h2 class="view-title" data-i18n="admin.heading"></h2>
           <p class="view-description" data-i18n="admin.description"></p>
 
           <section class="card">
@@ -950,7 +942,6 @@
         <!-- >>> feature:invite_links -->
         <!-- One link a whole group can join through; see invites.js. -->
         <section class="view" data-view="invite-links" data-path="/admin/invite-links" id="invite-links-panel" hidden>
-          <h2 class="view-title" data-i18n="invite_links.heading"></h2>
           <p class="view-description" data-i18n="invite_links.description"></p>
 
           <section class="card">
@@ -1027,7 +1018,6 @@
         <!-- Every key in the app, whoever owns it: the admin answer to "what
              has standing access", and where a lost laptop's key gets killed. -->
         <section class="view" data-view="all-keys" data-path="/admin/api-keys" id="admin-keys-panel" hidden>
-          <h2 class="view-title" data-i18n="admin_keys.heading"></h2>
           <p class="view-description" data-i18n="admin_keys.description"></p>
 
           <!-- A key that acts as someone else. keys.js fills the picker with
@@ -1113,7 +1103,6 @@
         <!-- The activity log, owner only; see logs.js. data-no-track keeps
              reading the log from writing to it (track.js). -->
         <section class="view view-full" data-view="logs" data-path="/admin/logs" id="logs-panel" data-no-track hidden>
-          <h2 class="view-title" data-i18n="logs.heading"></h2>
           <p class="view-description" data-i18n="logs.description"></p>
 
           <section class="card">
@@ -1200,7 +1189,6 @@
         <!-- >>> feature:webhooks -->
         <!-- Telling other systems what happens here, owner only; see webhooks.js. -->
         <section class="view" data-view="webhooks" data-path="/admin/webhooks" id="webhooks-panel" hidden>
-          <h2 class="view-title" data-i18n="webhooks.heading"></h2>
           <p class="view-description" data-i18n="webhooks.description"></p>
 
           <section class="card">
@@ -1296,7 +1284,6 @@
         <!-- The owner's control session only: every instance, and the way into
              each. See js/instances.js and spec 14-instances.md. -->
         <section class="view view-wide" data-view="instances" data-path="/owner/instances" id="instances-panel" hidden>
-          <h2 class="view-title" data-i18n="instances.heading"></h2>
           <p class="view-description" data-i18n="instances.description"></p>
 
           <section class="card">
@@ -1360,7 +1347,6 @@
         <!-- >>> feature:jobs -->
         <!-- Background jobs, owner only; see jobs.js. -->
         <section class="view" data-view="jobs" data-path="/admin/jobs" id="jobs-panel" hidden>
-          <h2 class="view-title" data-i18n="jobs.heading"></h2>
           <p class="view-description" data-i18n="jobs.description"></p>
           <section class="card">
             <div class="card-body">
@@ -1387,7 +1373,6 @@
         <!-- >>> feature:settings -->
         <!-- Owner only: config.yaml, one field per setting. See js/settings.js. -->
         <section class="view" data-view="settings" data-path="/admin/settings" id="settings-panel" hidden>
-          <h2 class="view-title" data-i18n="settings.heading"></h2>
           <p class="view-description" data-i18n="settings.description"></p>
           <section class="card">
             <div class="card-body">

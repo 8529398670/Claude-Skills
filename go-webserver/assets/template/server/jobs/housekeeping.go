@@ -3,8 +3,9 @@ package jobs
 import (
 	errors "errors"
 	fmt "fmt"
-	sort "sort"
 	filepath "path/filepath" // feature:backups
+	sort "sort"
+	strings "strings"
 	time "time"
 
 	backup "{{MODULE_PATH}}/server/backup" // feature:backups
@@ -42,6 +43,46 @@ func Housekeeping( registry *Registry , manager *instances.Manager , logger *log
 	registry.Register( "files" , housekeepingInterval , PerScope( manager , func( store *db.Store ) Func { return sweepFiles( store , settings ) } ) ) // feature:files
 }
 
+// ScopeError is a run that failed in some databases, keyed by scope: "c" for
+// control, or an instance's id.
+type ScopeError struct {
+	Failures map[string]error
+}
+
+func ( failure *ScopeError ) scopes() ( scopes []string ) {
+	for scope := range failure.Failures { scopes = append( scopes , scope ) }
+	sort.Strings( scopes )
+	return
+}
+
+// Error names every scope that failed and why.
+func ( failure *ScopeError ) Error() ( text string ) {
+	lines := make( []string , 0 , len( failure.Failures ) )
+	for _ , scope := range failure.scopes() { lines = append( lines , fmt.Sprintf( "%s: %v" , scope , failure.Failures[ scope ] ) ) }
+	text = strings.Join( lines , "\n" )
+	return
+}
+
+// Unwrap gives errors.Is every scope's error.
+func ( failure *ScopeError ) Unwrap() ( all []error ) {
+	for _ , scope := range failure.scopes() { all = append( all , failure.Failures[ scope ] ) }
+	return
+}
+
+// Instances is the instances it failed in, control left out.
+func ( failure *ScopeError ) Instances() ( iids []string ) {
+	for _ , scope := range failure.scopes() {
+		if scope != instances.ControlScope { iids = append( iids , scope ) }
+	}
+	return
+}
+
+// scopeError is a ScopeError, or nil when nothing failed.
+func scopeError( failures map[string]error ) ( err error ) {
+	if len( failures ) > 0 { err = &ScopeError{ Failures: failures } }
+	return
+}
+
 // PerScope runs a job once for control.db and once for each active instance,
 // with that database (spec INST-9). One database failing, even by panicking,
 // is reported and the rest still run. The note says how many ran, and the
@@ -56,12 +97,7 @@ func PerScope( manager *instances.Manager , job func( store *db.Store ) Func ) (
 			return
 		} )
 		if ran > 1 { note = fmt.Sprintf( "ran in %d databases" , ran ) }
-		scopes := make( []string , 0 , len( failures ) )
-		for scope := range failures { scopes = append( scopes , scope ) }
-		sort.Strings( scopes )
-		for _ , scope := range scopes {
-			err = errors.Join( err , fmt.Errorf( "%s: %w" , scope , failures[ scope ] ) )
-		}
+		err = scopeError( failures )
 		return
 	}
 	return
@@ -132,8 +168,8 @@ func purge( store *db.Store ) ( run Func ) {
 // the control log and every instance's.
 func pruneLogs( logger *logs.Logger ) ( run Func ) {
 	run = func() ( note string , err error ) {
-		pruned , err := logger.PruneAll()
-		if err != nil { return }
+		pruned , failures := logger.PruneAll()
+		err = scopeError( failures )
 		note = fmt.Sprintf( "%d days deleted, %d compressed" , pruned.Deleted , pruned.Compressed )
 		if pruned.Deleted > 0 || pruned.Compressed > 0 {
 			logger.System( logs.LevelInfo , "logs pruned" , map[string]any{ "deleted": pruned.Deleted , "compressed": pruned.Compressed } )

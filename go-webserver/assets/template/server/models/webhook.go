@@ -50,13 +50,13 @@ const (
 )
 
 var WebhookEvents = []string{
-	EventUserCreated , EventUserDisabled , EventUserDeleted , EventUserDataCopied ,
-	EventUserExported , EventUserImported ,
-	EventMirrorCreated , EventMirrorDeleted ,
-	EventAPIKeyCreated , EventAPIKeyRevoked ,
-	EventInviteLinkCreated , EventInviteLinkRevoked ,
-	EventJobFailed ,
-	EventFileUploaded , EventFileDeleted ,
+	EventUserCreated , EventUserDisabled , EventUserDeleted , EventUserDataCopied,
+	EventUserExported , EventUserImported,
+	EventMirrorCreated , EventMirrorDeleted,
+	EventAPIKeyCreated , EventAPIKeyRevoked,
+	EventInviteLinkCreated , EventInviteLinkRevoked,
+	EventJobFailed,
+	EventFileUploaded , EventFileDeleted,
 }
 
 const (
@@ -74,7 +74,7 @@ const (
 // the last of these and the delivery is given up on: six attempts over about
 // fifteen hours, long enough to ride out a receiver's bad night.
 var webhookBackoff = []time.Duration{
-	time.Minute , 5 * time.Minute , 30 * time.Minute , 2 * time.Hour , 12 * time.Hour ,
+	time.Minute , 5 * time.Minute , 30 * time.Minute , 2 * time.Hour , 12 * time.Hour,
 }
 
 var (
@@ -218,8 +218,8 @@ func GetWebhook( store *db.Store , webhook_id string ) ( hook *Webhook , err err
 // ListWebhooks is every endpoint, newest first, leaving out deleted ones.
 func ListWebhooks( store *db.Store ) ( hooks []*Webhook , err error ) {
 	hooks = []*Webhook{}
-	err = store.ForEach( db.BucketWebhooks ,
-		func() any { return &Webhook{} } ,
+	err = store.ForEach( db.BucketWebhooks,
+		func() any { return &Webhook{} },
 		func( key []byte , item any ) bool {
 			if hook := item.( *Webhook ); hook.Deleted() == false {
 				hooks = append( hooks , hook )
@@ -233,8 +233,8 @@ func ListWebhooks( store *db.Store ) ( hooks []*Webhook , err error ) {
 // SetWebhookEnabled switches an endpoint on or off; db.ErrNotFound when there
 // is no such endpoint or it is deleted.
 func SetWebhookEnabled( store *db.Store , webhook_id string , enabled bool ) ( err error ) {
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			hook := item.( *Webhook )
 			if hook.Deleted() {
@@ -251,8 +251,8 @@ func SetWebhookEnabled( store *db.Store , webhook_id string , enabled bool ) ( e
 // or it is deleted. expect, when not nil, is the name the caller believes is
 // stored, as in RenameUser: a *RenameConflictError if it is not.
 func RenameWebhook( store *db.Store , webhook_id string , name string , expect *string ) ( err error ) {
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			hook := item.( *Webhook )
 			if hook.Deleted() {
@@ -277,8 +277,8 @@ func RenameWebhook( store *db.Store , webhook_id string , name string , expect *
 // is stored: ErrWebhookChanged if it is not, so an undo cannot overwrite a
 // later edit.
 func SetWebhookTarget( store *db.Store , webhook_id string , target WebhookTarget , expect *WebhookTarget ) ( err error ) {
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			hook := item.( *Webhook )
 			if hook.Deleted() {
@@ -304,8 +304,8 @@ func RotateWebhookSecret( store *db.Store , webhook_id string ) ( secret string 
 	fresh := "whsec_" + encryption.GenerateURLToken( 24 )
 	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( store.Root() , encryption.PurposeWebhooks ) , fresh )
 	if err != nil { return }
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			hook := item.( *Webhook )
 			if hook.Deleted() {
@@ -322,8 +322,8 @@ func RotateWebhookSecret( store *db.Store , webhook_id string ) ( secret string 
 // DeleteWebhook marks an endpoint deleted, restorable for RestoreWindow;
 // db.ErrNotFound when there is none or it is already deleted.
 func DeleteWebhook( store *db.Store , webhook_id string , actor_id uint64 ) ( err error ) {
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			if item.( *Webhook ).markDeleted( actor_id ) == false {
 				mutate_err = db.ErrNotFound
@@ -338,8 +338,8 @@ func DeleteWebhook( store *db.Store , webhook_id string , actor_id uint64 ) ( er
 func RestoreWebhook( store *db.Store , webhook_id string , actor_id uint64 , actor_is_admin bool ) ( hook *Webhook , err error ) {
 	owner_id , err := OwnerID( store )
 	if err != nil { return }
-	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ) ,
-		func() any { return &Webhook{} } ,
+	err = store.UpdateValue( db.BucketWebhooks , []byte( webhook_id ),
+		func() any { return &Webhook{} },
 		func( item any ) ( mutate_err error ) {
 			hook = item.( *Webhook )
 			mutate_err = hook.unmarkDeleted( actor_id , actor_is_admin , owner_id )
@@ -444,8 +444,8 @@ func EnqueueWebhookTest( store *db.Store , hook *Webhook ) ( err error ) {
 // limit of them.
 func DueWebhookDeliveries( store *db.Store , now time.Time , limit int ) ( due []*WebhookDelivery , err error ) {
 	due = []*WebhookDelivery{}
-	err = store.ForEach( db.BucketWebhookDeliveries ,
-		func() any { return &WebhookDelivery{} } ,
+	err = store.ForEach( db.BucketWebhookDeliveries,
+		func() any { return &WebhookDelivery{} },
 		func( key []byte , item any ) bool {
 			delivery := item.( *WebhookDelivery )
 			if delivery.Status == WebhookPending && delivery.NextAttemptAt.After( now ) == false {
@@ -464,8 +464,8 @@ func DueWebhookDeliveries( store *db.Store , now time.Time , limit int ) ( due [
 // otherwise the delivery waits its backoff, or is given up on when retry is
 // false or the backoff has run out.
 func RecordWebhookAttempt( store *db.Store , delivery_id string , status int , failure string , retry bool ) ( err error ) {
-	err = store.UpdateValue( db.BucketWebhookDeliveries , []byte( delivery_id ) ,
-		func() any { return &WebhookDelivery{} } ,
+	err = store.UpdateValue( db.BucketWebhookDeliveries , []byte( delivery_id ),
+		func() any { return &WebhookDelivery{} },
 		func( item any ) ( mutate_err error ) {
 			delivery := item.( *WebhookDelivery )
 			now := time.Now().UTC()
@@ -490,8 +490,8 @@ func RecordWebhookAttempt( store *db.Store , delivery_id string , status int , f
 // ListWebhookDeliveries is one endpoint's deliveries, newest first.
 func ListWebhookDeliveries( store *db.Store , webhook_id string ) ( deliveries []*WebhookDelivery , err error ) {
 	deliveries = []*WebhookDelivery{}
-	err = store.ForEach( db.BucketWebhookDeliveries ,
-		func() any { return &WebhookDelivery{} } ,
+	err = store.ForEach( db.BucketWebhookDeliveries,
+		func() any { return &WebhookDelivery{} },
 		func( key []byte , item any ) bool {
 			if delivery := item.( *WebhookDelivery ); delivery.WebhookID == webhook_id {
 				deliveries = append( deliveries , delivery )
@@ -505,12 +505,12 @@ func ListWebhookDeliveries( store *db.Store , webhook_id string ) ( deliveries [
 // PurgeWebhooks drops deleted endpoints past RestoreWindow and deliveries that
 // finished longer than webhookDeliveryRetention ago.
 func PurgeWebhooks( store *db.Store ) ( removed int , err error ) {
-	hooks , hooks_err := store.DeleteWhere( db.BucketWebhooks ,
-		func() any { return &Webhook{} } ,
+	hooks , hooks_err := store.DeleteWhere( db.BucketWebhooks,
+		func() any { return &Webhook{} },
 		func( key []byte , item any ) bool { return item.( *Webhook ).deletedLongAgo() } )
 	cutoff := time.Now().UTC().Add( -webhookDeliveryRetention )
-	deliveries , deliveries_err := store.DeleteWhere( db.BucketWebhookDeliveries ,
-		func() any { return &WebhookDelivery{} } ,
+	deliveries , deliveries_err := store.DeleteWhere( db.BucketWebhookDeliveries,
+		func() any { return &WebhookDelivery{} },
 		func( key []byte , item any ) bool {
 			finished := item.( *WebhookDelivery ).FinishedAt
 			return finished != nil && finished.Before( cutoff )

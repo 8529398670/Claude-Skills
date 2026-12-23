@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import tarfile
 import tempfile
 import threading
@@ -174,6 +175,64 @@ class RestoreTest( RestoreInstanceTestCase ):
         back()
         _ , release = self.manager.acquire( self.north )
         release()
+
+    def cut_short( self , moved_storage_in: bool ) -> Path:
+        """A restore the process died in: app.db and storage set aside, the
+        staged files not all in, the instance still offline."""
+        self.manager.set_offline( self.north , True )
+        home = instances.instance_dir( self.cfg.app_dir , self.north )
+        saved = restore_instance._set_aside( home , "20260102-030405-10" )
+        # An older restore's copy, which must not be the one put back.
+        older = restore_instance._set_aside( home , "20260102-030405-9" )
+        for folder in ( older , saved ):
+            folder.mkdir()
+        ( older / "app.db" ).write_bytes( b"older" )
+        ( home / "app.db" ).rename( saved / "app.db" )
+        ( home / "storage" ).rename( saved / "storage" )
+        if moved_storage_in:
+            ( home / "storage" ).mkdir()
+            ( home / "storage" / "new.txt" ).write_text( "from the export" )
+        return saved
+
+    def test_a_start_ends_a_restore_that_was_cut_short( self ) -> None:
+        users.create_user( self.store( self.north ) , "Before" , users.ROLE_USER )
+        for moved in ( False , True ):
+            with self.subTest( moved ):
+                saved = self.cut_short( moved )
+                again = instances.Manager.open( self.cfg )
+                self.addCleanup( again.close )
+                again.recover_offline()
+                self.assertEqual( again.get( self.north ).status , instances.STATUS_ACTIVE )
+                self.assertEqual( self.names( self.north ) , [ "Before" ] )
+                self.assertEqual( self.photo.read_text() , "original" )
+                self.assertEqual( ( saved / "storage.unfinished" / "new.txt" ).exists() , moved )
+                self.manager.refresh( self.north )
+                for folder in ( self.cfg.app_dir / "instances" ).glob( "*.before-restore-*" ):
+                    shutil.rmtree( folder )
+
+    def test_a_start_leaves_a_restore_that_is_running_alone( self ) -> None:
+        back = self.manager.take_offline( self.north , 1 )
+        again = instances.Manager.open( self.cfg )
+        self.addCleanup( again.close )
+        again.recover_offline()
+        self.assertEqual( again.get( self.north ).status , instances.STATUS_OFFLINE )
+        back()
+
+    def test_refuses_an_export_that_does_not_say_its_schema( self ) -> None:
+        exported = self.export( self.north )
+        changed = self.root / "changed.tar.gz"
+        with tarfile.open( exported , "r:gz" ) as source , tarfile.open( changed , "w:gz" ) as target:
+            for member in source.getmembers():
+                content = source.extractfile( member )
+                data = content.read() if content is not None else b""
+                if member.name == "manifest.json":
+                    manifest = json.loads( data )
+                    del manifest[ "schema_version" ]
+                    data = json.dumps( manifest ).encode()
+                    member.size = len( data )
+                target.addfile( member , io.BytesIO( data ) )
+        with self.assertRaisesRegex( restore_instance.RestoreError , "no schema_version" ):
+            restore_instance.restore( self.manager , self.cfg , str( changed ) )
 
     def test_refuses_a_file_that_is_not_this_instances_export( self ) -> None:
         exported = self.export( self.north )

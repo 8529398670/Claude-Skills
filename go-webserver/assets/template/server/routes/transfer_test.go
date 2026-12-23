@@ -430,8 +430,8 @@ func TestAnImportIsAllOrNothing( t *testing.T ) {
 	// >>> feature:shortcuts
 	if err := models.SetShortcuts( fixture.store , fixture.alice.ID , map[ string ]string{ "search": "Mod+K" } ); err != nil { t.Fatal( err ) }
 	// <<< feature:shortcuts
-	remove := models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes ,
-		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) } ,
+	remove := models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes,
+		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) },
 		Import: func( *db.Tx , *models.User , *models.PartReader , *models.IDMap , models.CopyOptions ) ( models.PartReport , error ) {
 			return models.PartReport{} , errors.New( "broken on purpose" )
 		} } )
@@ -443,8 +443,8 @@ func TestAnImportIsAllOrNothing( t *testing.T ) {
 	if len( stored.Shortcuts ) != 0 { t.Fatalf( "a failed import left shortcuts: %v" , stored.Shortcuts ) } // feature:shortcuts
 	// A record a part cannot take refuses the bundle, and keeps nothing.
 	remove()
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes ,
-		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) } ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes,
+		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) },
 		Import: func( tx *db.Tx , user *models.User , in *models.PartReader , ids *models.IDMap , options models.CopyOptions ) ( report models.PartReport , err error ) {
 			for in.Next( &map[ string ]any{} ) {}
 			err = models.BadBundle( "a broken record" )
@@ -672,7 +672,7 @@ func TestADeleteOfAnAccountThatMovedRemovesWhatItTook( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	withTransferParts( t , fixture.store )
 	left := map[ uint64 ]bool{}
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "tracked" , Copy: copyTestNotes ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "tracked" , Copy: copyTestNotes,
 		Left: func( tx *db.Tx , user *models.User ) error { left[ user.ID ] = true; return nil } } ) )
 	bob , _ := models.CreateUser( fixture.store , "Bob" , models.RoleUser )
 	carl , _ := models.CreateUser( fixture.store , "Carl" , models.RoleUser )
@@ -702,7 +702,7 @@ func TestADeleteOfAnAccountThatMovedRemovesWhatItTook( t *testing.T ) {
 	// Others' records stay.
 	if len( playlistsOf( t , fixture.store , eve.ID ) ) != 1 { t.Fatal( "someone else's records went" ) }
 	// A Left that fails keeps the account and everything of it.
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "stubborn" , NotCopied: "test" ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "stubborn" , NotCopied: "test",
 		Left: func( *db.Tx , *models.User ) error { return errors.New( "stubborn on purpose" ) } } ) )
 	if status , _ := send( t , owner , "/api/admin/users/" + idText( eve.ID ) + "/delete" , fiber.Map{ "moved": true } ); status != fiber.StatusInternalServerError { t.Fatalf( "%d" , status ) }
 	if _ , err := models.GetUser( fixture.store , eve.ID ); err != nil || len( playlistsOf( t , fixture.store , eve.ID ) ) != 1 { t.Fatal( "a failed moved delete removed something" ) }

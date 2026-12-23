@@ -32,13 +32,13 @@ const ThemeEditor = {
 
   // The base colors, then the worked-out ones. Labels: theme.color_<key>.
   baseFields: [ "accent" , "second" , "background" , "surface" ],
-  fineFields: [ "text" , "background" , "surface" , "nested" , "chrome" , "bar" , "barText" , "border" , "link" , "navLink" ,
+  fineFields: [ "text" , "background" , "surface" , "nested" , "chrome" , "bar" , "barText" , "border" , "link" , "navLink",
     "rowOdd" , "rowEven" , "accentFg" , "accentText" , "secondText" , "secondFg" , "info" , "infoBorder" ],
   labelKeys: {
-    accent: "accent" , second: "second" , background: "background" , surface: "surface" , text: "text" ,
-    nested: "nested" , chrome: "chrome" , bar: "bar" , barText: "bar_text" , border: "border" , link: "link" , navLink: "nav_link" ,
-    accentFg: "accent_fg" , accentText: "accent_text" , secondText: "second_text" , secondFg: "second_fg" , info: "info" , infoBorder: "info_border" ,
-    rowOdd: "row_odd" , rowEven: "row_even" ,
+    accent: "accent" , second: "second" , background: "background" , surface: "surface" , text: "text",
+    nested: "nested" , chrome: "chrome" , bar: "bar" , barText: "bar_text" , border: "border" , link: "link" , navLink: "nav_link",
+    accentFg: "accent_fg" , accentText: "accent_text" , secondText: "second_text" , secondFg: "second_fg" , info: "info" , infoBorder: "info_border",
+    rowOdd: "row_odd" , rowEven: "row_even",
   },
 
   // A label for a color of theme.js: its own key, or for a button variant's
@@ -228,7 +228,7 @@ const ThemeEditor = {
       if ( inUse ) children.push( Dom.badge( I18n.get( "theme.in_use" ) , "success" ) );
       const pick = Dom.el( "button" , {
         class: "theme-item-pick",
-        attrs: { type: "button" , "aria-pressed": selected ? "true" : "false" , "data-focus" : "pick:" + theme.id ,
+        attrs: { type: "button" , "aria-pressed": selected ? "true" : "false" , "data-focus" : "pick:" + theme.id,
           title: I18n.get( "theme.edit" ).replace( "{name}" , () => theme.name ) },
         children: children,
         on: { click: () => {
@@ -240,17 +240,17 @@ const ThemeEditor = {
       } );
       const row = [ pick ];
       if ( source.use && !inUse ) {
-        row.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-primary" , text: I18n.get( "theme.use" ) ,
+        row.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-primary" , text: I18n.get( "theme.use" ),
           attrs: { type: "button" , "data-focus": "use:" + theme.id } , on: { click: () => {
             // The theme put to use opens in the editor.
             editor.selected = theme.id;
             return attempt( () => source.use( theme.id ) );
           } } } ) );
       }
-      const more = [ Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.duplicate" ) ,
+      const more = [ Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.duplicate" ),
         attrs: { type: "button" } , on: { click: () => actions.duplicate( theme ) } } ) ];
       if ( themes().length > 1 ) {
-        more.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-danger" , text: I18n.get( "theme.delete" ) ,
+        more.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-danger" , text: I18n.get( "theme.delete" ),
           attrs: { type: "button" } , on: { click: () => actions.remove( theme ) } } ) );
       }
       row.push( Dom.rowMenu( theme.name , more ) );
@@ -268,11 +268,11 @@ const ThemeEditor = {
     const colorGrid = "row row-cols-1 row-cols-sm-2 row-cols-xxl-3 g-3";
     const colorRow = ( options ) => {
       const id = root.id + "-" + options.key;
-      const picker = Dom.el( "input" , { class: "form-control form-control-color" ,
+      const picker = Dom.el( "input" , { class: "form-control form-control-color",
         attrs: { type: "color" , id: id , "data-focus": "color:" + options.key } } );
       picker.value = options.value;
-      const hex = Dom.el( "input" , { class: "form-control form-control-sm theme-hex" ,
-        attrs: { type: "text" , maxlength: "7" , spellcheck: "false" , "aria-label": options.label + " " + I18n.get( "theme.hex" ) ,
+      const hex = Dom.el( "input" , { class: "form-control form-control-sm theme-hex",
+        attrs: { type: "text" , maxlength: "7" , spellcheck: "false" , "aria-label": options.label + " " + I18n.get( "theme.hex" ),
           "data-focus": "hex:" + options.key } } );
       hex.value = options.value;
       picker.addEventListener( "input" , () => {
@@ -292,8 +292,8 @@ const ThemeEditor = {
       } );
       const controls = [ picker , hex ];
       if ( options.reset ) {
-        controls.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.reset" ) ,
-          attrs: { type: "button" , title: I18n.get( "theme.reset_title" ) , "data-focus": "reset:" + options.key } ,
+        controls.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.reset" ),
+          attrs: { type: "button" , title: I18n.get( "theme.reset_title" ) , "data-focus": "reset:" + options.key },
           on: { click: () => options.reset() } } ) );
       } else if ( options.auto ) {
         controls.push( Dom.el( "span" , { class: "small text-body-secondary" , text: I18n.get( "theme.auto" ) } ) );
@@ -335,7 +335,7 @@ const ThemeEditor = {
         source.live( copy );
       };
 
-      const name = Dom.editable( theme.name , { label: I18n.get( "theme.name" ) , maxLength: 60 ,
+      const name = Dom.editable( theme.name , { label: I18n.get( "theme.name" ) , maxLength: 60,
         save: ( value ) => actions.rename( theme , value ) } );
 
       const modeGroup = Dom.el( "div" , { class: "btn-group" , attrs: { role: "group" , "aria-label": I18n.get( "theme.mode" ) } } );
@@ -383,7 +383,7 @@ const ThemeEditor = {
       const button = Theme.button( theme );
       const choices = Dom.el( "div" , { class: "d-flex flex-wrap row-gap-2 column-gap-4" } );
       Object.keys( Theme.buttonChoices ).forEach( ( key ) => {
-        choices.appendChild( choiceGroup( "button_" + key , I18n.get( "theme.button_" + key ) , Object.keys( Theme.buttonChoices[ key ] ) ,
+        choices.appendChild( choiceGroup( "button_" + key , I18n.get( "theme.button_" + key ) , Object.keys( Theme.buttonChoices[ key ] ),
           button[ key ] , ( value ) => {
             previewWith( ( copy ) => { copy.button = Object.assign( Theme.button( copy ) , { [ key ]: value } ); } );
             actions.button( theme , key , value );
@@ -419,7 +419,7 @@ const ThemeEditor = {
         } ) );
         const box = [ Dom.el( "p" , { class: "mb-1" , text: I18n.get( "theme.hard_to_read" ) } ) , Dom.el( "ul" , { class: "mb-2" , children: items } ) ];
         if ( Object.keys( theme.overrides || {} ).length > 0 ) {
-          box.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.reset_all" ) ,
+          box.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( "theme.reset_all" ),
             attrs: { type: "button" , "data-focus": "reset-all" } , on: { click: () => actions.resetFine( theme ) } } ) );
         }
         aside.push( Dom.el( "div" , { class: "alert alert-warning mt-3 mb-0" , attrs: { role: "status" } , children: box } ) );
@@ -434,7 +434,7 @@ const ThemeEditor = {
       ];
       const fineHeader = [ Dom.el( "h4" , { class: "h6 mb-0" , text: I18n.get( "theme.fine_heading" ) } ) ];
       if ( Object.keys( theme.overrides || {} ).length > 0 && problems.length === 0 ) {
-        fineHeader.push( Dom.el( "button" , { class: "btn btn-sm btn-link p-0" , text: I18n.get( "theme.reset_all" ) ,
+        fineHeader.push( Dom.el( "button" , { class: "btn btn-sm btn-link p-0" , text: I18n.get( "theme.reset_all" ),
           attrs: { type: "button" , "data-focus": "reset-all" } , on: { click: () => actions.resetFine( theme ) } } ) );
       }
       main.push( Dom.el( "div" , { class: "d-flex flex-wrap align-items-baseline gap-3 mt-4 mb-1" , children: fineHeader } ) );
@@ -461,12 +461,12 @@ const ThemeEditor = {
       const theme = selectedTheme();
       editor.selected = theme ? theme.id : null;
       const items = list.map( ( item ) => listItem( item , item.id === editor.selected , item.id === source.inUse() ) );
-      const footer = [ Dom.el( "button" , { class: "btn btn-sm btn-primary" , attrs: { type: "button" , "data-focus": "new" } ,
-        children: [ Dom.el( "i" , { class: "bi bi-plus-lg" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: " " + I18n.get( "theme.new" ) } ) ] ,
+      const footer = [ Dom.el( "button" , { class: "btn btn-sm btn-primary" , attrs: { type: "button" , "data-focus": "new" },
+        children: [ Dom.el( "i" , { class: "bi bi-plus-lg" , attrs: { "aria-hidden": "true" } } ) , Dom.el( "span" , { text: " " + I18n.get( "theme.new" ) } ) ],
         on: { click: () => actions.add() } } ) ];
       const restore = source.restore();
       if ( restore ) {
-        footer.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( restore.label ) ,
+        footer.push( Dom.el( "button" , { class: "btn btn-sm btn-outline-secondary" , text: I18n.get( restore.label ),
           attrs: { type: "button" } , on: { click: () => attempt( restore.run ) } } ) );
       }
       const side = Dom.el( "div" , { class: "card" , children: [ Dom.el( "div" , { class: "card-body" , children: [
@@ -519,11 +519,11 @@ const ThemeEditor = {
       span( I18n.get( "theme.preview_text" ) + " " ),
       span( I18n.get( "theme.preview_link" ) , { color: c.link , textDecoration: "underline" } ),
     ] } ) , { background: c.nested , borderColor: c.border } );
-    const info = paint( Dom.el( "div" , { class: "theme-preview-info" , text: I18n.get( "theme.preview_info" ) } ) ,
+    const info = paint( Dom.el( "div" , { class: "theme-preview-info" , text: I18n.get( "theme.preview_info" ) } ),
       { background: c.info , borderColor: c.infoBorder } );
     // Three table rows, alternating.
     const rows = paint( Dom.el( "div" , { class: "theme-preview-rows" , children: [ 1 , 2 , 3 ].map( ( n ) =>
-      span( I18n.get( "theme.preview_row" ).replace( "{n}" , String( n ) ) , { background: n % 2 ? c.rowOdd : c.rowEven } ) ) } ) ,
+      span( I18n.get( "theme.preview_row" ).replace( "{n}" , String( n ) ) , { background: n % 2 ? c.rowOdd : c.rowEven } ) ) } ),
       { borderColor: c.border } );
     // Real Bootstrap buttons, solid then outline: the preview carries the
     // theme's own custom properties, so style.css draws them as the page will.
@@ -542,7 +542,7 @@ const ThemeEditor = {
       buttons( true ),
     ] } ) , { background: c.surface , borderColor: c.border } );
     const page = paint( Dom.el( "div" , { class: "theme-preview-page" , children: [ card ] } ) , { background: c.background } );
-    const preview = paint( Dom.el( "div" , { class: "theme-preview" , attrs: { "aria-hidden": "true" , inert: "" } , children: [ side , page ] } ) ,
+    const preview = paint( Dom.el( "div" , { class: "theme-preview" , attrs: { "aria-hidden": "true" , inert: "" } , children: [ side , page ] } ),
       { color: c.text , borderColor: c.border } );
     // Its own mode, so a light theme previews light on a dark page too.
     preview.setAttribute( "data-bs-theme" , theme.mode === "dark" ? "dark" : "light" );

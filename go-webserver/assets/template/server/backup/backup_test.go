@@ -187,7 +187,7 @@ func TestBackupHoldsEveryInstanceAndOnlyItsOwnFiles( t *testing.T ) {
 	if err != nil { t.Fatal( err ) }
 	names := members( t , made.Path )
 	for _ , iid := range []string{ north , south } {
-		if names[ "instances/" + iid + "/app.db" ] == false { t.Errorf( "%s has no database in %v" , iid , names )  }
+		if names[ "instances/" + iid + "/app.db" ] == false { t.Errorf( "%s has no database in %v" , iid , names ) }
 	}
 	if names[ "instances/" + south + "/storage/only-south.txt" ] == false || names[ "instances/" + north + "/storage/only-south.txt" ] {
 		t.Fatalf( "storage is not kept per instance: %v" , names )
@@ -356,6 +356,48 @@ func TestRestoreOfAFormatOneBackupIsMovedIntoAnInstance( t *testing.T ) {
 		if user.DisplayName == "Legacy" { found = true }
 	}
 	if found == false { t.Fatalf( "the legacy user is not in the instance: %+v" , users ) }
+}
+
+// Two restores in one second keep both sets of files: the second set's names
+// get a number (spec BAK-10).
+func TestASecondRestoreInOneSecondKeepsTheFirstOnesFiles( t *testing.T ) {
+	fixed := time.Date( 2026 , 1 , 2 , 3 , 4 , 5 , 0 , time.UTC )
+	now = func() time.Time { return fixed }
+	t.Cleanup( func() { now = time.Now } )
+	cfg := testConfig( t )
+	manager := openManager( t , cfg )
+	north , _ , release := newInstance( t , manager , "North" )
+	made , err := Create( manager , cfg , Options{} )
+	if err != nil { t.Fatal( err ) }
+	exported := exportTo( t , manager , cfg , north , false )
+	release()
+	for _ , wanted := range []string{ "20260102-030405" , "20260102-030405-2" , "20260102-030405-3" } {
+		result , err := RestoreInstance( manager , cfg , InstanceRestoreOptions{ From: exported } )
+		if err != nil { t.Fatal( err ) }
+		if strings.HasSuffix( result.Saved , setAsideSuffix + wanted ) == false { t.Fatalf( "kept in %s, not %s" , result.Saved , wanted ) }
+	}
+	manager.Close()
+	// The kept config.yaml alone takes the stamp for the whole set.
+	os.WriteFile( filepath.Join( cfg.AppDir , "config.yaml.from-backup-20260102-030405" ) , nil , 0o600 )
+	for _ , wanted := range []string{ "20260102-030405-2" , "20260102-030405-3" } {
+		result , err := Restore( cfg , RestoreOptions{ From: made.Path } )
+		if err != nil { t.Fatal( err ) }
+		for _ , kept := range []string{ result.SavedDatabase , result.SavedInstances , result.SavedConfig } {
+			if strings.HasSuffix( kept , "-" + wanted ) == false || present( kept ) == false { t.Fatalf( "%+v, not %s" , result , wanted ) }
+		}
+	}
+}
+
+// A manifest that does not say its schema version is refused, not read as 0.
+func TestAManifestWithoutASchemaVersionIsRefused( t *testing.T ) {
+	for _ , read := range []func( string ) error{
+		func( staging string ) ( err error ) { _ , err = readManifest( staging ) ; return },
+		func( staging string ) ( err error ) { _ , err = readExportManifest( staging ) ; return },
+	} {
+		staging := t.TempDir()
+		os.WriteFile( filepath.Join( staging , manifestName ) , []byte( `{"format":2,"app":"Test","instance":"AAAAAAAAAAAA"}` ) , 0o600 )
+		if err := read( staging ); err == nil || strings.Contains( err.Error() , "schema_version" ) == false { t.Errorf( "%v" , err ) }
+	}
 }
 
 func TestRestoreRefusesEntriesABackupNeverHolds( t *testing.T ) {

@@ -109,7 +109,7 @@ func TestChangingWhereAWebhookGoes( t *testing.T ) {
 	}
 	hook , _ = models.GetWebhook( fixture.store , id )
 	if hook.URL != "https://new.example.com/in" { t.Fatalf( "%+v" , hook ) }
-	status , _ = send( t , owner , path , fiber.Map{ "url": "https://a.example" , "events": []string{ "*" } ,
+	status , _ = send( t , owner , path , fiber.Map{ "url": "https://a.example" , "events": []string{ "*" },
 		"expect": fiber.Map{ "url": "https://new.example.com/in" , "events": events } } )
 	if status != fiber.StatusOK { t.Fatalf( "%d" , status ) }
 

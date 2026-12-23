@@ -26,6 +26,9 @@ import (
 // can start, so it only needs to be small against the intervals in use.
 const tick = 30 * time.Second
 
+// dueSlack is how much earlier than its interval a job may start: see dueAt.
+const dueSlack = time.Second
+
 var (
 	ErrUnknown = errors.New( "no such job" )
 	ErrRunning = errors.New( "job already running" )
@@ -65,8 +68,10 @@ type job struct {
 
 // Registry holds the jobs. Register them before Start.
 type Registry struct {
-	// OnFailure, when set, hears the name of a job whose run failed.
-	OnFailure func( name string )
+	// OnFailure, when set, hears the name of a job whose run failed, and the
+	// instances it failed in: none for a job that is not run per database, or
+	// that failed in control alone.
+	OnFailure func( name string , instance_ids []string )
 	// OnChange, when set, hears the name of a job that has started or
 	// finished a run, once its record is saved: the Jobs screen's live
 	// updates (server/changes). It runs on the job's goroutine.
@@ -210,12 +215,14 @@ func ( registry *Registry ) Status() ( rows []Status ) {
 	return
 }
 
-// dueAt says whether the job should run at now. A last start in the future
+// dueAt says whether the job should run at now. A tick can come a little
+// early, so a second of slack is allowed: without it a job whose interval is
+// one tick runs on every other tick (spec JOB-2). A last start in the future
 // means the clock was wrong when it was written, and a job must not sit idle
 // until the clock catches up. The caller holds the lock.
 func ( entry *job ) dueAt( now time.Time ) ( due bool ) {
 	last := entry.record.LastStarted
-	due = last == nil || last.After( now ) || now.Sub( *last ) >= entry.interval
+	due = last == nil || last.After( now ) || now.Sub( *last ) >= entry.interval - dueSlack
 	return
 }
 
@@ -295,7 +302,16 @@ func ( registry *Registry ) execute( entry *job , started models.JobRecord ) {
 	if run_err != nil {
 		log.Printf( "[jobs] %s failed: %v" , entry.name , run_err )
 		registry.logger.System( logs.LevelError , "background job failed" , map[string]any{ "job": entry.name , "error": run_err.Error() } )
-		if registry.OnFailure != nil { registry.OnFailure( entry.name ) }
+		var failed []string
+		var by_scope *ScopeError
+		if errors.As( run_err , &by_scope ) { failed = by_scope.Instances() }
+		// >>> feature:logs
+		// The instance's own log says it too: its admins read no other one.
+		for _ , iid := range failed {
+			registry.logger.For( iid ).System( logs.LevelError , "background job failed" , map[string]any{ "job": entry.name , "error": by_scope.Failures[ iid ].Error() } )
+		}
+		// <<< feature:logs
+		if registry.OnFailure != nil { registry.OnFailure( entry.name , failed ) }
 	}
 }
 

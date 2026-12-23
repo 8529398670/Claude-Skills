@@ -204,10 +204,9 @@ class Dispatcher:
     handler runs in one), or through await run(...), like any other model
     call. It works from any thread.
 
-    Every database may hold webhooks: control.db for the container's own
-    events (a job failing), and each instance for its own. An event goes only
-    to the endpoints of the database it happened in, the one the caller
-    passes."""
+    An event goes only to the endpoints of the database it happened in, the
+    one the caller passes. A job that fails is an event of each instance it
+    failed in."""
 
     def __init__( self , manager: instances.Manager , settings: Holder ) -> None:
         self.instances = manager
@@ -216,6 +215,20 @@ class Dispatcher:
         # the server runs. Without them events wait for the next tick.
         self.registry: jobs.Registry | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
+
+    def job_failed( self , name: str , instance_ids: list[ str ] ) -> None:
+        """Queue job.failed in each instance the job failed in (spec JOB-4). A
+        failure in control has the log entry only, since webhooks live in
+        instances. The webhooks job's own failure queues nothing: that would be
+        a delivery about being unable to deliver."""
+        if name == JOB_NAME:
+            return
+        for iid in instance_ids:
+            try:
+                with self.instances.borrow( iid ) as store:
+                    self.emit( store , models.EVENT_JOB_FAILED , { "job": name } )
+            except Exception as error:  # noqa: BLE001 -- the others still hear
+                print( f"[webhooks] could not say that {name} failed in {iid}: {error!r}" , flush=True )
 
     def emit( self , store: Store , event: str , data: dict[ str , Any ] | None , actor: dict[ str , Any ] | None = None ) -> None:
         """Queue an event for every endpoint that wants it. data is ids and

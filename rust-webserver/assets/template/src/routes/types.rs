@@ -3,30 +3,30 @@
 use std::collections::BTreeMap;
 
 use macros::schema;
-use serde_json::{Map, Value};
+use serde_json::{ Map , Value };
 
 use crate::models::Role;
 use crate::time::Time;
 
-#[schema(name = "APIKey")]
+#[schema( name = "APIKey" )]
 pub struct APIKey {
     /// A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent
     /// on MCP.
     pub agent_key: bool,
     pub created_at: Time,
     /// The admin who made this key for its owner. Absent if the owner made it.
-    #[field(omit)]
+    #[field( omit )]
     pub created_by: Option<u64>,
-    #[field(omit)]
+    #[field( omit )]
     pub created_by_name: Option<String>,
     /// The key's owner. On the admin list only.
-    #[field(omit)]
+    #[field( omit )]
     pub display_name: Option<String>,
     pub expired: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub expires_at: Option<Time>,
     pub id: String,
-    #[field(omit)]
+    #[field( omit )]
     pub last_used_at: Option<Time>,
     pub live: bool,
     /// Whether this key may make keys for other accounts. Only the owner, or an instance admin on
@@ -38,41 +38,41 @@ pub struct APIKey {
     pub minted_by_key: String,
     pub name: String,
     pub revoked: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub revoked_at: Option<Time>,
-    #[field(one_of = ["admin", "user", "viewer"])]
+    #[field( one_of = [ "admin" , "user" , "viewer" ] )]
     pub role: Role,
     pub user_id: u64,
 }
 
-#[schema(name = "AgentKey")]
+#[schema( name = "AgentKey" )]
 pub struct AgentKey {
     /// A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent
     /// on MCP.
     pub agent_key: bool,
     // >>> feature:openapi
     /// The API reference as Markdown; read it with the same Authorization header.
-    #[field(omit, feature = "openapi")]
+    #[field( omit , feature = "openapi" )]
     pub api_doc_url: Option<String>,
     // <<< feature:openapi
     /// This server's address. Every route in the API reference is under it.
     pub base_url: String,
     pub created_at: Time,
     /// The admin who made this key for its owner. Absent if the owner made it.
-    #[field(omit)]
+    #[field( omit )]
     pub created_by: Option<u64>,
-    #[field(omit)]
+    #[field( omit )]
     pub created_by_name: Option<String>,
     /// Shown in this response only, and never recoverable.
     pub credential: String,
     /// The key's owner. On the admin list only.
-    #[field(omit)]
+    #[field( omit )]
     pub display_name: Option<String>,
     pub expired: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub expires_at: Option<Time>,
     pub id: String,
-    #[field(omit)]
+    #[field( omit )]
     pub last_used_at: Option<Time>,
     pub live: bool,
     /// Whether this key may make keys for other accounts. Only the owner, or an instance admin on
@@ -86,16 +86,16 @@ pub struct AgentKey {
     /// POST here with the new key, body {}, to revoke it when the job is done.
     pub revoke_url: String,
     pub revoked: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub revoked_at: Option<Time>,
-    #[field(one_of = ["admin", "user", "viewer"])]
+    #[field( one_of = [ "admin" , "user" , "viewer" ] )]
     pub role: Role,
     pub usage: String,
     pub user_id: u64,
 }
 
 // >>> feature:files
-#[schema(name = "File")]
+#[schema( name = "File" )]
 pub struct File {
     pub chunks: u64,
     pub created_at: Time,
@@ -103,9 +103,9 @@ pub struct File {
     pub name: String,
     pub received: u64,
     pub size: u64,
-    #[field(one_of = ["uploading", "ready"])]
+    #[field( one_of = [ "uploading" , "ready" ] )]
     pub state: String,
-    #[field(rename = "type")]
+    #[field( rename = "type" )]
     pub kind: String,
 }
 // <<< feature:files
@@ -120,7 +120,7 @@ pub struct IPNamesName {
 // <<< feature:logs
 
 // >>> feature:logs
-#[schema(name = "IPNames")]
+#[schema( name = "IPNames" )]
 pub struct IPNames {
     pub names: Vec<IPNamesName>,
 }
@@ -128,28 +128,28 @@ pub struct IPNames {
 
 #[schema]
 pub struct InstanceAuthOverrides {
-    #[field(omit)]
+    #[field( omit )]
     pub api_keys_off: Option<bool>,
-    #[field(omit)]
+    #[field( omit )]
     pub invite_links_off: Option<bool>,
-    #[field(omit)]
+    #[field( omit )]
     pub passwords_off: Option<bool>,
 }
 
 #[schema]
 pub struct InstanceLimits {
     /// Accounts allowed. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub max_accounts: u64,
     /// Requests per minute. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub requests_per_minute: u64,
     /// File bytes allowed. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub storage_bytes: u64,
 }
 
-#[schema(name = "Instance")]
+#[schema( name = "Instance" )]
 pub struct Instance {
     /// Accounts in the instance, its owner seat left out. null when it is not active.
     pub accounts: Option<u64>,
@@ -163,10 +163,10 @@ pub struct Instance {
 }
 
 // >>> feature:invite_links
-#[schema(name = "InviteLink")]
+#[schema( name = "InviteLink" )]
 pub struct InviteLink {
     pub created_by: u64,
-    #[field(omit)]
+    #[field( omit )]
     pub created_by_name: Option<String>,
     pub expires_at: Time,
     pub id: String,
@@ -176,26 +176,26 @@ pub struct InviteLink {
     pub remaining: u64,
     pub revoked: bool,
     /// The role each person who joins gets.
-    #[field(one_of = ["user", "viewer"])]
+    #[field( one_of = [ "user" , "viewer" ] )]
     pub role: Role,
     pub used: u64,
 }
 // <<< feature:invite_links
 
 // >>> feature:jobs
-#[schema(name = "Job")]
+#[schema( name = "Job" )]
 pub struct Job {
     pub interrupted: bool,
     pub interval_seconds: u64,
-    #[field(omit)]
+    #[field( omit )]
     pub last_error: Option<String>,
-    #[field(omit)]
+    #[field( omit )]
     pub last_finished: Option<Time>,
-    #[field(omit)]
+    #[field( omit )]
     pub last_note: Option<String>,
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub last_ok: Option<bool>,
-    #[field(omit)]
+    #[field( omit )]
     pub last_started: Option<Time>,
     pub name: String,
     pub next_due: Time,
@@ -219,34 +219,34 @@ pub struct NeedsCode {
 }
 
 // >>> feature:invite_links
-#[schema(name = "Joined", one_of, doc = "Either the sign-in finished, or a two-factor code is needed.")]
+#[schema( name = "Joined" , one_of , doc = "Either the sign-in finished, or a two-factor code is needed." )]
 pub enum Joined {
-    Done(JoinedDone),
-    NeedsCode(NeedsCode),
+    Done( JoinedDone ),
+    NeedsCode( NeedsCode ),
 }
 // <<< feature:invite_links
 
 // >>> feature:logs
-#[schema(name = "LogDay")]
+#[schema( name = "LogDay" )]
 pub struct LogDay {
     pub date: String,
-    pub entries: Vec<Map<String, Value>>,
+    pub entries: Vec<Map<String , Value>>,
     pub next: Option<u64>,
 }
 // <<< feature:logs
 
 // >>> feature:logs
-#[schema(name = "LogDays")]
+#[schema( name = "LogDays" )]
 pub struct LogDays {
-    pub days: Vec<Map<String, Value>>,
+    pub days: Vec<Map<String , Value>>,
     pub dropped: u64,
     /// config.yaml's logs settings, for the owner only; null for an instance admin.
-    pub settings: Option<Map<String, Value>>,
+    pub settings: Option<Map<String , Value>>,
     pub total_bytes: u64,
 }
 // <<< feature:logs
 
-#[schema(name = "LoginLink", doc = "A login link that can still be used. One per account at most.")]
+#[schema( name = "LoginLink" , doc = "A login link that can still be used. One per account at most." )]
 pub struct LoginLink {
     pub created_at: Time,
     /// null when it never expires.
@@ -263,7 +263,7 @@ pub struct LoginLink {
 pub struct MeInstance {
     pub id: String,
     /// The owner's name for it: for the owner only.
-    #[field(omit)]
+    #[field( omit )]
     pub name: Option<String>,
 }
 
@@ -274,7 +274,7 @@ pub struct MeViewing {
     pub show_banner: bool,
 }
 
-#[schema(name = "Me")]
+#[schema( name = "Me" )]
 pub struct Me {
     pub account_role: Role,
     /// server.announcement. Empty when there is none.
@@ -282,21 +282,21 @@ pub struct Me {
     // >>> feature:openapi
     /// Where to read the API reference as a page for people: config/api.md in app.repo, or
     /// /docs/api when there is no repo.
-    #[field(feature = "openapi")]
+    #[field( feature = "openapi" )]
     pub api_doc_url: String,
     // <<< feature:openapi
     // >>> feature:api_keys
     /// API keys only.
-    #[field(omit, feature = "api_keys")]
+    #[field( omit , feature = "api_keys" )]
     pub api_key_id: Option<String>,
     // <<< feature:api_keys
     // >>> feature:api_keys
     /// API keys only.
-    #[field(omit, feature = "api_keys")]
+    #[field( omit , feature = "api_keys" )]
     pub api_key_name: Option<String>,
     // <<< feature:api_keys
     // >>> feature:api_keys
-    #[field(feature = "api_keys")]
+    #[field( feature = "api_keys" )]
     pub api_keys_enabled: bool,
     // <<< feature:api_keys
     pub auth: String,
@@ -310,93 +310,93 @@ pub struct Me {
     /// webserver skills' SKILL.md.
     pub contract: u64,
     /// Browser sessions only.
-    #[field(omit)]
+    #[field( omit )]
     pub csrf_token: Option<String>,
     /// app.description. Empty when there is none.
     pub description: String,
     pub display_name: String,
     // >>> feature:files
     /// files.enabled: whether the Files screen and routes are on.
-    #[field(feature = "files")]
+    #[field( feature = "files" )]
     pub files_enabled: bool,
     // <<< feature:files
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub has_password: bool,
     // <<< feature:passwords
     // >>> feature:invite_links
-    #[field(feature = "invite_links")]
+    #[field( feature = "invite_links" )]
     pub has_pin: bool,
     // <<< feature:invite_links
     pub id: u64,
     /// The instance this credential belongs to. Absent in control.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub instance: Option<MeInstance>,
     // >>> feature:invite_links
     /// Whether invite links are on.
-    #[field(feature = "invite_links")]
+    #[field( feature = "invite_links" )]
     pub invite_links_enabled: bool,
     // <<< feature:invite_links
     pub is_owner: bool,
     // >>> feature:api_keys
     /// API keys only: what this key may do.
-    #[field(omit, feature = "api_keys")]
+    #[field( omit , feature = "api_keys" )]
     pub key: Option<MeKey>,
     // <<< feature:api_keys
     /// person, or service for an account that only has API keys and is never signed into
     /// (ProjectPortal's own).
-    #[field(one_of = ["person", "service", "owner"])]
+    #[field( one_of = [ "person" , "service" , "owner" ] )]
     pub kind: String,
     /// Your own live login link, or null.
     pub login_link: Option<LoginLink>,
     // >>> feature:logs
-    #[field(feature = "logs")]
+    #[field( feature = "logs" )]
     pub logs_enabled: bool,
     // <<< feature:logs
     // >>> feature:logs
-    #[field(feature = "logs")]
+    #[field( feature = "logs" )]
     pub logs_ui_clicks: bool,
     // <<< feature:logs
     // >>> feature:maintenance
-    #[field(one_of = ["none", "read_only", "full"], feature = "maintenance")]
+    #[field( one_of = [ "none" , "read_only" , "full" ] , feature = "maintenance" )]
     pub maintenance: String,
     // <<< feature:maintenance
     // >>> feature:api_keys
     /// API keys only: whether this key may make keys for other accounts.
-    #[field(omit, feature = "api_keys")]
+    #[field( omit , feature = "api_keys" )]
     pub may_mint_keys: Option<bool>,
     // <<< feature:api_keys
     // >>> feature:mcp
     /// Where to read the MCP tools as a page for people: config/mcp.md in app.repo, or /docs/mcp
     /// when there is no repo.
-    #[field(feature = "mcp")]
+    #[field( feature = "mcp" )]
     pub mcp_doc_url: String,
     // <<< feature:mcp
     // >>> feature:mcp
     /// server.mcp: whether POST /mcp answers.
-    #[field(feature = "mcp")]
+    #[field( feature = "mcp" )]
     pub mcp_enabled: bool,
     // <<< feature:mcp
     // >>> feature:mcp
     /// Where to read the MCP reference: config/mcp.json in app.repo, or /api/mcp.json when there is
     /// no repo. Only with server.mcp on.
-    #[field(feature = "mcp")]
+    #[field( feature = "mcp" )]
     pub mcp_url: String,
     // <<< feature:mcp
     // >>> feature:openapi
     /// Where to read this API's reference: config/api.json in app.repo, or /api/api.json when there
     /// is no repo.
-    #[field(feature = "openapi")]
+    #[field( feature = "openapi" )]
     pub openapi_url: String,
     // <<< feature:openapi
     /// Whether this is the owner's account: the same as is_owner, under portal contract v3's name.
     pub owner: bool,
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub password_blocked: bool,
     // <<< feature:passwords
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub passwords_enabled: bool,
     // <<< feature:passwords
     /// app.repo without a trailing / or .git: where the source lives. Empty when it is not set.
@@ -408,72 +408,72 @@ pub struct Me {
     pub scope: String,
     // >>> feature:shortcuts
     /// The keyboard shortcuts you changed, by action. Mod is Cmd on a Mac and Ctrl elsewhere.
-    #[field(feature = "shortcuts")]
-    pub shortcuts: BTreeMap<String, String>,
+    #[field( feature = "shortcuts" )]
+    pub shortcuts: BTreeMap<String , String>,
     // <<< feature:shortcuts
     // >>> feature:about
     /// app.show_about: whether the menu has About.
-    #[field(feature = "about")]
+    #[field( feature = "about" )]
     pub show_about: bool,
     // <<< feature:about
     /// The webserver skill this app was scaffolded from (go-webserver or python-webserver), from
     /// its .skill-origin.yaml. Absent when that is not known.
-    #[field(omit)]
+    #[field( omit )]
     pub skill: Option<String>,
     /// The skill's commit this app was scaffolded from or last upgraded to, from its
     /// .skill-origin.yaml. Absent when that is not known.
-    #[field(omit)]
+    #[field( omit )]
     pub skill_commit: Option<String>,
     // >>> feature:appearance
     /// The theme you use. Empty: the first.
-    #[field(feature = "appearance")]
+    #[field( feature = "appearance" )]
     pub theme_id: String,
     // <<< feature:appearance
     // >>> feature:appearance
     /// Your themes (see the Theme schema): your own list, else the app's defaults, else null for
     /// the built-in ones.
-    #[field(feature = "appearance")]
+    #[field( feature = "appearance" )]
     pub themes: Option<Vec<Theme>>,
     // <<< feature:appearance
     // >>> feature:appearance
     /// Which built-in themes that list has seen (see builtins on POST /api/account/themes).
-    #[field(feature = "appearance")]
+    #[field( feature = "appearance" )]
     pub themes_builtins: i64,
     // <<< feature:appearance
     // >>> feature:appearance
     /// Whether you have your own list rather than following the defaults.
-    #[field(feature = "appearance")]
+    #[field( feature = "appearance" )]
     pub themes_custom: bool,
     // <<< feature:appearance
     // >>> feature:two_factor
-    #[field(feature = "two_factor")]
+    #[field( feature = "two_factor" )]
     pub two_factor: bool,
     // <<< feature:two_factor
     // >>> feature:two_factor
-    #[field(feature = "two_factor")]
+    #[field( feature = "two_factor" )]
     pub two_factor_enabled: bool,
     // <<< feature:two_factor
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub username: String,
     // <<< feature:passwords
     /// The running build. dev when none was stamped.
     pub version: String,
     /// Only for a browser opened through a view link: this account is being shown read-only to
     /// whoever holds the link.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub viewing: Option<MeViewing>,
     // >>> feature:webhooks
     /// webhooks.enabled: whether webhooks are sent.
-    #[field(feature = "webhooks")]
+    #[field( feature = "webhooks" )]
     pub webhooks_enabled: bool,
     // <<< feature:webhooks
 }
 
-#[schema(name = "MeKey")]
+#[schema( name = "MeKey" )]
 pub struct MeKey {
     /// When the key stops working. Absent when it never does.
-    #[field(omit)]
+    #[field( omit )]
     pub expires_at: Option<Time>,
     pub id: String,
     /// Whether this key may make keys for other accounts.
@@ -482,17 +482,17 @@ pub struct MeKey {
     pub may_sign_in: bool,
     pub name: String,
     /// The key's own role. The role it acts with is the lower of this and the account's.
-    #[field(one_of = ["admin", "user", "viewer"])]
+    #[field( one_of = [ "admin" , "user" , "viewer" ] )]
     pub role: Role,
 }
 
-#[schema(name = "Member")]
+#[schema( name = "Member" )]
 pub struct Member {
     pub display_name: String,
     pub id: u64,
 }
 
-#[schema(name = "Mirror", doc = "A mirror: from_user_id's data kept copied into to_user_id's, and back when two_way.")]
+#[schema( name = "Mirror" , doc = "A mirror: from_user_id's data kept copied into to_user_id's, and back when two_way." )]
 pub struct Mirror {
     pub created_at: Time,
     pub created_by: u64,
@@ -507,7 +507,7 @@ pub struct Mirror {
     pub two_way: bool,
 }
 
-#[schema(name = "MirrorPart")]
+#[schema( name = "MirrorPart" )]
 pub struct MirrorPart {
     /// Two-way: records changed on both sides; the later change won.
     pub conflicts: u64,
@@ -522,27 +522,27 @@ pub struct MirrorPart {
     pub updated: u64,
 }
 
-#[schema(name = "NewAPIKey")]
+#[schema( name = "NewAPIKey" )]
 pub struct NewAPIKey {
     /// A short-lived key another key made for itself (POST /api/keys/self/mint), usually an agent
     /// on MCP.
     pub agent_key: bool,
     pub created_at: Time,
     /// The admin who made this key for its owner. Absent if the owner made it.
-    #[field(omit)]
+    #[field( omit )]
     pub created_by: Option<u64>,
-    #[field(omit)]
+    #[field( omit )]
     pub created_by_name: Option<String>,
     /// Shown in this response only, and never recoverable.
     pub credential: String,
     /// The key's owner. On the admin list only.
-    #[field(omit)]
+    #[field( omit )]
     pub display_name: Option<String>,
     pub expired: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub expires_at: Option<Time>,
     pub id: String,
-    #[field(omit)]
+    #[field( omit )]
     pub last_used_at: Option<Time>,
     pub live: bool,
     /// Whether this key may make keys for other accounts. Only the owner, or an instance admin on
@@ -554,14 +554,14 @@ pub struct NewAPIKey {
     pub minted_by_key: String,
     pub name: String,
     pub revoked: bool,
-    #[field(omit)]
+    #[field( omit )]
     pub revoked_at: Option<Time>,
-    #[field(one_of = ["admin", "user", "viewer"])]
+    #[field( one_of = [ "admin" , "user" , "viewer" ] )]
     pub role: Role,
     pub user_id: u64,
 }
 
-#[schema(name = "PortalAccount")]
+#[schema( name = "PortalAccount" )]
 pub struct PortalAccount {
     pub display_name: String,
     pub id: u64,
@@ -572,7 +572,7 @@ pub struct PortalAccount {
 }
 
 // >>> feature:logs
-#[schema(name = "PruneResult")]
+#[schema( name = "PruneResult" )]
 pub struct PruneResult {
     pub bytes_after: u64,
     pub bytes_before: u64,
@@ -581,55 +581,55 @@ pub struct PruneResult {
 }
 // <<< feature:logs
 
-#[schema(name = "Revoked")]
+#[schema( name = "Revoked" )]
 pub struct Revoked {
     // >>> feature:api_keys
-    #[field(feature = "api_keys")]
+    #[field( feature = "api_keys" )]
     pub api_keys: u64,
     // <<< feature:api_keys
     pub login_links: u64,
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub passwords: u64,
     // <<< feature:passwords
     pub sessions: u64,
 }
 
-#[schema(name = "RotatedKey")]
+#[schema( name = "RotatedKey" )]
 pub struct RotatedKey {
     /// The key's new credential, shown in this response only. The old one stopped working.
     pub credential: String,
 }
 
 // >>> feature:sessions
-#[schema(name = "Session")]
+#[schema( name = "Session" )]
 pub struct Session {
     pub created_at: Time,
     pub current: bool,
     pub expires_at: Time,
     pub id: String,
-    #[field(omit)]
+    #[field( omit )]
     pub ip: Option<String>,
     // >>> feature:logs
     /// What the owner calls this address on the Logs screen. The owner's own list only.
-    #[field(omit, feature = "logs")]
+    #[field( omit , feature = "logs" )]
     pub ip_name: Option<String>,
     // <<< feature:logs
     /// The name you gave this device.
-    #[field(omit)]
+    #[field( omit )]
     pub label: Option<String>,
-    #[field(omit)]
+    #[field( omit )]
     pub last_seen_at: Option<Time>,
-    #[field(omit)]
+    #[field( omit )]
     pub user_agent: Option<String>,
 }
 // <<< feature:sessions
 
 // >>> feature:settings
-#[schema(name = "SettingsResult")]
+#[schema( name = "SettingsResult" )]
 pub struct SettingsResult {
     pub applied: Option<Vec<String>>,
-    pub changes: Option<Vec<Map<String, Value>>>,
+    pub changes: Option<Vec<Map<String , Value>>>,
     pub restart: Option<Vec<String>>,
     pub scripts: Option<Vec<String>>,
     pub unchanged: Option<Vec<String>>,
@@ -660,7 +660,7 @@ pub struct SettingsSnapshotSectionKey {
     pub name: String,
     pub pending_restart: bool,
     pub running: Value,
-    #[field(rename = "type")]
+    #[field( rename = "type" )]
     pub kind: String,
     pub value: Value,
 }
@@ -676,7 +676,7 @@ pub struct SettingsSnapshotSection {
 // <<< feature:settings
 
 // >>> feature:settings
-#[schema(name = "SettingsSnapshot")]
+#[schema( name = "SettingsSnapshot" )]
 pub struct SettingsSnapshot {
     pub error: Option<SettingsSnapshotError>,
     pub file: String,
@@ -695,22 +695,22 @@ pub struct SignInDone {
     pub ok: bool,
 }
 
-#[schema(name = "SignIn", one_of, doc = "Either the sign-in finished, or a two-factor code is needed: send it with the challenge to /api/login/two-factor.")]
+#[schema( name = "SignIn" , one_of , doc = "Either the sign-in finished, or a two-factor code is needed: send it with the challenge to /api/login/two-factor." )]
 pub enum SignIn {
-    Done(SignInDone),
-    NeedsCode(NeedsCode),
+    Done( SignInDone ),
+    NeedsCode( NeedsCode ),
 }
 
 // >>> feature:appearance
 #[schema]
 pub struct ThemeButton {
-    #[field(omit, one_of = ["normal", "upper"])]
+    #[field( omit , one_of = [ "normal" , "upper" ] )]
     pub case: Option<String>,
-    #[field(omit, one_of = ["flat", "raised", "glossy"])]
+    #[field( omit , one_of = [ "flat" , "raised" , "glossy" ] )]
     pub depth: Option<String>,
-    #[field(omit, one_of = ["square", "soft", "rounded", "pill"])]
+    #[field( omit , one_of = [ "square" , "soft" , "rounded" , "pill" ] )]
     pub shape: Option<String>,
-    #[field(omit, one_of = ["normal", "medium", "bold"])]
+    #[field( omit , one_of = [ "normal" , "medium" , "bold" ] )]
     pub weight: Option<String>,
 }
 // <<< feature:appearance
@@ -721,19 +721,19 @@ pub struct ThemeDark {
     /// The main color: what you can press.
     pub accent: String,
     /// The page. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub background: Option<String>,
     /// Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg,
     /// secondText, link, navLink, background, surface, nested, chrome, bar (the bar across the
     /// top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), and
     /// for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV,
     /// btnVFg and btnVText. Leaving one out puts the readable color back.
-    #[field(omit)]
-    pub overrides: Option<BTreeMap<String, String>>,
+    #[field( omit )]
+    pub overrides: Option<BTreeMap<String , String>>,
     /// Says where you are: active nav item, headings, info.
     pub second: String,
     /// Cards. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub surface: Option<String>,
 }
 // <<< feature:appearance
@@ -744,46 +744,46 @@ pub struct ThemeLight {
     /// The main color: what you can press.
     pub accent: String,
     /// The page. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub background: Option<String>,
     /// Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg,
     /// secondText, link, navLink, background, surface, nested, chrome, bar (the bar across the
     /// top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), and
     /// for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV,
     /// btnVFg and btnVText. Leaving one out puts the readable color back.
-    #[field(omit)]
-    pub overrides: Option<BTreeMap<String, String>>,
+    #[field( omit )]
+    pub overrides: Option<BTreeMap<String , String>>,
     /// Says where you are: active nav item, headings, info.
     pub second: String,
     /// Cards. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub surface: Option<String>,
 }
 // <<< feature:appearance
 
 // >>> feature:appearance
-#[schema(name = "Theme", doc = "A color scheme on the Appearance screen. Colors are #rrggbb. Anything not given is worked out by static/js/theme.js at readable contrast.")]
+#[schema( name = "Theme" , doc = "A color scheme on the Appearance screen. Colors are #rrggbb. Anything not given is worked out by static/js/theme.js at readable contrast." )]
 pub struct Theme {
     /// The main color: what you can press.
     pub accent: String,
     /// The page. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub background: Option<String>,
     /// How the theme's buttons look. A choice left out is the default (rounded, normal, raised,
     /// normal).
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub button: Option<ThemeButton>,
     /// A light theme's colors for dark mode, kept while it is light. Switching the theme to dark
     /// swaps them in. A light theme's light (or a dark theme's dark) is dropped.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub dark: Option<ThemeDark>,
     /// Lower-case letters, digits, - and _, up to 32.
     pub id: String,
     /// A dark theme's colors for light mode, kept while it is dark. Switching the theme to light
     /// swaps them in.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub light: Option<ThemeLight>,
-    #[field(one_of = ["light", "dark"])]
+    #[field( one_of = [ "light" , "dark" ] )]
     pub mode: String,
     /// 1 to 60 characters.
     pub name: String,
@@ -792,17 +792,17 @@ pub struct Theme {
     /// top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), and
     /// for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV,
     /// btnVFg and btnVText. Leaving one out puts the readable color back.
-    #[field(omit)]
-    pub overrides: Option<BTreeMap<String, String>>,
+    #[field( omit )]
+    pub overrides: Option<BTreeMap<String , String>>,
     /// Says where you are: active nav item, headings, info.
     pub second: String,
     /// Cards. Left out: the mode's own.
-    #[field(omit)]
+    #[field( omit )]
     pub surface: Option<String>,
 }
 // <<< feature:appearance
 
-#[schema(name = "TransferPart")]
+#[schema( name = "TransferPart" )]
 pub struct TransferPart {
     /// The bundle's names the account already had, at most 50; the counts cover the rest.
     pub clashes: Vec<String>,
@@ -817,7 +817,7 @@ pub struct TransferPart {
     pub skipped: u64,
 }
 
-#[schema(name = "User")]
+#[schema( name = "User" )]
 pub struct User {
     pub created_at: Time,
     /// Switched off, or its expiry has passed.
@@ -828,40 +828,40 @@ pub struct User {
     /// When the account stops working, or null for never.
     pub expires_at: Option<Time>,
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub has_password: bool,
     // <<< feature:passwords
     pub id: u64,
     /// person; service for an account with API keys only (ProjectPortal's own); owner for the
     /// owner's own account in an instance.
-    #[field(one_of = ["person", "service", "owner"])]
+    #[field( one_of = [ "person" , "service" , "owner" ] )]
     pub kind: String,
     /// The account's live login link, or null.
     pub login_link: Option<LoginLink>,
     pub owner: bool,
     // >>> feature:passwords
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub password_blocked: bool,
     // <<< feature:passwords
     pub role: Role,
     // >>> feature:two_factor
-    #[field(feature = "two_factor")]
+    #[field( feature = "two_factor" )]
     pub two_factor: bool,
     // <<< feature:two_factor
     // >>> feature:passwords
     /// Empty until a password is set.
-    #[field(feature = "passwords")]
+    #[field( feature = "passwords" )]
     pub username: String,
     // <<< feature:passwords
 }
 
-#[schema(name = "UserDataNotCopied")]
+#[schema( name = "UserDataNotCopied" )]
 pub struct UserDataNotCopied {
     pub name: String,
     pub reason: String,
 }
 
-#[schema(name = "UserDataPart")]
+#[schema( name = "UserDataPart" )]
 pub struct UserDataPart {
     /// The source's names the target already had, at most 50; the counts cover the rest.
     pub clashes: Vec<String>,
@@ -875,7 +875,7 @@ pub struct UserDataPart {
     pub skipped: u64,
 }
 
-#[schema(name = "ViewLink", doc = "A link that opens one account read-only, with no sign-in. The secret is shown once, when it is made.")]
+#[schema( name = "ViewLink" , doc = "A link that opens one account read-only, with no sign-in. The secret is shown once, when it is made." )]
 pub struct ViewLink {
     /// Whether the view opens without the visitor pressing Open view.
     pub auto_open: bool,
@@ -900,7 +900,7 @@ pub struct ViewLink {
 }
 
 // >>> feature:webhooks
-#[schema(name = "Webhook")]
+#[schema( name = "Webhook" )]
 pub struct Webhook {
     pub created_at: Time,
     pub enabled: bool,
@@ -912,17 +912,17 @@ pub struct Webhook {
 // <<< feature:webhooks
 
 // >>> feature:webhooks
-#[schema(name = "WebhookDelivery")]
+#[schema( name = "WebhookDelivery" )]
 pub struct WebhookDelivery {
     pub attempts: u64,
     pub created_at: Time,
     pub event: String,
-    #[field(omit)]
+    #[field( omit )]
     pub finished_at: Option<Time>,
     pub id: String,
-    #[field(omit)]
+    #[field( omit )]
     pub last_error: Option<String>,
-    #[field(omit)]
+    #[field( omit )]
     pub last_status: Option<u64>,
     pub next_attempt_at: Time,
     pub status: String,

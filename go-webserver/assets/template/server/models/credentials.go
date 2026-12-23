@@ -75,8 +75,8 @@ func revokeAllCredentials( store *db.Store , user_id uint64 , allow_owner bool ,
 
 		// >>> feature:api_keys
 		live := []*APIKey{}
-		tx_err = tx.ForEach( db.BucketAPIKeys ,
-			func() any { return &APIKey{} } ,
+		tx_err = tx.ForEach( db.BucketAPIKeys,
+			func() any { return &APIKey{} },
 			func( key []byte , item any ) bool {
 				stored := item.( *APIKey )
 				if stored.UserID == user_id && stored.Live() {
@@ -167,8 +167,8 @@ func deleteUser( store *db.Store , user_id uint64 , actor_id uint64 , moved bool
 		// Before the key rows go: voidWhatKeysMadeTx finds the keys by
 		// account, and what they made in other accounts ends with them (S22).
 		if tx_err = voidWhatKeysMadeTx( tx , user_id ); tx_err != nil { return }
-		removed.APIKeys , tx_err = tx.DeleteWhere( db.BucketAPIKeys ,
-			func() any { return &APIKey{} } ,
+		removed.APIKeys , tx_err = tx.DeleteWhere( db.BucketAPIKeys,
+			func() any { return &APIKey{} },
 			func( key []byte , item any ) bool {
 				return item.( *APIKey ).UserID == user_id
 			} )

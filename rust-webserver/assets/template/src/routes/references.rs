@@ -1,16 +1,16 @@
-use crate::errors::{Result, not_found}; // feature:openapi|mcp
-use crate::http::{Ctx, Response}; // feature:openapi|mcp
+use crate::errors::{ Result , not_found }; // feature:openapi|mcp
+use crate::http::{ Ctx , Response }; // feature:openapi|mcp
 use crate::mcp; // feature:mcp
 use macros::route; // feature:openapi|mcp
 
 // >>> feature:openapi|mcp
 /// A generated reference, embedded when the app was built (HTTP-26): 404 when
 /// there is none.
-fn sent(body: &'static str, kind: &str) -> Result<Response> {
+fn sent( body: &'static str , kind: &str ) -> Result<Response> {
     if body.is_empty() {
-        return Err(not_found("not found").into());
+        return Err( not_found( "not found" ).into() );
     }
-    Ok(Response::bytes(200, kind, body))
+    Ok( Response::bytes( 200 , kind , body ) )
 }
 // <<< feature:openapi|mcp
 
@@ -23,8 +23,8 @@ fn sent(body: &'static str, kind: &str) -> Result<Response> {
     reply_type = "application/json",
     mcp_http = "The API reference itself; GET /api/mcp.json is the MCP one.",  // feature:mcp
 )]
-fn get_open_api(_c: &Ctx) -> Result<Response> {
-    sent(include_str!("../../config/api.json"), "application/json; charset=utf-8")
+fn get_open_api( _c: &Ctx ) -> Result<Response> {
+    sent( include_str!( "../../config/api.json" ) , "application/json; charset=utf-8" )
 }
 // <<< feature:openapi
 
@@ -37,8 +37,8 @@ fn get_open_api(_c: &Ctx) -> Result<Response> {
     reply_type = "text/markdown",
     mcp_http = "The API reference itself, for people; GET /api/api.json is the same as JSON.",  // feature:mcp
 )]
-fn get_api_doc(_c: &Ctx) -> Result<Response> {
-    sent(include_str!("../../config/api.md"), "text/markdown; charset=utf-8")
+fn get_api_doc( _c: &Ctx ) -> Result<Response> {
+    sent( include_str!( "../../config/api.md" ) , "text/markdown; charset=utf-8" )
 }
 // <<< feature:openapi
 
@@ -51,8 +51,8 @@ fn get_api_doc(_c: &Ctx) -> Result<Response> {
     reply_type = "application/json",
     mcp_http = "The MCP reference itself; tools/list gives the same list.",  // feature:mcp
 )]
-fn get_mcp_manifest(_c: &Ctx) -> Result<Response> {
-    sent(include_str!("../../config/mcp.json"), "application/json; charset=utf-8")
+fn get_mcp_manifest( _c: &Ctx ) -> Result<Response> {
+    sent( include_str!( "../../config/mcp.json" ) , "application/json; charset=utf-8" )
 }
 // <<< feature:mcp
 
@@ -65,8 +65,8 @@ fn get_mcp_manifest(_c: &Ctx) -> Result<Response> {
     reply_type = "text/markdown",
     mcp_http = "The MCP reference itself, for people; tools/list gives the same list.",  // feature:mcp
 )]
-fn get_mcp_doc(_c: &Ctx) -> Result<Response> {
-    sent(include_str!("../../config/mcp.md"), "text/markdown; charset=utf-8")
+fn get_mcp_doc( _c: &Ctx ) -> Result<Response> {
+    sent( include_str!( "../../config/mcp.md" ) , "text/markdown; charset=utf-8" )
 }
 // <<< feature:mcp
 
@@ -79,9 +79,9 @@ fn get_mcp_doc(_c: &Ctx) -> Result<Response> {
     feature = "mcp",
     status = 405,
 )]
-fn mcp_session(c: &Ctx) -> Result<()> {
-    mcp::method_not_allowed(c);
-    Ok(())
+fn mcp_session( c: &Ctx ) -> Result<()> {
+    mcp::method_not_allowed( c );
+    Ok( () )
 }
 // <<< feature:mcp
 
@@ -94,9 +94,9 @@ fn mcp_session(c: &Ctx) -> Result<()> {
     feature = "mcp",
     status = 405,
 )]
-fn mcp_stream(c: &Ctx) -> Result<()> {
-    mcp::method_not_allowed(c);
-    Ok(())
+fn mcp_stream( c: &Ctx ) -> Result<()> {
+    mcp::method_not_allowed( c );
+    Ok( () )
 }
 // <<< feature:mcp
 
@@ -111,7 +111,7 @@ fn mcp_stream(c: &Ctx) -> Result<()> {
     reply_type = "application/json",
     mcp_http = "The MCP endpoint itself.",  // feature:mcp
 )]
-fn serve_mcp(c: &Ctx) -> Result<Response> {
-    mcp::serve(c)
+fn serve_mcp( c: &Ctx ) -> Result<Response> {
+    mcp::serve( c )
 }
 // <<< feature:mcp

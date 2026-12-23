@@ -146,12 +146,17 @@ class MCPParity( RoutesTestCase ):
         failed , reply = tool( "create_my_login_link" , {} , self.admin_key )
         self.assertTrue( failed )
         self.assertIn( "may not make sign-in links" , reply[ "error" ] )
+        self.assertEqual( reply[ "code" ] , "forbidden" , "a tool's refusal is the route's error body" )
         from app.models import api_keys
 
         api_keys.set_api_key_sign_in( self.store , self.admin_key.split( "." )[ 1 ] , self.owner.id , True )
         failed , reply = tool( "create_my_login_link" , {} , self.admin_key )
         self.assertFalse( failed , reply )
         self.assertIn( "login_url" , reply )
+
+        # A field's own 400 names the field, as the route's does.
+        failed , reply = tool( "admin_create_user" , { "display_name": "Bob" , "role": "nobody" } , self.admin_key )
+        self.assertEqual( ( failed , reply.get( "code" ) , reply.get( "field" ) ) , ( True , "invalid" , "role" ) , reply )
 
         # The owner rules hold through the tools.
         self.assertTrue( tool( "admin_set_user_role" , { "user_id": self.owner.id , "role": "user" } , self.admin_key )[ 0 ] )

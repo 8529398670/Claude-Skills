@@ -60,7 +60,7 @@ none are hardcoded in HTML or JS. `static/js/i18n.js` fetches `/api/language`
 once and stamps the values in:
 
 ```html
-<h2 data-i18n="admin.heading"></h2>
+<h3 class="card-title" data-i18n="admin.create_heading"></h3>
 <input data-i18n-attr="placeholder:admin.new_name_placeholder" />
 ```
 

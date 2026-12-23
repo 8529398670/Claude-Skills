@@ -1,15 +1,15 @@
 // whole-file feature:invite_links
-use macros::{route, schema};
+use macros::{ route , schema };
 
-use super::paging::{Page, SortKey, contains, sort_rows};
+use super::paging::{ Page , SortKey , contains , sort_rows };
 use super::sign_in::whole;
 use super::types::*;
 use crate::db::Tx;
 use crate::errors::Result;
-use crate::errors::{conflict, not_found};
+use crate::errors::{ conflict , not_found };
 use crate::http::Ctx;
 use crate::models::Role;
-use crate::models::invite_links::{self as model, NewInviteLink};
+use crate::models::invite_links::{ self as model , NewInviteLink };
 use crate::models::users;
 use crate::time::Time;
 
@@ -22,52 +22,52 @@ use serde_json::json;
 // <<< feature:logs|webhooks
 
 // >>> feature:webhooks
-use crate::models::webhooks::{self, event};
+use crate::models::webhooks::{ self , event };
 // <<< feature:webhooks
 
 /// A link as the API shows it (AUTH-31). It counts as live only while its
 /// maker is still an enabled admin (AUTH-38).
-fn row_of(tx: &Tx, link: &model::InviteLink) -> crate::errors::Result<InviteLink> {
-    Ok(InviteLink {
+fn row_of( tx: &Tx , link: &model::InviteLink ) -> crate::errors::Result<InviteLink> {
+    Ok( InviteLink {
         created_by: link.created_by,
-        created_by_name: users::get(tx, link.created_by)?.map(|maker| maker.display_name),
-        expires_at: link.expires_at.unwrap_or_else(Time::now),
+        created_by_name: users::get( tx , link.created_by )?.map( |maker| maker.display_name ),
+        expires_at: link.expires_at.unwrap_or_else( Time::now ),
         id: link.id.clone(),
         label: link.label.clone(),
-        live: model::is_usable(tx, link)?,
-        max_uses: u64::from(link.max_uses),
+        live: model::is_usable( tx , link )?,
+        max_uses: u64::from( link.max_uses ),
         remaining: link.places_left() as u64,
         revoked: link.revoked_at.is_some(),
         role: link.joining_role(),
         used: link.accounts.len() as u64,
-    })
+    } )
 }
 
 /// Answers an invite link change: the model call and the row it leaves.
 fn changed(
     c: &Ctx,
-    change: impl FnOnce(&Tx, &crate::models::By) -> crate::errors::Result<model::InviteLink>,
-) -> Result<(model::InviteLink, InviteLink)> {
+    change: impl FnOnce( &Tx , &crate::models::By ) -> crate::errors::Result<model::InviteLink>,
+) -> Result<( model::InviteLink , InviteLink )> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| {
-        let link = change(tx, &by)?;
-        let row = row_of(tx, &link)?;
-        Ok((link, row))
-    })
+    c.store()?.write( |tx| {
+        let link = change( tx , &by )?;
+        let row = row_of( tx , &link )?;
+        Ok( ( link , row ) )
+    } )
 }
 
 #[schema]
 pub struct ListInviteLinksIn {
-    #[field(flatten)]
+    #[field( flatten )]
     pub page: Page,
     /// Keep links whose label or maker contains this, in any case.
-    #[field(query)]
+    #[field( query )]
     pub q: Option<String>,
     /// Field to sort the whole list by. Rows without it go last.
-    #[field(query, one_of = ["label", "used", "expires_at"])]
+    #[field( query , one_of = [ "label" , "used" , "expires_at" ] )]
     pub sort: Option<String>,
     /// Default asc.
-    #[field(query, one_of = ["asc", "desc"], error = "dir must be asc or desc")]
+    #[field( query , one_of = [ "asc" , "desc" ] , error = "dir must be asc or desc" )]
     pub dir: Option<String>,
 }
 
@@ -90,29 +90,29 @@ pub struct ListInviteLinksOut {
     feature = "invite_links",
     mcp = "admin_list_invite_links",  // feature:mcp
 )]
-fn list_invite_links(c: &Ctx, input: ListInviteLinksIn) -> Result<ListInviteLinksOut> {
-    let mut rows = c.store()?.read(|tx| {
+fn list_invite_links( c: &Ctx , input: ListInviteLinksIn ) -> Result<ListInviteLinksOut> {
+    let mut rows = c.store()?.read( |tx| {
         let mut rows = Vec::new();
-        for link in model::list(tx)? {
-            let row = row_of(tx, &link)?;
+        for link in model::list( tx )? {
+            let row = row_of( tx , &link )?;
             let maker = row.created_by_name.clone().unwrap_or_default();
-            if contains(input.q.as_deref(), &[row.label.as_str(), maker.as_str()]) {
-                rows.push(row);
+            if contains( input.q.as_deref() , &[ row.label.as_str() , maker.as_str() ] ) {
+                rows.push( row );
             }
         }
-        Ok(rows)
-    })?;
+        Ok( rows )
+    } )?;
     let key = |row: &InviteLink| match input.sort.as_deref() {
-        Some("label") => SortKey::text(&row.label),
-        Some("used") => SortKey::Number(row.used as f64),
-        Some("expires_at") => SortKey::time(Some(row.expires_at)),
+        Some( "label" ) => SortKey::text( &row.label ),
+        Some( "used" ) => SortKey::Number( row.used as f64 ),
+        Some( "expires_at" ) => SortKey::time( Some( row.expires_at ) ),
         _ => SortKey::Missing,
     };
     if input.sort.is_some() {
-        sort_rows(&mut rows, input.dir.as_deref(), key);
+        sort_rows( &mut rows , input.dir.as_deref() , key );
     }
-    let cut = input.page.cut(rows);
-    Ok(ListInviteLinksOut { invite_links: cut.rows, next: cut.next, total: cut.total })
+    let cut = input.page.cut( rows );
+    Ok( ListInviteLinksOut { invite_links: cut.rows , next: cut.next , total: cut.total } )
 }
 
 #[schema]
@@ -136,14 +136,14 @@ pub struct CreateInviteLinkIn {
     )]
     pub max_uses: u64,
     /// The role each person who joins gets: user, or viewer (reads only).
-    #[field(default = "user", one_of = ["user", "viewer"], error = "role must be user or viewer")]
+    #[field( default = "user" , one_of = [ "user" , "viewer" ] , error = "role must be user or viewer" )]
     pub role: Role,
 }
 
 #[schema]
 pub struct CreateInviteLinkOut {
     pub created_by: u64,
-    #[field(omit)]
+    #[field( omit )]
     pub created_by_name: Option<String>,
     pub expires_at: Time,
     pub id: String,
@@ -155,7 +155,7 @@ pub struct CreateInviteLinkOut {
     pub remaining: u64,
     pub revoked: bool,
     /// The role each person who joins gets.
-    #[field(one_of = ["user", "viewer"])]
+    #[field( one_of = [ "user" , "viewer" ] )]
     pub role: Role,
     pub used: u64,
 }
@@ -175,45 +175,45 @@ pub struct CreateInviteLinkOut {
     mcp_note = "Answers with join_url (shown only now) and the link's details. Revoking or deleting this API key switches the link off.",
     // <<< feature:mcp
 )]
-fn create_invite_link(c: &Ctx, input: CreateInviteLinkIn) -> Result<CreateInviteLinkOut> {
+fn create_invite_link( c: &Ctx , input: CreateInviteLinkIn ) -> Result<CreateInviteLinkOut> {
     // An instance whose owner switched invite links off has none to make (INST-32).
     if c.overrides().invite_links_off {
-        return Err(not_found("not found").into());
+        return Err( not_found( "not found" ).into() );
     }
     let by = c.actor()?.by();
     let scope = c.scope()?;
     let new = NewInviteLink {
         label: input.label,
-        places: i64::try_from(input.max_uses).unwrap_or(i64::MAX),
-        days: i64::try_from(input.days).unwrap_or(i64::MAX),
-        role: Some(input.role),
+        places: i64::try_from( input.max_uses ).unwrap_or( i64::MAX ),
+        days: i64::try_from( input.days ).unwrap_or( i64::MAX ),
+        role: Some( input.role ),
     };
-    let (made, row) = scope.store.write(|tx| {
-        let made = model::create(tx, &by, new)?;
+    let ( made , row ) = scope.store.write( |tx| {
+        let made = model::create( tx , &by , new )?;
         // >>> feature:webhooks
         webhooks::emit(
             tx,
             &by,
             event::INVITE_LINK_CREATED,
-            json!({"link_id": made.link.id, "label": made.link.label}),
+            json!( { "link_id": made.link.id , "label": made.link.label } ),
         );
         // <<< feature:webhooks
-        let row = row_of(tx, &made.link)?;
-        Ok((made, row))
-    })?;
+        let row = row_of( tx , &made.link )?;
+        Ok( ( made , row ) )
+    } )?;
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "invite link created",
-        json!({"link_id": made.link.id, "label": made.link.label, "max_uses": made.link.max_uses, "role": made.link.joining_role()}),
+        json!( { "link_id": made.link.id , "label": made.link.label , "max_uses": made.link.max_uses , "role": made.link.joining_role() } ),
     );
     // <<< feature:logs
-    Ok(CreateInviteLinkOut {
+    Ok( CreateInviteLinkOut {
         created_by: row.created_by,
         created_by_name: row.created_by_name,
         expires_at: row.expires_at,
         id: row.id,
-        join_path: format!("/join/{}", whole(&scope, &made.credential)),
+        join_path: format!( "/join/{}" , whole( &scope , &made.credential ) ),
         label: row.label,
         live: row.live,
         max_uses: row.max_uses,
@@ -221,13 +221,13 @@ fn create_invite_link(c: &Ctx, input: CreateInviteLinkIn) -> Result<CreateInvite
         revoked: row.revoked,
         role: row.role,
         used: row.used,
-    })
+    } )
 }
 
 #[schema]
 pub struct DeleteInviteLinkIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
 }
 
@@ -248,16 +248,16 @@ pub struct DeleteInviteLinkOut {
     mcp_note = "admin_restore_invite_link undoes it for a few minutes.",  // feature:mcp
     destructive,  // feature:mcp
 )]
-fn delete_invite_link(c: &Ctx, input: DeleteInviteLinkIn) -> Result<DeleteInviteLinkOut> {
-    changed(c, |tx, by| model::delete(tx, by, &input.link_id))?;
-    c.audit(Kind::Admin, "invite link deleted", json!({"link_id": input.link_id})); // feature:logs
-    Ok(DeleteInviteLinkOut { ok: true })
+fn delete_invite_link( c: &Ctx , input: DeleteInviteLinkIn ) -> Result<DeleteInviteLinkOut> {
+    changed( c , |tx , by| model::delete( tx , by , &input.link_id ) )?;
+    c.audit( Kind::Admin , "invite link deleted" , json!( { "link_id": input.link_id } ) ); // feature:logs
+    Ok( DeleteInviteLinkOut { ok: true } )
 }
 
 #[schema]
 pub struct SetInviteLinkLimitsIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
     /// Counted from now. Leave out to keep the expiry.
     #[field(
@@ -269,7 +269,7 @@ pub struct SetInviteLinkLimitsIn {
     )]
     pub days: Option<u64>,
     /// Not fewer than have joined.
-    #[field(minimum = 1, maximum = 1000, error = "uses must be 1-1000 and days 1-365")]
+    #[field( minimum = 1 , maximum = 1000 , error = "uses must be 1-1000 and days 1-365" )]
     pub max_uses: u64,
 }
 
@@ -284,30 +284,30 @@ pub struct SetInviteLinkLimitsIn {
     feature = "invite_links",
     mcp = "admin_set_invite_link_limits",  // feature:mcp
 )]
-fn set_invite_link_limits(c: &Ctx, input: SetInviteLinkLimitsIn) -> Result<InviteLink> {
-    let places = i64::try_from(input.max_uses).ok();
-    let days = input.days.map(|days| i64::try_from(days).unwrap_or(i64::MAX));
-    let (_, row) = changed(c, |tx, by| model::set_limits(tx, by, &input.link_id, places, days))?;
+fn set_invite_link_limits( c: &Ctx , input: SetInviteLinkLimitsIn ) -> Result<InviteLink> {
+    let places = i64::try_from( input.max_uses ).ok();
+    let days = input.days.map( |days| i64::try_from( days ).unwrap_or( i64::MAX ) );
+    let ( _ , row ) = changed( c , |tx , by| model::set_limits( tx , by , &input.link_id , places , days ) )?;
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "invite link limits changed",
-        json!({"link_id": input.link_id, "max_uses": input.max_uses, "days": input.days}),
+        json!( { "link_id": input.link_id , "max_uses": input.max_uses , "days": input.days } ),
     );
     // <<< feature:logs
-    Ok(row)
+    Ok( row )
 }
 
 #[schema]
 pub struct RenameInviteLinkIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
     /// The label you think it has. Answers 409 if it has another.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub expect: Option<String>,
     /// 1-80 characters.
-    #[field(min_length = 1, max_length = 80, error = "label must be 1-80 characters")]
+    #[field( min_length = 1 , max_length = 80 , error = "label must be 1-80 characters" )]
     pub label: String,
 }
 
@@ -325,35 +325,35 @@ pub struct RenameInviteLinkOut {
     tag = "Invite links",
     role = ADMIN,
     feature = "invite_links",
-    errors = [409],
+    errors = [ 409 ],
     mcp = "admin_rename_invite_link",  // feature:mcp
 )]
-fn rename_invite_link(c: &Ctx, input: RenameInviteLinkIn) -> Result<RenameInviteLinkOut> {
-    let (link, _) = changed(c, |tx, by| {
-        if let Some(expect) = &input.expect
-            && let Some(current) = model::get(tx, &input.link_id)?
+fn rename_invite_link( c: &Ctx , input: RenameInviteLinkIn ) -> Result<RenameInviteLinkOut> {
+    let ( link , _ ) = changed( c , |tx , by| {
+        if let Some( expect ) = &input.expect
+            && let Some( current ) = model::get( tx , &input.link_id )?
             && current.label != expect.trim()
         {
-            return Err(conflict("the label was changed somewhere else in the meantime")
-                .with("label", current.label)
-                .into());
+            return Err( conflict( "the label was changed somewhere else in the meantime" )
+                .with( "label" , current.label )
+                .into() );
         }
-        model::rename(tx, by, &input.link_id, &input.label)
-    })?;
+        model::rename( tx , by , &input.link_id , &input.label )
+    } )?;
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "invite link renamed",
-        json!({"link_id": input.link_id, "label": link.label}),
+        json!( { "link_id": input.link_id , "label": link.label } ),
     );
     // <<< feature:logs
-    Ok(RenameInviteLinkOut { label: link.label, ok: true })
+    Ok( RenameInviteLinkOut { label: link.label , ok: true } )
 }
 
 #[schema]
 pub struct RestoreInviteLinkIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
 }
 
@@ -365,20 +365,20 @@ pub struct RestoreInviteLinkIn {
     tag = "Invite links",
     role = ADMIN,
     feature = "invite_links",
-    errors = [409],
+    errors = [ 409 ],
     bulk,
     mcp = "admin_restore_invite_link",  // feature:mcp
 )]
-fn restore_invite_link(c: &Ctx, input: RestoreInviteLinkIn) -> Result<InviteLink> {
-    let (_, row) = changed(c, |tx, by| model::restore(tx, by, &input.link_id))?;
-    c.audit(Kind::Admin, "invite link restored", json!({"link_id": input.link_id})); // feature:logs
-    Ok(row)
+fn restore_invite_link( c: &Ctx , input: RestoreInviteLinkIn ) -> Result<InviteLink> {
+    let ( _ , row ) = changed( c , |tx , by| model::restore( tx , by , &input.link_id ) )?;
+    c.audit( Kind::Admin , "invite link restored" , json!( { "link_id": input.link_id } ) ); // feature:logs
+    Ok( row )
 }
 
 #[schema]
 pub struct RevokeInviteLinkIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
 }
 
@@ -399,21 +399,21 @@ pub struct RevokeInviteLinkOut {
     mcp = "admin_revoke_invite_link",  // feature:mcp
     destructive,  // feature:mcp
 )]
-fn revoke_invite_link(c: &Ctx, input: RevokeInviteLinkIn) -> Result<RevokeInviteLinkOut> {
+fn revoke_invite_link( c: &Ctx , input: RevokeInviteLinkIn ) -> Result<RevokeInviteLinkOut> {
     let by = c.actor()?.by();
-    c.store()?.write(|tx| {
-        model::revoke(tx, &by, &input.link_id)?;
-        webhooks::emit(tx, &by, event::INVITE_LINK_REVOKED, json!({"link_id": input.link_id})); // feature:webhooks
-        Ok(())
-    })?;
-    c.audit(Kind::Admin, "invite link revoked", json!({"link_id": input.link_id})); // feature:logs
-    Ok(RevokeInviteLinkOut { ok: true })
+    c.store()?.write( |tx| {
+        model::revoke( tx , &by , &input.link_id )?;
+        webhooks::emit( tx , &by , event::INVITE_LINK_REVOKED , json!( { "link_id": input.link_id } ) ); // feature:webhooks
+        Ok( () )
+    } )?;
+    c.audit( Kind::Admin , "invite link revoked" , json!( { "link_id": input.link_id } ) ); // feature:logs
+    Ok( RevokeInviteLinkOut { ok: true } )
 }
 
 #[schema]
 pub struct SwitchOnInviteLinkIn {
     /// The link's id, from GET /api/admin/invite-links (admin_list_invite_links over MCP).
-    #[field(path)]
+    #[field( path )]
     pub link_id: String,
 }
 
@@ -429,15 +429,15 @@ pub struct SwitchOnInviteLinkIn {
     mcp_description = "Undo admin_revoke_invite_link: anyone still holding the link can use it again. The link then counts as this key's: revoking the key switches it off.",
     // <<< feature:mcp
 )]
-fn switch_on_invite_link(c: &Ctx, input: SwitchOnInviteLinkIn) -> Result<InviteLink> {
-    let (_, row) = changed(c, |tx, by| model::switch_on(tx, by, &input.link_id))?;
-    c.audit(Kind::Admin, "invite link switched back on", json!({"link_id": input.link_id})); // feature:logs
-    Ok(row)
+fn switch_on_invite_link( c: &Ctx , input: SwitchOnInviteLinkIn ) -> Result<InviteLink> {
+    let ( _ , row ) = changed( c , |tx , by| model::switch_on( tx , by , &input.link_id ) )?;
+    c.audit( Kind::Admin , "invite link switched back on" , json!( { "link_id": input.link_id } ) ); // feature:logs
+    Ok( row )
 }
 
 // >>> feature:mcp
 /// The tool answers with the whole address beside the path.
-fn with_join_url(c: &Ctx, input: CreateInviteLinkIn) -> Result<serde_json::Value> {
-    crate::mcp::with_address(c, create_invite_link(c, input)?, "join_path", "join_url")
+fn with_join_url( c: &Ctx , input: CreateInviteLinkIn ) -> Result<serde_json::Value> {
+    crate::mcp::with_address( c , create_invite_link( c , input )? , "join_path" , "join_url" )
 }
 // <<< feature:mcp

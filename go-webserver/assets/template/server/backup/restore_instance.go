@@ -109,7 +109,9 @@ func RestoreInstance( manager *instances.Manager , cfg *config.Config , options 
 	defer func() {
 		if back_err := back(); back_err != nil { err = errors.Join( err , back_err ) }
 	}()
-	result.Saved , err = swapInstance( instances.Dir( manager.AppDir() , iid ) , staging , now().UTC().Format( stampLayout ) )
+	home := instances.Dir( manager.AppDir() , iid )
+	stamp := freeStamp( func( stamp string ) bool { return present( home + setAsideSuffix + stamp ) } )
+	result.Saved , err = swapInstance( home , staging , stamp )
 	return
 }
 
@@ -147,7 +149,7 @@ func exportRoot( manifest ExportManifest , staging string , cfg *config.Config ,
 	}
 	err = fmt.Errorf(
 		"this export was made with a different key (fingerprint %s) and secret.key is %s.\n"+
-			"  Pass the key it was made with: -key-file path/to/secret.key.retired-<date>" ,
+			"  Pass the key it was made with: -key-file path/to/secret.key.retired-<date>",
 		manifest.KeyFingerprint , encryption.KeyFingerprint( cfg.SecretKey ) )
 	return
 }
@@ -155,8 +157,12 @@ func exportRoot( manifest ExportManifest , staging string , cfg *config.Config ,
 // swapInstance moves the instance's database and files aside and the staged
 // ones in, by renames only. A failure half way puts back what it moved. The
 // log folder is not touched.
+//
+// app.db leaves first and arrives last, so a folder without one is a swap that
+// a crash cut short; the next start puts the old files back then
+// (instances.Open).
 func swapInstance( home string , staging string , stamp string ) ( saved string , err error ) {
-	saved = home + ".before-restore-" + stamp
+	saved = home + setAsideSuffix + stamp
 	if err = os.Mkdir( saved , 0o700 ); err != nil { return }
 	type move struct{ from , to string }
 	done := []move{}
@@ -178,15 +184,14 @@ func swapInstance( home string , staging string , stamp string ) ( saved string 
 			return
 		}
 	}
-	if err = step( filepath.Join( staging , databaseName ) , filepath.Join( home , databaseName ) ); err != nil {
-		undo()
-		return
-	}
 	staged_storage := filepath.Join( staging , storageName )
 	if _ , stat_err := os.Stat( staged_storage ); stat_err == nil {
 		err = step( staged_storage , filepath.Join( home , config.StorageDirName ) )
 	} else {
 		err = os.MkdirAll( filepath.Join( home , config.StorageDirName ) , 0o700 )
+	}
+	if err == nil {
+		err = step( filepath.Join( staging , databaseName ) , filepath.Join( home , databaseName ) )
 	}
 	if err != nil { undo() }
 	return
@@ -256,6 +261,8 @@ func readExportManifest( staging string ) ( manifest ExportManifest , err error 
 		return
 	}
 	switch {
+	case hasSchemaVersion( raw ) == false:
+		err = errors.New( "this export's manifest has no schema_version, so there is no telling whether this build can read it" )
 	case manifest.Instance == "":
 		err = errors.New( "this file is a whole backup, not one instance: use restore" )
 	case instances.ValidIID( manifest.Instance ) == false:

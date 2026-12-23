@@ -387,7 +387,7 @@ but stay consistent with the patterns already there:
   true`). Never rebuild something the template has, and never scaffold again to
   get it. Switching one off again keeps its data.
 - **New screens** are a `<section class="view" data-view="name"
-  data-path="/area/name">` in `index.html` holding a heading and one card per
+  data-path="/area/name">` in `index.html` holding one card per
   job, plus a sidebar link to that path (see `references/frontend.md`). A form and the list it fills are two
   cards. Never divide a card with `<hr>`. Settings for your own account are a
   new card on Account, not a new screen.

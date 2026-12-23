@@ -200,7 +200,7 @@ class RustTest(unittest.TestCase):
             files = {
                 "src/main.rs": "mod db;\n\n#[cfg(test)]\nmod contract_tests;\n\nfn main() {}\n",
                 "src/contract_tests.rs": "x\n",
-                "src/db/mod.rs": "fn open() {}\n\n#[cfg(test)]\nmod tests;\n",
+                "src/db/mod.rs": "fn open() {}\n\n#[cfg( test )]\nmod tests;\n",
                 "src/db/tests.rs": "x\n",
                 "src/db/testdata/a.json": "{}\n",
                 "src/time.rs": "fn now() {}\n\n#[cfg(test)]\nmod tests {\n}\n",

@@ -70,9 +70,11 @@ type Result struct {
 func Run( cfg *config.Config , options Options ) ( result Result , err error ) {
 	if err = ensureStopped( cfg ); err != nil { return }
 
-	// Only the container gets here with a marker: everywhere else, loading
-	// the config already finished the job.
+	// Loading the config finishes a rotation whose key is at hand, so this is
+	// one whose key the caller holds. secret.key may be that key already, when
+	// only the caller's last step was cut short.
 	if config.RotationPending( cfg.AppDir ) {
+		if err = checkPendingKey( cfg , options ); err != nil { return }
 		err = config.FinishRotationData( cfg.AppDir , cfg.DatabasePath , filepath.Join( cfg.AppDir , config.LogsDirName ) )
 		result.Resumed = true
 		return
@@ -103,12 +105,28 @@ func Run( cfg *config.Config , options Options ) ( result Result , err error ) {
 		if err = config.WriteSecret( next , new_key ); err != nil { return }
 	}
 
-	if err = config.MarkRotation( cfg.AppDir ); err != nil { return }
+	if err = config.MarkRotation( cfg.AppDir , cfg.SecretKey , new_key ); err != nil { return }
 	if err = config.FinishRotationData( cfg.AppDir , cfg.DatabasePath , filepath.Join( cfg.AppDir , config.LogsDirName ) ); err != nil { return }
 
 	if options.NewKeyFile != "" { return }
 	if result.RetiredKey , err = config.FinishRotationKey( cfg.SecretFile ); err != nil { return }
 	err = config.ClearRotation( cfg.AppDir )
+	return
+}
+
+// checkPendingKey refuses every key but the one the pending rotation moves
+// to: the data is already on it, or about to be.
+func checkPendingKey( cfg *config.Config , options Options ) ( err error ) {
+	if options.NewKeyFile == "" {
+		err = config.ErrRotationPending
+		return
+	}
+	key , err := config.ReadSecret( options.NewKeyFile )
+	if err != nil { return }
+	wanted := config.PendingFingerprint( cfg.AppDir )
+	if wanted != "" && encryption.KeyFingerprint( key ) != wanted {
+		err = fmt.Errorf( "a rotation to another key (fingerprint %s) is pending in %s: finish it with that key first" , wanted , config.RotationDir( cfg.AppDir ) )
+	}
 	return
 }
 

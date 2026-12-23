@@ -4,10 +4,10 @@ mod account_move;
 pub mod operations;
 mod registry;
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests;
 
-pub use account_move::{MoveRequest, move_account};
+pub use account_move::{ MoveRequest , move_account };
 pub use registry::{
-    CONTROL, Instance, Limits, Overrides, Registry, Scope, Status, is_iid, offline,
+    CONTROL , Instance , Limits , Overrides , Registry , Scope , Status , is_iid , offline,
 };

@@ -1,18 +1,18 @@
 //! Moving an account to another instance (AUTH-79 to AUTH-88): an export
 //! bundle (a gzip'd tar, streamed as it is made) and an import that reads one.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{self, Read, Write};
+use std::collections::{ BTreeMap , HashMap , HashSet };
+use std::io::{ self , Read , Write };
 
 use macros::schema;
-use serde_json::{Value, json};
+use serde_json::{ Value , json };
 
 use super::user_data::{
-    self, Context, IdMap, ImportedPart, NotCopied, OnNameClash, PartReader, PartReport, Places,
+    self , Context , IdMap , ImportedPart , NotCopied , OnNameClash , PartReader , PartReport , Places,
 };
-use super::{By, Kind, Role, User};
-use crate::db::{Store, Tx, USERS};
-use crate::errors::{Refusal, Result, code, refuse};
+use super::{ By , Kind , Role , User };
+use crate::db::{ Store , Tx , USERS };
+use crate::errors::{ Refusal , Result , code , refuse };
 use crate::models::files; // feature:files
 use crate::models::webhooks; // feature:webhooks
 use crate::time::Time;
@@ -27,12 +27,12 @@ const MANIFEST_MAX_BYTES: u64 = 4 << 20;
 
 const TOO_LARGE_MESSAGE: &str = "the bundle is larger than transfer.max_bytes allows";
 
-fn bad_bundle(message: impl Into<String>) -> Refusal {
-    refuse(400, message).code(code::BAD_BUNDLE)
+fn bad_bundle( message: impl Into<String> ) -> Refusal {
+    refuse( 400 , message ).code( code::BAD_BUNDLE )
 }
 
 fn too_large() -> Refusal {
-    refuse(413, TOO_LARGE_MESSAGE).code(code::TOO_LARGE)
+    refuse( 413 , TOO_LARGE_MESSAGE ).code( code::TOO_LARGE )
 }
 
 // ---------------------------------------------------------------------------
@@ -45,16 +45,16 @@ pub struct Export {
     exported_at: Time,
     account_id: u64,
     /// The files whose bytes are whole: record and key.
-    files: Vec<(files::File, crate::encryption::Key)>, // feature:files
-    parts: Vec<(String, Vec<Value>)>,
-    counts: Vec<(String, usize)>,
+    files: Vec<( files::File , crate::encryption::Key )>, // feature:files
+    parts: Vec<( String , Vec<Value> )>,
+    counts: Vec<( String , usize )>,
 }
 
 /// Takes the snapshot: refuses what AUTH-80 refuses, in its order, and
 /// collects the manifest, the part lines and the files to send.
-pub fn prepare_export(store: &Store, places: &Places, by: &By, user_id: u64) -> Result<Export> {
-    store.read(|tx| {
-        let user = user_data::ensure_movable(tx, by, user_id)?;
+pub fn prepare_export( store: &Store , places: &Places , by: &By , user_id: u64 ) -> Result<Export> {
+    store.read( |tx| {
+        let user = user_data::ensure_movable( tx , by , user_id )?;
         let exported_at = Time::now();
         let mut parts = Vec::new();
         let mut counts = Vec::new();
@@ -62,72 +62,72 @@ pub fn prepare_export(store: &Store, places: &Places, by: &By, user_id: u64) -> 
         for part in user_data::parts() {
             if part.transferable() {
                 let mut out = user_data::PartWriter::default();
-                part.export(tx, &user, &mut out)?;
-                counts.push((part.name.to_string(), out.lines.len()));
-                parts.push((part.name.to_string(), out.lines));
+                part.export( tx , &user , &mut out )?;
+                counts.push( ( part.name.to_string() , out.lines.len() ) );
+                parts.push( ( part.name.to_string() , out.lines ) );
             } else {
-                not_transferred.push(NotCopied {
+                not_transferred.push( NotCopied {
                     name: part.name.to_string(),
-                    reason: part.not_copied_reason().unwrap_or("not transferable yet").to_string(),
-                });
+                    reason: part.not_copied_reason().unwrap_or( "not transferable yet" ).to_string(),
+                } );
             }
         }
         let _ = places;
         // >>> feature:files
         let mut sending = Vec::new();
-        for file in files::ready_files(tx, user.id)? {
-            let key = files::key_of(tx, &file)?;
+        for file in files::ready_files( tx , user.id )? {
+            let key = files::key_of( tx , &file )?;
             // A record whose bytes are missing goes without them (AUTH-84).
-            if files::open_plain(&places.files, &file, key.clone()).is_some() {
-                sending.push((file, key));
+            if files::open_plain( &places.files , &file , key.clone() ).is_some() {
+                sending.push( ( file , key ) );
             }
         }
         // <<< feature:files
-        let manifest = manifest_of(&user, exported_at, &counts, &not_transferred);
-        Ok(Export {
-            manifest: serde_json::to_vec_pretty(&manifest)?,
+        let manifest = manifest_of( &user , exported_at , &counts , &not_transferred );
+        Ok( Export {
+            manifest: serde_json::to_vec_pretty( &manifest )?,
             exported_at,
             account_id: user.id,
             files: sending, // feature:files
             parts,
             counts,
-        })
-    })
+        } )
+    } )
 }
 
 fn manifest_of(
     user: &User,
     exported_at: Time,
-    counts: &[(String, usize)],
-    not_transferred: &[NotCopied],
+    counts: &[ ( String , usize ) ],
+    not_transferred: &[ NotCopied ],
 ) -> Value {
-    let mut account = json!({
+    let mut account = json!( {
         "id": user.id,
         "display_name": user.display_name,
         "role": user.role.as_str(),
         "expires_at": user.expires_at,
-    });
+    } );
     // >>> feature:passwords
     if !user.username.is_empty() {
-        account["username"] = json!(user.username);
+        account[ "username" ] = json!( user.username );
     }
     // <<< feature:passwords
-    json!({
+    json!( {
         "format": FORMAT,
         "app": crate::app_info::SLUG,
         "exported_at": exported_at,
         "account": account,
-        "parts": counts.iter().map(|(name, records)| json!({"name": name, "records": records})).collect::<Vec<_>>(),
-        "not_transferred": not_transferred.iter().map(|row| json!({"name": row.name, "reason": row.reason})).collect::<Vec<_>>(),
-    })
+        "parts": counts.iter().map( |( name , records )| json!( { "name": name , "records": records } ) ).collect::<Vec<_>>(),
+        "not_transferred": not_transferred.iter().map( |row| json!( { "name": row.name , "reason": row.reason } ) ).collect::<Vec<_>>(),
+    } )
 }
 
 impl Export {
     /// What the bundle holds, as the activity log and the event carry it.
-    pub fn counts(&self) -> Vec<Value> {
+    pub fn counts( &self ) -> Vec<Value> {
         self.counts
             .iter()
-            .map(|(name, records)| json!({"name": name, "records": records}))
+            .map( |( name , records )| json!( { "name": name , "records": records } ) )
             .collect()
     }
 
@@ -135,108 +135,108 @@ impl Export {
     /// A piece of a file that does not open fails the export rather than
     /// sending it (FILE-33). Once the last byte is written the audit entry and
     /// the event are recorded.
-    pub fn write_to(self, store: &Store, places: &Places, by: &By, out: impl Write) -> Result<()> {
-        self.write_bundle(places, out)?;
+    pub fn write_to( self , store: &Store , places: &Places , by: &By , out: impl Write ) -> Result<()> {
+        self.write_bundle( places , out )?;
         let parts = self.counts();
-        store.write(|tx| {
+        store.write( |tx| {
             // >>> feature:webhooks
             webhooks::emit(
                 tx,
                 by,
                 webhooks::event::USER_EXPORTED,
-                json!({"user_id": self.account_id, "parts": parts}),
+                json!( { "user_id": self.account_id , "parts": parts } ),
             );
             // <<< feature:webhooks
-            Ok(())
-        })
+            Ok( () )
+        } )
     }
 
     /// [`Export::write_to`] without the event: for a move that is only being
     /// tried (INST-45).
-    pub fn write_bundle(&self, places: &Places, out: impl Write) -> Result<()> {
-        let gzip = flate2::write::GzEncoder::new(out, flate2::Compression::default());
-        let mut tar = tar::Builder::new(gzip);
-        append_bytes(&mut tar, "manifest.json", &self.manifest, self.exported_at)?;
+    pub fn write_bundle( &self , places: &Places , out: impl Write ) -> Result<()> {
+        let gzip = flate2::write::GzEncoder::new( out , flate2::Compression::default() );
+        let mut tar = tar::Builder::new( gzip );
+        append_bytes( &mut tar , "manifest.json" , &self.manifest , self.exported_at )?;
         // >>> feature:files
-        for (file, key) in &self.files {
-            let reader = files::open_plain(&places.files, file, key.clone())
-                .ok_or_else(|| anyhow::anyhow!("the bytes of file {} are gone", file.id))?;
-            let header = tar_header(&format!("files/{}", file.id), file.size, self.exported_at)?;
-            tar.append(&header, reader)?;
+        for ( file , key ) in &self.files {
+            let reader = files::open_plain( &places.files , file , key.clone() )
+                .ok_or_else( || anyhow::anyhow!( "the bytes of file {} are gone" , file.id ) )?;
+            let header = tar_header( &format!( "files/{}" , file.id ) , file.size , self.exported_at )?;
+            tar.append( &header , reader )?;
         }
         // <<< feature:files
         let _ = places;
-        for (name, lines) in &self.parts {
+        for ( name , lines ) in &self.parts {
             if lines.is_empty() {
                 continue;
             }
             let mut body = Vec::new();
             for line in lines {
-                serde_json::to_writer(&mut body, line)?;
-                body.push(b'\n');
+                serde_json::to_writer( &mut body , line )?;
+                body.push( b'\n' );
             }
-            append_bytes(&mut tar, &format!("parts/{name}.jsonl"), &body, self.exported_at)?;
+            append_bytes( &mut tar , &format!( "parts/{name}.jsonl" ) , &body , self.exported_at )?;
         }
         tar.into_inner()?.finish()?;
-        Ok(())
+        Ok( () )
     }
 }
 
-fn tar_header(path: &str, size: u64, at: Time) -> Result<tar::Header> {
+fn tar_header( path: &str , size: u64 , at: Time ) -> Result<tar::Header> {
     let mut header = tar::Header::new_gnu();
-    header.set_path(path)?;
-    header.set_size(size);
-    header.set_mode(0o600);
-    header.set_mtime(at.unix().max(0) as u64);
-    header.set_entry_type(tar::EntryType::Regular);
+    header.set_path( path )?;
+    header.set_size( size );
+    header.set_mode( 0o600 );
+    header.set_mtime( at.unix().max( 0 ) as u64 );
+    header.set_entry_type( tar::EntryType::Regular );
     header.set_cksum();
-    Ok(header)
+    Ok( header )
 }
 
 fn append_bytes<W: Write>(
     tar: &mut tar::Builder<W>,
     path: &str,
-    bytes: &[u8],
+    bytes: &[ u8 ],
     at: Time,
 ) -> Result<()> {
-    tar.append(&tar_header(path, bytes.len() as u64, at)?, bytes)?;
-    Ok(())
+    tar.append( &tar_header( path , bytes.len() as u64 , at )? , bytes )?;
+    Ok( () )
 }
 
 // ---------------------------------------------------------------------------
 // Import
 
 /// What an import answers (AUTH-86).
-#[schema(name = "AccountImported")]
+#[schema( name = "AccountImported" )]
 pub struct ImportReply {
     pub dry_run: bool,
     pub parts: Vec<ImportedPart>,
     pub not_transferred: Vec<NotCopied>,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive( Debug , serde::Deserialize )]
 struct Manifest {
-    #[serde(default)]
+    #[serde( default )]
     format: u64,
-    #[serde(default)]
+    #[serde( default )]
     app: String,
-    #[serde(default)]
+    #[serde( default )]
     account: ManifestAccount,
-    #[serde(default)]
+    #[serde( default )]
     parts: Vec<ManifestPart>,
 }
 
-#[derive(Debug, Default, serde::Deserialize)]
-#[serde(default)]
+#[derive( Debug , Default , serde::Deserialize )]
+#[serde( default )]
 struct ManifestAccount {
     display_name: String,
     role: String,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive( Debug , serde::Deserialize )]
 struct ManifestPart {
     name: String,
-    #[serde(default)]
+    #[serde( default )]
     records: u64,
 }
 
@@ -247,44 +247,44 @@ struct Capped<R> {
     max: u64,
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("over the size cap")]
+#[derive( Debug , thiserror::Error )]
+#[error( "over the size cap" )]
 struct OverCap;
 
 impl<R: Read> Read for Capped<R> {
-    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        let count = self.inner.read(into)?;
+    fn read( &mut self , into: &mut [ u8 ] ) -> io::Result<usize> {
+        let count = self.inner.read( into )?;
         self.read += count as u64;
         if self.read > self.max {
-            return Err(io::Error::other(OverCap));
+            return Err( io::Error::other( OverCap ) );
         }
-        Ok(count)
+        Ok( count )
     }
 }
 
 /// Reads whatever failed while reading the bundle as the refusal it is: past
 /// a cap is 413, anything else is a bundle that is not one.
-fn unreadable(err: &(dyn std::error::Error + 'static)) -> Refusal {
-    let mut at: Option<&(dyn std::error::Error + 'static)> = Some(err);
-    while let Some(found) = at {
-        let inside_io = found.downcast_ref::<io::Error>().and_then(|io_err| io_err.get_ref());
+fn unreadable( err: &( dyn std::error::Error + 'static ) ) -> Refusal {
+    let mut at: Option<&( dyn std::error::Error + 'static )> = Some( err );
+    while let Some( found ) = at {
+        let inside_io = found.downcast_ref::<io::Error>().and_then( |io_err| io_err.get_ref() );
         if found.downcast_ref::<OverCap>().is_some()
-            || inside_io.is_some_and(|inner| inner.downcast_ref::<OverCap>().is_some())
+            || inside_io.is_some_and( |inner| inner.downcast_ref::<OverCap>().is_some() )
         {
             return too_large();
         }
         at = found.source();
     }
-    bad_bundle("the body is not a bundle this server can read")
+    bad_bundle( "the body is not a bundle this server can read" )
 }
 
-fn as_unreadable(err: anyhow::Error) -> anyhow::Error {
-    if let Some(refusal) = crate::errors::as_refusal(&err) {
+fn as_unreadable( err: anyhow::Error ) -> anyhow::Error {
+    if let Some( refusal ) = crate::errors::as_refusal( &err ) {
         return refusal.clone().into();
     }
     // >>> feature:files
-    if let Some(failed) = err.downcast_ref::<files::ReadFailed>() {
-        return unreadable(failed).into();
+    if let Some( failed ) = err.downcast_ref::<files::ReadFailed>() {
+        return unreadable( failed ).into();
     }
     // <<< feature:files
     err
@@ -293,11 +293,11 @@ fn as_unreadable(err: anyhow::Error) -> anyhow::Error {
 /// Everything read from a bundle before the transaction opens.
 struct Bundle {
     manifest: Manifest,
-    lines: BTreeMap<String, Vec<Value>>,
+    lines: BTreeMap<String , Vec<Value>>,
     // >>> feature:files
     /// Each file's bytes, sealed into `uploads/` as they arrived; on a dry run
     /// stand-ins that only hold the size.
-    staged: BTreeMap<String, files::Staged>,
+    staged: BTreeMap<String , files::Staged>,
     // <<< feature:files
 }
 
@@ -310,180 +310,180 @@ fn read_bundle(
     room: Option<u64>,
     staging: &files::Staging, // feature:files
 ) -> Result<Bundle> {
-    let received = Capped { inner: body, read: 0, max: max_bytes };
+    let received = Capped { inner: body , read: 0 , max: max_bytes };
     let unpacked =
-        Capped { inner: flate2::read::GzDecoder::new(received), read: 0, max: max_bytes };
-    let mut archive = tar::Archive::new(unpacked);
-    let mut entries = archive.entries().map_err(|err| unreadable(&err))?;
+        Capped { inner: flate2::read::GzDecoder::new( received ) , read: 0 , max: max_bytes };
+    let mut archive = tar::Archive::new( unpacked );
+    let mut entries = archive.entries().map_err( |err| unreadable( &err ) )?;
 
-    let first = entries.next().ok_or_else(|| bad_bundle("the bundle is empty"))?;
-    let mut first = first.map_err(|err| unreadable(&err))?;
-    ensure_regular(&first, "manifest.json")?;
+    let first = entries.next().ok_or_else( || bad_bundle( "the bundle is empty" ) )?;
+    let mut first = first.map_err( |err| unreadable( &err ) )?;
+    ensure_regular( &first , "manifest.json" )?;
     if first.path_bytes().as_ref() != b"manifest.json" {
-        return Err(bad_bundle("manifest.json must be the first entry").into());
+        return Err( bad_bundle( "manifest.json must be the first entry" ).into() );
     }
     if first.size() > MANIFEST_MAX_BYTES {
-        return Err(bad_bundle("the manifest is too large").into());
+        return Err( bad_bundle( "the manifest is too large" ).into() );
     }
     let mut text = Vec::new();
-    first.read_to_end(&mut text).map_err(|err| unreadable(&err))?;
+    first.read_to_end( &mut text ).map_err( |err| unreadable( &err ) )?;
     let manifest: Manifest =
-        serde_json::from_slice(&text).map_err(|_| bad_bundle("manifest.json does not parse"))?;
-    check_manifest(&manifest)?;
+        serde_json::from_slice( &text ).map_err( |_| bad_bundle( "manifest.json does not parse" ) )?;
+    check_manifest( &manifest )?;
 
-    let listed: HashMap<&str, u64> =
-        manifest.parts.iter().map(|part| (part.name.as_str(), part.records)).collect();
+    let listed: HashMap<&str , u64> =
+        manifest.parts.iter().map( |part| ( part.name.as_str() , part.records ) ).collect();
     let mut seen: HashSet<String> = HashSet::new();
-    let mut lines: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    let mut sizes: BTreeMap<String, u64> = BTreeMap::new();
-    let mut staged: BTreeMap<String, files::Staged> = BTreeMap::new(); // feature:files
-    #[allow(unused_assignments)]
+    let mut lines: BTreeMap<String , Vec<Value>> = BTreeMap::new();
+    let mut sizes: BTreeMap<String , u64> = BTreeMap::new();
+    let mut staged: BTreeMap<String , files::Staged> = BTreeMap::new(); // feature:files
+    #[allow( unused_assignments )]
     let mut accepts_files = false;
     accepts_files = true; // feature:files
     let mut in_parts = false;
     let mut file_bytes = 0u64;
     for entry in entries {
-        let mut entry = entry.map_err(|err| unreadable(&err))?;
-        let path = String::from_utf8(entry.path_bytes().to_vec())
-            .map_err(|_| bad_bundle("an entry has a name that is not text"))?;
-        ensure_regular(&entry, &path)?;
-        if !seen.insert(path.clone()) {
-            return Err(bad_bundle(format!("{path} is in the bundle twice")).into());
+        let mut entry = entry.map_err( |err| unreadable( &err ) )?;
+        let path = String::from_utf8( entry.path_bytes().to_vec() )
+            .map_err( |_| bad_bundle( "an entry has a name that is not text" ) )?;
+        ensure_regular( &entry , &path )?;
+        if !seen.insert( path.clone() ) {
+            return Err( bad_bundle( format!( "{path} is in the bundle twice" ) ).into() );
         }
-        if let Some(id) = path.strip_prefix("files/") {
+        if let Some( id ) = path.strip_prefix( "files/" ) {
             if in_parts {
                 return Err(
-                    bad_bundle("every files/ entry must come before every parts/ entry").into()
+                    bad_bundle( "every files/ entry must come before every parts/ entry" ).into()
                 );
             }
-            if !accepts_files || !plain_name(id) {
-                return Err(bad_bundle(format!("{path} is not a path a bundle has")).into());
+            if !accepts_files || !plain_name( id ) {
+                return Err( bad_bundle( format!( "{path} is not a path a bundle has" ) ).into() );
             }
             let size = entry.size();
             // INST-32: the files may not pass what the instance has left.
-            file_bytes = file_bytes.saturating_add(size);
-            if room.is_some_and(|room| file_bytes > room) {
-                return Err(refuse(413, "this instance has no room left for that account's files")
-                    .code(code::INSTANCE_QUOTA)
-                    .into());
+            file_bytes = file_bytes.saturating_add( size );
+            if room.is_some_and( |room| file_bytes > room ) {
+                return Err( refuse( 413 , "this instance has no room left for that account's files" )
+                    .code( code::INSTANCE_QUOTA )
+                    .into() );
             }
-            sizes.insert(id.to_string(), size);
+            sizes.insert( id.to_string() , size );
             // >>> feature:files
-            staged.insert(id.to_string(), stage_entry(&mut entry, size, dry_run, staging)?);
+            staged.insert( id.to_string() , stage_entry( &mut entry , size , dry_run , staging )? );
             // <<< feature:files
-        } else if let Some(name) =
-            path.strip_prefix("parts/").and_then(|rest| rest.strip_suffix(".jsonl"))
+        } else if let Some( name ) =
+            path.strip_prefix( "parts/" ).and_then( |rest| rest.strip_suffix( ".jsonl" ) )
         {
             in_parts = true;
-            if !plain_name(name) || !listed.contains_key(name) {
-                return Err(bad_bundle(format!("{path} is not a part the manifest lists")).into());
+            if !plain_name( name ) || !listed.contains_key( name ) {
+                return Err( bad_bundle( format!( "{path} is not a part the manifest lists" ) ).into() );
             }
             let mut text = Vec::new();
-            entry.read_to_end(&mut text).map_err(|err| unreadable(&err))?;
-            lines.insert(name.to_string(), parse_lines(&text)?);
+            entry.read_to_end( &mut text ).map_err( |err| unreadable( &err ) )?;
+            lines.insert( name.to_string() , parse_lines( &text )? );
         } else {
-            return Err(bad_bundle(format!("{path} is not a path a bundle has")).into());
+            return Err( bad_bundle( format!( "{path} is not a path a bundle has" ) ).into() );
         }
     }
-    for (name, records) in &listed {
-        let found = lines.get(*name).map_or(0, |found| found.len()) as u64;
+    for ( name , records ) in &listed {
+        let found = lines.get( *name ).map_or( 0 , |found| found.len() ) as u64;
         if found != *records {
-            return Err(bad_bundle(format!(
+            return Err( bad_bundle( format!(
                 "part {name} has {found} lines, the manifest says {records}"
-            ))
-            .into());
+            ) )
+            .into() );
         }
     }
-    check_files(&lines, &sizes)?;
-    Ok(Bundle {
+    check_files( &lines , &sizes )?;
+    Ok( Bundle {
         manifest,
         lines,
         staged, // feature:files
-    })
+    } )
 }
 
-fn ensure_regular<R: Read>(entry: &tar::Entry<R>, path: &str) -> Result<()> {
+fn ensure_regular<R: Read>( entry: &tar::Entry<R> , path: &str ) -> Result<()> {
     if entry.header().entry_type() != tar::EntryType::Regular {
-        return Err(bad_bundle(format!("{path} is not a regular file")).into());
+        return Err( bad_bundle( format!( "{path} is not a regular file" ) ).into() );
     }
-    Ok(())
+    Ok( () )
 }
 
 /// An id or part name: one plain path segment.
-fn plain_name(name: &str) -> bool {
+fn plain_name( name: &str ) -> bool {
     !name.is_empty()
         && name.len() <= 128
         && name != "."
         && name != ".."
         && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+            .all( |byte| byte.is_ascii_alphanumeric() || matches!( byte , b'-' | b'_' | b'.' ) )
 }
 
 /// The checks that come before anything else is read (AUTH-82).
-fn check_manifest(manifest: &Manifest) -> Result<()> {
+fn check_manifest( manifest: &Manifest ) -> Result<()> {
     if manifest.format == 0 {
-        return Err(bad_bundle("the manifest has no format").into());
+        return Err( bad_bundle( "the manifest has no format" ).into() );
     }
     if manifest.format > FORMAT {
-        return Err(refuse(409, "this bundle is a newer format than this server reads")
-            .code(code::FORMAT_UNSUPPORTED)
-            .into());
+        return Err( refuse( 409 , "this bundle is a newer format than this server reads" )
+            .code( code::FORMAT_UNSUPPORTED )
+            .into() );
     }
     if manifest.app != crate::app_info::SLUG {
-        return Err(refuse(409, "this bundle is from another app").code(code::APP_MISMATCH).into());
+        return Err( refuse( 409 , "this bundle is from another app" ).code( code::APP_MISMATCH ).into() );
     }
-    let known: HashSet<&str> = user_data::parts().iter().map(|part| part.name).collect();
+    let known: HashSet<&str> = user_data::parts().iter().map( |part| part.name ).collect();
     for part in &manifest.parts {
-        if !known.contains(part.name.as_str()) {
-            return Err(refuse(409, format!("this app has no part named {}", part.name))
-                .code(code::UNKNOWN_PART)
-                .into());
+        if !known.contains( part.name.as_str() ) {
+            return Err( refuse( 409 , format!( "this app has no part named {}" , part.name ) )
+                .code( code::UNKNOWN_PART )
+                .into() );
         }
     }
-    Ok(())
+    Ok( () )
 }
 
-fn parse_lines(text: &[u8]) -> Result<Vec<Value>> {
+fn parse_lines( text: &[ u8 ] ) -> Result<Vec<Value>> {
     let mut lines = Vec::new();
-    let body = text.strip_suffix(b"\n").unwrap_or(text);
+    let body = text.strip_suffix( b"\n" ).unwrap_or( text );
     if body.is_empty() && text.is_empty() {
-        return Ok(lines);
+        return Ok( lines );
     }
-    for line in body.split(|byte| *byte == b'\n') {
-        match serde_json::from_slice::<Value>(line) {
-            Ok(value) if value.is_object() => lines.push(value),
-            _ => return Err(bad_bundle("a line of a part is not a JSON object").into()),
+    for line in body.split( |byte| *byte == b'\n' ) {
+        match serde_json::from_slice::<Value>( line ) {
+            Ok( value ) if value.is_object() => lines.push( value ),
+            _ => return Err( bad_bundle( "a line of a part is not a JSON object" ).into() ),
         }
     }
-    Ok(lines)
+    Ok( lines )
 }
 
 /// Each `files/<id>` is named by a record of the `files` part, its size that
 /// record's `size` (AUTH-82).
-fn check_files(lines: &BTreeMap<String, Vec<Value>>, sizes: &BTreeMap<String, u64>) -> Result<()> {
-    let records: HashMap<String, u64> = lines
-        .get("files")
-        .map(|rows| {
+fn check_files( lines: &BTreeMap<String , Vec<Value>> , sizes: &BTreeMap<String , u64> ) -> Result<()> {
+    let records: HashMap<String , u64> = lines
+        .get( "files" )
+        .map( |rows| {
             rows.iter()
-                .map(|row| {
-                    (user_data::id_of(row), row.get("size").and_then(Value::as_u64).unwrap_or(0))
-                })
+                .map( |row| {
+                    ( user_data::id_of( row ) , row.get( "size" ).and_then( Value::as_u64 ).unwrap_or( 0 ) )
+                } )
                 .collect()
-        })
+        } )
         .unwrap_or_default();
-    for (id, held) in sizes {
-        match records.get(id) {
-            None => return Err(bad_bundle(format!("files/{id} is named by no record")).into()),
-            Some(size) if size != held => {
+    for ( id , held ) in sizes {
+        match records.get( id ) {
+            None => return Err( bad_bundle( format!( "files/{id} is named by no record" ) ).into() ),
+            Some( size ) if size != held => {
                 return Err(
-                    bad_bundle(format!("files/{id} is not the size its record says")).into()
+                    bad_bundle( format!( "files/{id} is not the size its record says" ) ).into()
                 );
             }
-            Some(_) => {}
+            Some( _ ) => {}
         }
     }
-    Ok(())
+    Ok( () )
 }
 
 // >>> feature:files
@@ -496,21 +496,21 @@ fn stage_entry<R: Read>(
 ) -> Result<files::Staged> {
     if dry_run {
         let copied =
-            io::copy(&mut entry.take(size), &mut io::sink()).map_err(|err| unreadable(&err))?;
+            io::copy( &mut entry.take( size ) , &mut io::sink() ).map_err( |err| unreadable( &err ) )?;
         if copied != size {
-            return Err(bad_bundle("a file is shorter than its entry says").into());
+            return Err( bad_bundle( "a file is shorter than its entry says" ).into() );
         }
-        return Ok(files::Staged::stand_in(size));
+        return Ok( files::Staged::stand_in( size ) );
     }
-    staging.stage_from(entry, size).map_err(as_unreadable)
+    staging.stage_from( entry , size ).map_err( as_unreadable )
 }
 // <<< feature:files
 
 /// Who receives an import: an account that is there, or one made in the
 /// import's own transaction (INST-43).
 pub enum Receiver {
-    Existing(u64),
-    New(NewAccount),
+    Existing( u64 ),
+    New( NewAccount ),
 }
 
 /// The account a move makes in the target: what carries over from the source
@@ -539,34 +539,34 @@ pub struct Imported {
 /// INST-44): a person with the source's display name, role, expiry and
 /// username. `instance_admin` does not travel: only the owner appoints one
 /// (INST-27).
-fn create_receiver(tx: &Tx, by: &By, new: &NewAccount) -> Result<User> {
+fn create_receiver( tx: &Tx , by: &By , new: &NewAccount ) -> Result<User> {
     if new.max_accounts > 0 {
         let held =
-            super::users::list(tx)?.iter().filter(|user| user.kind != Kind::Owner).count() as u64;
+            super::users::list( tx )?.iter().filter( |user| user.kind != Kind::Owner ).count() as u64;
         if held >= new.max_accounts {
-            return Err(refuse(409, "this instance already has all the accounts it may")
-                .code(code::INSTANCE_FULL)
-                .into());
+            return Err( refuse( 409 , "this instance already has all the accounts it may" )
+                .code( code::INSTANCE_FULL )
+                .into() );
         }
     }
     // >>> feature:passwords
-    if !new.username.is_empty() && super::passwords::find_by_username(tx, &new.username)?.is_some()
+    if !new.username.is_empty() && super::passwords::find_by_username( tx , &new.username )?.is_some()
     {
-        return Err(crate::errors::conflict("username_taken").into());
+        return Err( crate::errors::conflict( "username_taken" ).into() );
     }
     // <<< feature:passwords
     let role = if new.role >= Role::InstanceAdmin { Role::Admin } else { new.role };
     let made = super::users::create(
         tx,
         by,
-        super::users::NewUser { display_name: new.display_name.clone(), role, expires_at: None },
+        super::users::NewUser { display_name: new.display_name.clone() , role , expires_at: None },
     )?;
-    tx.update::<User>(USERS, made.id, |user| {
+    tx.update::<User>( USERS , made.id , |user| {
         user.expires_at = new.expires_at;
         user.username = new.username.clone(); // feature:passwords
-        Ok(())
-    })?
-    .ok_or_else(|| crate::errors::not_found("no such user").into())
+        Ok( () )
+    } )?
+    .ok_or_else( || crate::errors::not_found( "no such user" ).into() )
 }
 
 /// Imports a bundle into an existing account (AUTH-79 to AUTH-86): every part in
@@ -584,10 +584,10 @@ pub fn import(
     room: Option<u64>,
     body: impl Read,
 ) -> Result<ImportReply> {
-    let receiver = Receiver::Existing(user_id);
+    let receiver = Receiver::Existing( user_id );
     let into =
-        import_into(store, places, by, receiver, on_name_clash, dry_run, max_bytes, room, body);
-    Ok(into?.reply)
+        import_into( store , places , by , receiver , on_name_clash , dry_run , max_bytes , room , body );
+    Ok( into?.reply )
 }
 
 /// [`import`] into an account that may be made in the same transaction.
@@ -603,30 +603,30 @@ pub fn import_into(
     body: impl Read,
 ) -> Result<Imported> {
     // The account's refusals come before any work (AUTH-80).
-    if let Receiver::Existing(user_id) = &receiver {
-        store.read(|tx| user_data::ensure_movable(tx, by, *user_id))?;
+    if let Receiver::Existing( user_id ) = &receiver {
+        store.read( |tx| user_data::ensure_movable( tx , by , *user_id ) )?;
     }
-    let staging = files::Staging::new(&places.files); // feature:files
+    let staging = files::Staging::new( &places.files ); // feature:files
     // Laid out by hand so the files-only argument is a line of its own.
     #[rustfmt::skip]
     let bundle = read_bundle(
-        body, max_bytes, dry_run, room,
+        body , max_bytes , dry_run , room,
         &staging, // feature:files
     )
-    .map_err(as_unreadable)?;
+    .map_err( as_unreadable )?;
     let work = |tx: &Tx| -> Result<Imported> {
-        let (target, created) = match &receiver {
-            Receiver::Existing(user_id) => (
-                tx.get::<User>(USERS, *user_id)?
-                    .ok_or_else(|| crate::errors::not_found("no such user"))?,
+        let ( target , created ) = match &receiver {
+            Receiver::Existing( user_id ) => (
+                tx.get::<User>( USERS , *user_id )?
+                    .ok_or_else( || crate::errors::not_found( "no such user" ) )?,
                 false,
             ),
-            Receiver::New(new) => (create_receiver(tx, by, new)?, true),
+            Receiver::New( new ) => ( create_receiver( tx , by , new )? , true ),
         };
         let user_id = target.id;
         let source = User {
             display_name: bundle.manifest.account.display_name.clone(),
-            role: Role::parse(&bundle.manifest.account.role).unwrap_or_default(),
+            role: Role::parse( &bundle.manifest.account.role ).unwrap_or_default(),
             kind: Kind::Person,
             ..User::default()
         };
@@ -639,47 +639,47 @@ pub fn import_into(
             staging: &staging,             // feature:files
             staged: bundle.staged.clone(), // feature:files
         };
-        let mut reply = ImportReply { dry_run, parts: Vec::new(), not_transferred: Vec::new() };
+        let mut reply = ImportReply { dry_run , parts: Vec::new() , not_transferred: Vec::new() };
         let mut reports: Vec<PartReport> = Vec::new();
         for part in user_data::parts() {
             if part.transferable() {
                 let mut reader =
-                    PartReader::new(bundle.lines.get(part.name).cloned().unwrap_or_default());
-                let report = part.import(tx, &mut ctx, &mut reader)?;
-                reply.parts.push(report.imported());
-                reports.push(report);
+                    PartReader::new( bundle.lines.get( part.name ).cloned().unwrap_or_default() );
+                let report = part.import( tx , &mut ctx , &mut reader )?;
+                reply.parts.push( report.imported() );
+                reports.push( report );
             } else {
-                reply.not_transferred.push(NotCopied {
+                reply.not_transferred.push( NotCopied {
                     name: part.name.to_string(),
-                    reason: part.not_copied_reason().unwrap_or("not transferable yet").to_string(),
-                });
+                    reason: part.not_copied_reason().unwrap_or( "not transferable yet" ).to_string(),
+                } );
             }
         }
         if !dry_run {
             let counts: Vec<Value> = reports
                 .iter()
-                .map(|r| json!({"name": r.name, "imported": r.done, "merged": r.merged, "skipped": r.skipped}))
+                .map( |r| json!( { "name": r.name , "imported": r.done , "merged": r.merged , "skipped": r.skipped } ) )
                 .collect();
             // >>> feature:webhooks
             webhooks::emit(
                 tx,
                 by,
                 webhooks::event::USER_IMPORTED,
-                json!({"user_id": user_id, "from_display_name": source.display_name, "parts": counts}),
+                json!( { "user_id": user_id , "from_display_name": source.display_name , "parts": counts } ),
             );
             // <<< feature:webhooks
         }
-        Ok(Imported { reply, user_id: if dry_run && created { 0 } else { user_id }, created })
+        Ok( Imported { reply , user_id: if dry_run && created { 0 } else { user_id } , created } )
     };
     if dry_run {
-        return store.dry_run(work);
+        return store.dry_run( work );
     }
-    let imported = store.write(work)?;
+    let imported = store.write( work )?;
     staging.commit()?; // feature:files
-    Ok(imported)
+    Ok( imported )
 }
 
 // >>> feature:files
-#[cfg(test)]
+#[cfg( test )]
 mod tests;
 // <<< feature:files

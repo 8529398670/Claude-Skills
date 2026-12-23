@@ -75,7 +75,7 @@ func ( handlers *Handlers ) createMirror( c fiber.Ctx , in *createMirrorRequest 
 //     tag="Admin", role=ADMIN,
 //     description="Every mirror, or with user_id only those that account is on, with each one's last sync, "
 //         "its report and any error.",
-//     mcp="admin_list_mirrors",  // feature:mcp
+//     mcp="admin_list_mirrors", read_only=True,  // feature:mcp
 // )
 func ( handlers *Handlers ) listMirrors( c fiber.Ctx , in *listMirrorsRequest ) ( reply *mirrorsReply , err error ) {
 	mirrors , err := models.ListMirrors( handlers.store( c ) , in.UserID )

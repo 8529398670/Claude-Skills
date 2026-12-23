@@ -232,7 +232,7 @@ func TestMCPAdminToolsKeepTheRules( t *testing.T ) {
 	}
 
 	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_set_user_disabled" , `{"user_id":999,"disabled":true}` ) )
-	if failed , text := toolFailed( t , reply ); failed == false || strings.Contains( text , "no such user" ) == false {
+	if failed , text := toolFailed( t , reply ); failed == false || strings.Contains( text , `"code":"not_found"` ) == false || strings.Contains( text , "no such user" ) == false {
 		t.Errorf( "missing user: %s" , text )
 	}
 

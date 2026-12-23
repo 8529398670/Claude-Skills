@@ -223,6 +223,12 @@ func TestMetricsAccess( t *testing.T ) {
 		t.Fatalf( "an admin key: %d %s" , response.StatusCode , response.Header.Get( "Content-Type" ) )
 	}
 
+	// The owner's control key scrapes it too (spec INST-8).
+	_ , claire := controlOwner( t , fixture.authFixture )
+	control_key , _ , err := models.IssueAPIKey( fixture.handlers.Instances.Control() , claire.ID , "scraper" , models.RoleAdmin , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	if response , _ = fixture.get( t , "/metrics" , bearer( control_key ) ); response.StatusCode != http.StatusOK { t.Fatalf( "a control key: %d" , response.StatusCode ) }
+
 	fixture.cfg.APIKeysEnabled = false
 	if response , _ = fixture.get( t , "/metrics" , bearer( fixture.adminKey ) ); response.StatusCode != http.StatusNotFound {
 		t.Fatalf( "keys off: %d" , response.StatusCode )
@@ -247,8 +253,8 @@ func TestMetricsFormatAndNoPathLabels( t *testing.T ) {
 	_ , scrape := fixture.get( t , "/metrics" , bearer( fixture.adminKey ) )
 
 	for _ , family := range []string{
-		"app_http_requests_total" , "app_http_request_duration_seconds" , "app_http_requests_in_flight" , "app_uptime_seconds" ,
-		"app_logs_dropped_total" , "app_job_last_success_timestamp_seconds" , "app_job_last_failure_timestamp_seconds" ,
+		"app_http_requests_total" , "app_http_request_duration_seconds" , "app_http_requests_in_flight" , "app_uptime_seconds",
+		"app_logs_dropped_total" , "app_job_last_success_timestamp_seconds" , "app_job_last_failure_timestamp_seconds",
 	} {
 		if strings.Contains( scrape , "# TYPE "+family+" " ) == false || strings.Contains( scrape , "# HELP "+family+" " ) == false {
 			t.Fatalf( "%s has no HELP or TYPE:\n%s" , family , scrape )

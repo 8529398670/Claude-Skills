@@ -11,23 +11,23 @@ mod dispatch;
 mod http;
 mod server;
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests;
 
 pub use client::dial;
 pub use dispatch::dispatch;
-pub use http::{Reply, Request};
-pub use server::{Control, Handler, start};
+pub use http::{ Reply , Request };
+pub use server::{ Control , Handler , start };
 
 /// The longest socket path the kernel takes (`sun_path`, CLI-16).
 pub const MAX_PATH_CHARS: usize = 103;
 
 /// Whether this platform has unix sockets. Windows does not here: `manage`
 /// there needs the server stopped.
-pub const SUPPORTED: bool = cfg!(unix);
+pub const SUPPORTED: bool = cfg!( unix );
 
 /// What to say when the path is too long for the kernel.
-pub fn too_long(path: &std::path::Path) -> String {
+pub fn too_long( path: &std::path::Path ) -> String {
     let length = path.as_os_str().len();
     format!(
         "the control socket path is {length} characters, past the {MAX_PATH_CHARS} the kernel allows: {}\n\

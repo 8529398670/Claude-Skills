@@ -128,6 +128,19 @@ class RestoreTest( BackupTestCase ):
         self.addCleanup( again.close )
         self.assertEqual( sorted( row.iid for row in again.active() ) , sorted( [ self.iid , self.other ] ) )
 
+    def test_a_second_restore_in_one_second_keeps_both_copies( self ) -> None:
+        made = backup.create( self.manager , self.cfg )
+        moment = datetime( 2026 , 1 , 2 , 3 , 4 , 5 , tzinfo=timezone.utc )
+        with mock.patch.object( backup , "now" , return_value=moment ):
+            results = [ backup.restore( self.cfg , str( made.path ) ) for _ in range( 3 ) ]
+        first = results[ 0 ].saved_database.name
+        self.assertEqual( [ result.saved_database.name for result in results ] , [ first , f"{first}-2" , f"{first}-3" ] )
+        for result in results:
+            self.assertTrue( result.saved_database.is_file() )
+            self.assertTrue( ( result.saved_instances / self.iid / "app.db" ).is_file() )
+            stamp = result.saved_database.name.split( ".before-restore-" )[ 1 ]
+            self.assertTrue( result.saved_instances.name.endswith( f".before-restore-{stamp}" ) , "one restore, two stamps" )
+
     # >>> feature:logs
     def test_each_instances_log_stays_where_it_was( self ) -> None:
         """A backup holds no logs, so the restore carries each instance's log
@@ -296,6 +309,16 @@ class RestoreTest( BackupTestCase ):
         ( staging / "manifest.json" ).write_text( json.dumps( fields ) )
         with self.assertRaisesRegex( backup.BackupError , "newer version" ):
             backup._read_manifest( staging )
+
+    def test_refuses_a_manifest_that_does_not_say_its_schema( self ) -> None:
+        staging = self.root / "staging"
+        staging.mkdir()
+        fields = { "format": backup.FORMAT_VERSION , "app": "x" , "created_at": "" , "encrypt_at_rest": True , "key_fingerprint": "" , "contains_key": False }
+        for extra in ( {} , { "schema_version": None } , { "schema_version": "2" } ):
+            with self.subTest( extra ):
+                ( staging / "manifest.json" ).write_text( json.dumps( { **fields , **extra } ) )
+                with self.assertRaisesRegex( backup.BackupError , "no schema_version" ):
+                    backup._read_manifest( staging )
 
 
 class LegacyBackupTest( BackupTestCase ):

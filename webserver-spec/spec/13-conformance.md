@@ -32,12 +32,11 @@ port re-creates.
 |---|---|---|---|---|
 | `webhook_cases.json` | `server/webhooks/webhook_cases.json` | `app/tests/webhook_cases.json` | `src/models/testdata/webhook_cases.json` | `signatures`: exact `t=<ts>,v1=<hex>` header for a secret, timestamp and body; `blocked` / `allowed` / `urls`: which webhook target addresses are refused (see `08-background.md`) |
 | `yaml_edit_cases.json` | `server/config/testdata/yaml_edit_cases.json` | `app/tests/yaml_edit_cases.json` | `src/config/testdata/yaml_edit_cases.json` | Comment-preserving in-place edits of config.yaml: each case is `{name, input, edits:[{path, value}], deletes?, output}`, or `error` instead of `output` for an edit that must be refused (see `09-config.md`) |
-
 | `transfer_cases.json` | `server/models/testdata/transfer_cases.json` | `app/tests/transfer_cases.json` | `src/models/testdata/transfer_cases.json` | Bundles each template must read the same way, written as entry lists the test packs into a tar.gz (`{{app}}` is replaced by the app's slug): a well-formed bundle with a `files` part, one file with its bytes and one without (both import it to the same counts and names); and the malformed ones (a `../` path, a link entry, `manifest.json` not first, a file no record names, a size that does not match, an unknown part, a newer `format`, another `app`), each with the code it must be refused with. A Go export read by the Python import, and back, is how the two prove one format |
+| `crypto_cases.json` | `server/encryption/testdata/crypto_cases.json` | `app/tests/crypto_cases.json` | `src/testdata/crypto_cases.json` | The primitives of `07-crypto.md`: subkeys, key fingerprints, sealed values (with and without a bound) that must open to a known text, ones that must be refused, two-factor codes for a time, and recovery code hashes |
 
-Vectors kept inside one template's tests only: the subkey derivation
-(`server/encryption/subkey_test.go`, Go). A port SHOULD reproduce it; moving it
-into a shared JSON file is an open question.
+`crypto_cases.json` is read by the tests named below, and by
+`encryption/shared_cases.rs` in Rust.
 
 Contract files that are themselves conformance data: `config/api.json`
 (shapes), `config/mcp.json` (tool list per role), `config/defaults.yaml`
@@ -62,6 +61,7 @@ suite like Go's `server/routes/*_test.go`: that is a gap.
 | Who handed out a way in, what survives losing the right | `routes/ways_in_test.go` | `test_ways_in.py` | 03, 04 |
 | Sessions and devices; a renewal waits for a reply that is not cacheable (AUTH-9, HTTP-32) | `routes/sessions_test.go` | `test_sessions.py` | 03 |
 | Passwords | `routes/passwords_test.go` | `test_passwords.py` | 03 |
+| The shared crypto vectors (CRYPTO-19, AUTH-47) | `encryption/cases_test.go`, `models/recovery_code_test.go` | `test_crypto_cases.py` | 07, 03 |
 | Two-factor | `routes/two_factor_test.go` | `test_two_factor.py` (its fixture lives in `test_passwords.py`) | 03 |
 | Invite links, PINs, name matching | `routes/invite_links_test.go`, `models/invite_link_test.go` | `test_invite_links.py` | 03 |
 | Guess limiter | `models/attempts_test.go` | `test_attempts.py` | 03 |

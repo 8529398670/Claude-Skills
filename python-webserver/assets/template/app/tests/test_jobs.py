@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from dataclasses import replace  # feature:backups
+from dataclasses import replace  # feature:backups|logs
 from datetime import datetime , timedelta , timezone
 from pathlib import Path
 from unittest import mock
@@ -71,9 +71,18 @@ class ScheduleTest( JobsTestCase ):
         registry = self.registry()
         registry.register( "a" , 3600 , self.counted( "a" ) )
         await self.run_due( registry , T0 )
-        await self.run_due( registry , T0 + HOUR - timedelta( seconds=1 ) )
+        await self.run_due( registry , T0 + HOUR - timedelta( seconds=2 ) )
         self.assertEqual( self.calls , [ "a" ] )
         await self.run_due( registry , T0 + HOUR )
+        self.assertEqual( self.calls , [ "a" , "a" ] )
+
+    async def test_a_tick_a_little_early_still_runs_the_job( self ) -> None:
+        """A job whose interval is one tick must run on every tick, though a
+        tick can come a few milliseconds early (spec JOB-2)."""
+        registry = self.registry()
+        registry.register( "a" , jobs.TICK_SECONDS , self.counted( "a" ) )
+        await self.run_due( registry , T0 )
+        await self.run_due( registry , T0 + timedelta( seconds=jobs.TICK_SECONDS , milliseconds=-40 ) )
         self.assertEqual( self.calls , [ "a" , "a" ] )
 
     async def test_a_start_in_the_future_counts_as_due( self ) -> None:
@@ -364,13 +373,57 @@ class HousekeepingTest( unittest.TestCase ):
         self.assertIn( self.instance.iid , seen )
         self.assertIn( second.iid , seen )
         self.assertEqual( note , "ran in 3 databases" )
-        self.assertEqual( error , f"{self.instance.iid}: broke here" )
+        self.assertEqual( str( error ) , f"{self.instance.iid}: broke here" )
+        self.assertEqual( error.instance_ids , [ self.instance.iid ] )
         self.manager.archive( second.iid )
         seen.clear()
         housekeeping.per_scope( self.manager , job )()
         self.assertEqual( len( seen ) , 2 , "an archived instance was visited" )
         self.assertNotIn( second.iid , seen )
 
+    def test_on_failure_names_the_instances_that_failed( self ) -> None:
+        """Control is left out: webhooks live in instances (spec JOB-4)."""
+        heard: list[ tuple[ str , list[ str ] ] ] = []
+        registry = jobs.Registry( self.store , quiet_logger() )
+        registry.on_failure = lambda name , instance_ids: heard.append( ( name , instance_ids ) )
+        broken = { "control.db" , self.instance.iid }
+
+        def job( store: db.Store ) -> tuple[ str , str ]:
+            here = { store.path.name , store.path.parent.name }
+            return "" , "broke" if here & broken else ""
+
+        self.manager.create( "South" )
+        registry.register( "all" , 3600 , housekeeping.per_scope( self.manager , job ) )
+        registry.register( "one" , 3600 , lambda: ( "" , "broke" ) )
+
+        async def run() -> None:
+            await registry.run_now( "all" )
+            await registry.run_now( "one" )
+
+        asyncio.run( run() )
+        self.assertEqual( heard , [ ( "all" , [ self.instance.iid ] ) , ( "one" , [] ) ] )
+        row = next( row for row in registry.rows() if row[ "name" ] == "all" )
+        self.assertEqual( row[ "last_error" ] , f"{self.instance.iid}: broke; c: broke" if self.instance.iid < "c" else f"c: broke; {self.instance.iid}: broke" )
+
+    # >>> feature:logs
+    def test_a_failed_instances_own_log_says_so( self ) -> None:
+        cfg = self.holder.boot()
+        logger = logs.Logger( replace( cfg.logs , enabled=True , dir=self.root / "logs" ) , cfg.secret_key , False )
+        logger.scoped( logs.instance_scopes( self.manager , cfg.secret_key ) )
+        logger.start()
+        registry = jobs.Registry( self.store , logger )
+        registry.register( "all" , 3600 , housekeeping.per_scope( self.manager , lambda store: ( "" , "broke" if store.path.name == "app.db" else "" ) ) )
+
+        async def run() -> None:
+            await registry.run_now( "all" )
+
+        asyncio.run( run() )
+        child = logger.for_scope( self.instance.iid )
+        logger.close()
+        entries , _ = child.read_day( child.today() , logs.Query( "background job failed" ) )
+        self.assertEqual( [ entry[ "detail" ] for entry in entries ] , [ { "job": "all" , "error": "broke" } ] , entries )
+
+    # <<< feature:logs
     def test_a_clean_purge_says_so( self ) -> None:
         parts = [ "expired 0 accounts" , "removed 0 sessions" , "0 login links" , "0 view links" ]
         parts.append( "0 keys" )  # feature:api_keys

@@ -79,13 +79,13 @@ class Server:
         # page carries no key -- but a browser page has no business here
         # either, so a cross-origin one is refused rather than reasoned about.
         origin = request.headers.get( "origin" )
-        if origin is not None and urlsplit( origin ).netloc != request.headers.get( "host" , "" ):
+        if origin and urlsplit( origin ).netloc.lower() != request.headers.get( "host" , "" ).lower():
             return JSONResponse( error_body( 403 , "cross-origin requests are not accepted" ) , status_code=403 )
         # After initialize, a client names the revision it settled on in this
         # header on every request. One we never offered means the two sides
         # disagree about the protocol, which is better said than guessed past.
         version = request.headers.get( "mcp-protocol-version" )
-        if version is not None and version not in SUPPORTED_VERSIONS:
+        if version and version not in SUPPORTED_VERSIONS:
             return JSONResponse( error_body( 400 , "unsupported MCP-Protocol-Version" ) , status_code=400 )
 
         try:
@@ -177,7 +177,7 @@ class Server:
         except InvalidArguments as error:
             raise RpcError( INVALID_PARAMS , str( error ) ) from None
         except Refusal as refusal:
-            return _tool_result( { "error": str( refusal ) } , True )
+            return _tool_result( refusal.body , True )
         except Exception as error:  # noqa: BLE001 -- the detail goes to the log, never to the caller
             print( f"[mcp] tool {name}: {error!r}" , flush=True )
             return _tool_result( { "error": "internal error" } , True )

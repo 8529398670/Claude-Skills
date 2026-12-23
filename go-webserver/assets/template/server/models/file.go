@@ -263,8 +263,8 @@ func WriteFileChunk( store *db.Store , cfg *config.Config , file *File , index i
 	// piece is here.
 	if err = target.Sync(); err != nil { return }
 
-	err = store.UpdateValue( db.BucketFiles , []byte( file.ID ) ,
-		func() any { return &File{} } ,
+	err = store.UpdateValue( db.BucketFiles , []byte( file.ID ),
+		func() any { return &File{} },
 		func( item any ) ( mutate_err error ) {
 			stored := item.( *File )
 			stored.Received = index + 1
@@ -304,8 +304,8 @@ func FinishFile( store *db.Store , cfg *config.Config , file *File ) ( finished 
 		err = stat_err
 		return
 	}
-	err = store.UpdateValue( db.BucketFiles , []byte( file.ID ) ,
-		func() any { return &File{} } ,
+	err = store.UpdateValue( db.BucketFiles , []byte( file.ID ),
+		func() any { return &File{} },
 		func( item any ) ( mutate_err error ) {
 			finished = item.( *File )
 			finished.State = FileReady
@@ -327,8 +327,8 @@ func RenameFile( store *db.Store , file_id string , name string , expect *string
 		err = ErrBadFileName
 		return
 	}
-	err = store.UpdateValue( db.BucketFiles , []byte( file_id ) ,
-		func() any { return &File{} } ,
+	err = store.UpdateValue( db.BucketFiles , []byte( file_id ),
+		func() any { return &File{} },
 		func( item any ) ( mutate_err error ) {
 			file := item.( *File )
 			if file.Deleted() || file.State != FileReady {
@@ -349,8 +349,8 @@ func RenameFile( store *db.Store , file_id string , name string , expect *string
 // DeleteFile marks it, for the usual undo window. The bytes stay until the
 // sweep. A file already deleted is simply not there.
 func DeleteFile( store *db.Store , file_id string , actor_id uint64 ) ( err error ) {
-	err = store.UpdateValue( db.BucketFiles , []byte( file_id ) ,
-		func() any { return &File{} } ,
+	err = store.UpdateValue( db.BucketFiles , []byte( file_id ),
+		func() any { return &File{} },
 		func( item any ) ( mutate_err error ) {
 			if item.( *File ).markDeleted( actor_id ) == false {
 				mutate_err = db.ErrNotFound

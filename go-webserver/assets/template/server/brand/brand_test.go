@@ -11,8 +11,8 @@ import (
 
 func TestInitials( t *testing.T ) {
 	cases := map[ string ]string{
-		"TodoBoard": "TB", "Todo board": "TB", "inventory": "I", "my-cool app": "MC",
-		"ProjectPortal v2": "PP", "": "A", "  !! ": "A", "café menu": "CM",
+		"TodoBoard": "TB" , "Todo board": "TB" , "inventory": "I" , "my-cool app": "MC",
+		"ProjectPortal v2": "PP" , "": "A" , "  !! ": "A" , "café menu": "CM",
 	}
 	for name , want := range cases {
 		if got := Initials( name ); got != want {

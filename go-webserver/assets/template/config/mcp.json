@@ -762,7 +762,7 @@
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
-        "readOnlyHint": false,
+        "readOnlyHint": true,
         "title": "Mirrors between accounts (admin)"
       },
       "description": "Every mirror, or with user_id only those that account is on, with each one's last sync, its report and any error.",
@@ -878,7 +878,7 @@
       "annotations": {
         "destructiveHint": false,
         "openWorldHint": false,
-        "readOnlyHint": false,
+        "readOnlyHint": true,
         "title": "An account's view links (admin)"
       },
       "description": "The account's view links, newest first, with what each allows and whether it still opens the account. Revoked and expired ones stay listed for 30 days.",

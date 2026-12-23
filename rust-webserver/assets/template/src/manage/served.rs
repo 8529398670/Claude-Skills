@@ -4,9 +4,9 @@
 
 use super::Direct;
 use crate::app::App;
-use crate::control::{Reply, Request, dispatch};
+use crate::control::{ Reply , Request , dispatch };
 
-pub fn answer(app: &App, request: &Request) -> Reply {
+pub fn answer( app: &App , request: &Request ) -> Reply {
     let route = "the running server".to_string();
     let direct = Direct::new(
         &app.instances,
@@ -16,5 +16,5 @@ pub fn answer(app: &App, request: &Request) -> Reply {
         &request.scope,
         route,
     );
-    dispatch(&direct, request)
+    dispatch( &direct , request )
 }

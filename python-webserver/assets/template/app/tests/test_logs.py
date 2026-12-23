@@ -253,7 +253,8 @@ class ScopesTest( LogsTestCase ):
         control.log( logs.entry( logs.KIND_ADMIN , msg="y" , scope=self.B ) )
         control.close()
         again = self.control()
-        result = again.prune_all()
+        result , failures = again.prune_all()
+        self.assertEqual( failures , {} )
         self.assertEqual( set( result ) , { "compressed" , "deleted" , "bytes_before" , "bytes_after" } )
         self.assertGreater( result[ "bytes_before" ] , 0 )
 

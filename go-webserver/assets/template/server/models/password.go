@@ -76,8 +76,8 @@ func InstallSalt( store *db.Store ) ( salt string , err error ) {
 }
 
 func usernameTakenTx( tx *db.Tx , username string , user_id uint64 ) ( taken bool , err error ) {
-	err = tx.ForEach( db.BucketUsers ,
-		func() any { return &User{} } ,
+	err = tx.ForEach( db.BucketUsers,
+		func() any { return &User{} },
 		func( key []byte , item any ) bool {
 			other := item.( *User )
 			taken = other.Username == username && other.ID != user_id
@@ -147,8 +147,8 @@ func SetPassword( store *db.Store , user_id uint64 , username string , digest st
 		}
 		user.PasswordHash = password_hash
 		if tx_err = tx.Put( db.BucketUsers , key , user ); tx_err != nil { return }
-		_ , tx_err = tx.DeleteWhere( db.BucketSessions ,
-			func() any { return &Session{} } ,
+		_ , tx_err = tx.DeleteWhere( db.BucketSessions,
+			func() any { return &Session{} },
 			func( session_key []byte , item any ) bool {
 				return item.( *Session ).UserID == user_id && string( session_key ) != keep_session_id
 			} )

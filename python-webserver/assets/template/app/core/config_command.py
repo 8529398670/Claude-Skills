@@ -344,6 +344,14 @@ def _flag( value: bool ) -> str:
     return "true" if value else "false"
 
 
+def _database_file( paths: config.Paths ) -> Path:
+    """The database the scripts name: control.db, or a top-level app.db from
+    before instances while that is all there is (spec OPS-2)."""
+    control = Path( paths.app_dir ) / config.CONTROL_FILE_NAME
+    legacy = Path( paths.database_path )
+    return legacy if legacy.is_file() and not control.is_file() else control
+
+
 def command_shell( args: argparse.Namespace ) -> None:
     file , path , found = pick_file( args.file )
     path = path.absolute()
@@ -360,7 +368,7 @@ def command_shell( args: argparse.Namespace ) -> None:
             ( "secret_exists" , _flag( ( path.parent / config.SECRET_FILE_NAME ).is_file() ) ) ,
             ( "project_dir" , str( paths.project_dir ) ) ,
             ( "app_dir" , str( paths.app_dir ) ) ,
-            ( "database" , str( paths.database_path ) ) ,
+            ( "database" , str( _database_file( paths ) ) ) ,
             ( "database_exists" , _flag( config.find_data( paths.app_dir , paths.database_path ) is not None ) ) ,
             ( "static_dir" , paths.static_dir ) ,
             ( "static_on_disk" , _flag( bool( paths.static_dir ) and Path( paths.static_dir ).is_dir() ) ) ,

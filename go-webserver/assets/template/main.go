@@ -44,7 +44,6 @@ import (
 	logs "{{MODULE_PATH}}/server/logs"
 	manage "{{MODULE_PATH}}/server/manage"
 	metrics "{{MODULE_PATH}}/server/metrics" // feature:metrics
-	models "{{MODULE_PATH}}/server/models" // feature:webhooks
 	middleware "{{MODULE_PATH}}/server/middleware"
 	routes "{{MODULE_PATH}}/server/routes"
 	security "{{MODULE_PATH}}/server/security"
@@ -163,7 +162,7 @@ func main() {
 			}
 			return
 		case "version" , "-version" , "--version":
-			fmt.Printf( "{{PROJECT_NAME}} %s (commit %s, built %s, %s/%s, %s)\n" ,
+			fmt.Printf( "{{PROJECT_NAME}} %s (commit %s, built %s, %s/%s, %s)\n",
 				version , commit , buildDate , runtime.GOOS , runtime.GOARCH , runtime.Version() )
 			return
 		case "-h" , "--help" , "help":
@@ -301,13 +300,7 @@ func run() ( err error ) {
 	dispatcher := webhooks.New( manager , settings )
 	registry.Register( webhooks.JobName , webhooks.JobInterval , dispatcher.Run )
 	dispatcher.Nudge = func() { registry.RunNow( webhooks.JobName ) }
-	registry.OnFailure = func( name string ) {
-		// Not its own failure: that would queue a delivery about being unable
-		// to deliver.
-		if name != webhooks.JobName {
-			dispatcher.Emit( manager.Control() , models.EventJobFailed , map[string]any{ "job": name } )
-		}
-	}
+	registry.OnFailure = dispatcher.JobFailed
 	handlers.Webhooks = dispatcher
 	// <<< feature:webhooks
 	recorder := metrics.New() // feature:metrics

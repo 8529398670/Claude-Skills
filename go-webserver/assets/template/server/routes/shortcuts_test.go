@@ -71,9 +71,9 @@ func TestShortcutsRefuseWhatNoKeyboardSends( t *testing.T ) {
 
 func TestShortcutBindings( t *testing.T ) {
 	for binding , want := range map[string]bool{
-		"/": true , "?": true , "Mod+Z": true , "Mod+Shift+Z": true , "Mod+Ctrl+Alt+Shift+F5": true ,
-		"Enter": true , "Escape": true , "Space": true , "Shift++": true , "+": true , "": true , "é": true ,
-		"Alt+Mod+K": false , "Shift+": false , "enter": false , "\t": false ,
+		"/": true , "?": true , "Mod+Z": true , "Mod+Shift+Z": true , "Mod+Ctrl+Alt+Shift+F5": true,
+		"Enter": true , "Escape": true , "Space": true , "Shift++": true , "+": true , "": true , "é": true,
+		"Alt+Mod+K": false , "Shift+": false , "enter": false , "\t": false,
 	} {
 		if got := models.ValidShortcutBinding( binding ); got != want {
 			t.Errorf( "%q: %v, want %v" , binding , got , want )

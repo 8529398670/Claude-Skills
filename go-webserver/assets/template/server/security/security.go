@@ -589,6 +589,11 @@ var controlPaths = map[string]bool{
 	"/api/logs/events": true,
 	// Live reload of the frontend's own files (server/livereload): no data.
 	"/api/live": true,
+	// Nudges in control's own scope: only server-wide topics are told there,
+	// such as the owner's Jobs screen's (server/changes).
+	"/api/changes": true,
+	// Counts for the whole server, for a control key alone (feature metrics).
+	"/metrics": true,
 }
 
 // ControlAllowed says whether a control credential may call method path.
@@ -851,8 +856,8 @@ func ( actor *Actor ) Viewing() ( result bool ) {
 // account's sign-in settings. Someone looking at what Alice sees has no
 // business with her devices, keys or links.
 var viewLinkHidden = []string{
-	"/api/account/sessions", "/api/bulk/account/sessions", "/api/account/login-link", "/api/account/view-links",
-	"/api/account/two-factor", "/api/account/password", "/api/account/pin", "/api/keys", "/api/bulk/keys",
+	"/api/account/sessions" , "/api/bulk/account/sessions" , "/api/account/login-link" , "/api/account/view-links",
+	"/api/account/two-factor" , "/api/account/password" , "/api/account/pin" , "/api/keys" , "/api/bulk/keys",
 }
 
 // ViewLinkMayCall is what a view link's session may send: reads, except of

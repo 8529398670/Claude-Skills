@@ -1,20 +1,20 @@
 //! One instance, out and back in (INST-37, INST-38).
 
 use std::fs;
-use std::io::{BufWriter, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{ BufWriter , Read , Write };
+use std::path::{ Path , PathBuf };
 use std::time::Duration;
 
-use super::archive::{self, MANIFEST, Scratch, bad_archive};
-use super::{FORMAT, Manifest, free_stamp, newest_schema};
-use crate::db::{INSTANCE_MIGRATIONS, check_file, create_private_dir, rekey_file};
+use super::archive::{ self , MANIFEST , Scratch , bad_archive };
+use super::{ FORMAT , Manifest , free_stamp };
+use crate::db::{ INSTANCE_MIGRATIONS , check_file , create_private_dir , rekey_file };
 use crate::encryption::Key;
-use crate::errors::{Result, code, conflict, refuse};
-use crate::instances::operations::{purged, row_of};
-use crate::instances::{Instance, Registry, Status, is_iid, offline};
+use crate::errors::{ Result , code , conflict , refuse };
+use crate::instances::operations::{ purged , row_of };
+use crate::instances::{ Instance , Registry , Status , is_iid , offline };
 
 /// How long a restore waits for requests already inside the instance (INST-38).
-const DRAIN: Duration = Duration::from_secs(30);
+const DRAIN: Duration = Duration::from_secs( 30 );
 
 /// An export whose database is already copied: what is left is the writing.
 pub struct InstanceExport {
@@ -34,50 +34,50 @@ pub fn export_instance(
     iid: &str,
     include_key: bool,
 ) -> Result<InstanceExport> {
-    let row = row_of(registry, iid)?;
-    let store = registry.store_of(iid)?;
-    let scratch = Scratch::new(registry.app_dir(), ".snapshot")?;
-    store.snapshot(&scratch.path().join("app.db"))?;
-    let mut manifest = Manifest::new(key, registry.encrypts(), include_key);
-    manifest.instance = Some(iid.to_string());
-    Ok(InstanceExport {
+    let row = row_of( registry , iid )?;
+    let store = registry.store_of( iid )?;
+    let scratch = Scratch::new( registry.app_dir() , ".snapshot" )?;
+    store.snapshot( &scratch.path().join( "app.db" ) )?;
+    let mut manifest = Manifest::new( key , registry.encrypts() , include_key );
+    manifest.instance = Some( iid.to_string() );
+    Ok( InstanceExport {
         manifest,
         row,
         scratch,
-        storage: registry.folder(iid).join("storage"),
-        root_key: include_key.then(|| registry.root_key(iid)),
-    })
+        storage: registry.folder( iid ).join( "storage" ),
+        root_key: include_key.then( || registry.root_key( iid ) ),
+    } )
 }
 
 impl InstanceExport {
     /// The name the download is given.
-    pub fn file_name(&self) -> String {
+    pub fn file_name( &self ) -> String {
         let iid = self.manifest.instance.as_deref().unwrap_or_default();
-        format!("instance-{iid}-{}.tar.gz", self.manifest.created_at.stamp())
+        format!( "instance-{iid}-{}.tar.gz" , self.manifest.created_at.stamp() )
     }
 
     /// Writes the archive: manifest, registry row, database, `storage/`, and
     /// the instance's key when it was asked for. Never `secret.key`.
-    pub fn write_to(self, out: impl Write) -> Result<()> {
-        let mut tar = archive::writer(BufWriter::new(out));
-        archive::append_bytes(&mut tar, MANIFEST, &serde_json::to_vec_pretty(&self.manifest)?)?;
-        archive::append_bytes(&mut tar, "instance.json", &serde_json::to_vec_pretty(&self.row)?)?;
-        archive::append_file(&mut tar, "app.db", &self.scratch.path().join("app.db"))?;
-        archive::append_tree(&mut tar, "storage", &self.storage)?;
-        if let Some(root) = &self.root_key {
+    pub fn write_to( self , out: impl Write ) -> Result<()> {
+        let mut tar = archive::writer( BufWriter::new( out ) );
+        archive::append_bytes( &mut tar , MANIFEST , &serde_json::to_vec_pretty( &self.manifest )? )?;
+        archive::append_bytes( &mut tar , "instance.json" , &serde_json::to_vec_pretty( &self.row )? )?;
+        archive::append_file( &mut tar , "app.db" , &self.scratch.path().join( "app.db" ) )?;
+        archive::append_tree( &mut tar , "storage" , &self.storage )?;
+        if let Some( root ) = &self.root_key {
             archive::append_bytes(
                 &mut tar,
                 "instance.key",
-                format!("{}\n", root.to_hex()).as_bytes(),
+                format!( "{}\n" , root.to_hex() ).as_bytes(),
             )?;
         }
-        let mut out = archive::finish(tar)?;
+        let mut out = archive::finish( tar )?;
         out.flush()?;
-        Ok(())
+        Ok( () )
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive( Debug , Clone , Default )]
 pub struct RestoreInstanceOptions {
     /// The instance the export must be of (`--instance`).
     pub instance: Option<String>,
@@ -87,7 +87,7 @@ pub struct RestoreInstanceOptions {
     pub patience: Option<Duration>,
 }
 
-#[derive(Debug, Clone)]
+#[derive( Debug , Clone )]
 pub struct InstanceRestored {
     pub iid: String,
     /// What was there, kept and read by nothing (INST-38).
@@ -113,22 +113,22 @@ pub fn restore_instance(
     options: &RestoreInstanceOptions,
 ) -> Result<InstanceRestored> {
     let encrypt = registry.encrypts();
-    let staging = Scratch::new(registry.app_dir(), ".restore")?;
-    let unpacked = archive::unpack(source, staging.path(), allowed_name, |manifest| {
-        check_manifest(manifest, encrypt, options.instance.as_deref())
-    })?;
+    let staging = Scratch::new( registry.app_dir() , ".restore" )?;
+    let unpacked = archive::unpack( source , staging.path() , allowed_name , |manifest| {
+        check_manifest( manifest , encrypt , options.instance.as_deref() )
+    } )?;
     let iid = unpacked.manifest.instance.clone().unwrap_or_default();
-    if !unpacked.files.contains("app.db") {
-        return Err(bad_archive("the export holds no app.db").into());
+    if !unpacked.files.contains( "app.db" ) {
+        return Err( bad_archive( "the export holds no app.db" ).into() );
     }
-    let row = row_of(registry, &iid)?;
+    let row = row_of( registry , &iid )?;
     if row.status == Status::Offline {
-        return Err(offline().into());
+        return Err( offline().into() );
     }
-    let database = staging.path().join("app.db");
+    let database = staging.path().join( "app.db" );
     let fields = crate::rotate::sealed_fields();
-    let new_root = current.instance_root(&iid);
-    let (old_root, _) = find_root(
+    let new_root = current.instance_root( &iid );
+    let ( old_root , _ ) = find_root(
         &unpacked.manifest,
         &unpacked.files,
         staging.path(),
@@ -139,90 +139,84 @@ pub fn restore_instance(
     )?;
     let rekeyed = old_root != new_root;
     if rekeyed {
-        rekey_file(&database, &old_root, &new_root, encrypt, &fields)?;
+        rekey_file( &database , &old_root , &new_root , encrypt , &fields )?;
     }
-    check_file(&database, &new_root, encrypt, INSTANCE_MIGRATIONS.len())?;
+    check_file( &database , &new_root , encrypt , INSTANCE_MIGRATIONS.len() )?;
 
     let was_archived = row.status == Status::Archived;
     let before = row;
-    registry.update(&iid, |row| match row.status {
+    registry.update( &iid , |row| match row.status {
         Status::Active | Status::Archived => {
             row.status = Status::Offline;
-            Ok(())
+            Ok( () )
         }
-        Status::Offline => Err(offline().into()),
-        Status::Purged => Err(purged().into()),
-    })?;
-    let swapped = registry.exclusively(&iid, || {
-        if !registry.drain(&iid, options.patience.unwrap_or(DRAIN)) {
-            return Err(conflict(
+        Status::Offline => Err( offline().into() ),
+        Status::Purged => Err( purged().into() ),
+    } )?;
+    let swapped = registry.exclusively( &iid , || {
+        if !registry.drain( &iid , options.patience.unwrap_or( DRAIN ) ) {
+            return Err( conflict(
                 "requests are still running in this instance: nothing was changed, try again",
             )
-            .into());
+            .into() );
         }
-        swap(registry, &iid, staging.path())
-    });
-    let finished = registry.update(&iid, |row| {
-        match (&swapped, was_archived) {
-            (Ok(_), _) => {
+        swap( registry , &iid , staging.path() )
+    } );
+    let finished = registry.update( &iid , |row| {
+        match ( &swapped , was_archived ) {
+            ( Ok( _ ) , _ ) => {
                 row.status = Status::Active;
                 row.archived_at = None;
             }
-            (Err(_), true) => {
+            ( Err( _ ) , true ) => {
                 row.status = Status::Archived;
                 row.archived_at = before.archived_at;
             }
-            (Err(_), false) => row.status = Status::Active,
+            ( Err( _ ) , false ) => row.status = Status::Active,
         }
-        Ok(())
-    });
+        Ok( () )
+    } );
     let set_aside = swapped?;
     finished?;
-    Ok(InstanceRestored { iid, set_aside, rekeyed, was_archived })
+    Ok( InstanceRestored { iid , set_aside , rekeyed , was_archived } )
 }
 
 /// Names an export holds.
-fn allowed_name(parts: &[&str], is_dir: bool) -> bool {
+fn allowed_name( parts: &[ &str ] , is_dir: bool ) -> bool {
     match parts {
-        ["instance.json"] | ["app.db"] | ["instance.key"] => !is_dir,
-        ["storage"] => is_dir,
-        ["storage", ..] => true,
+        [ "instance.json" ] | [ "app.db" ] | [ "instance.key" ] => !is_dir,
+        [ "storage" ] => is_dir,
+        [ "storage" , .. ] => true,
         _ => false,
     }
 }
 
-fn check_manifest(manifest: &Manifest, encrypt: bool, wanted: Option<&str>) -> Result<()> {
+fn check_manifest( manifest: &Manifest , encrypt: bool , wanted: Option<&str> ) -> Result<()> {
     match manifest.format {
-        0 => return Err(bad_archive("the manifest has no format").into()),
+        0 => return Err( bad_archive( "the manifest has no format" ).into() ),
         FORMAT => {}
         newer if newer > FORMAT => {
-            return Err(refuse(
+            return Err( refuse(
                 409,
-                format!("this export is format {newer}, newer than this build reads ({FORMAT})"),
+                format!( "this export is format {newer}, newer than this build reads ({FORMAT})" ),
             )
-            .code(code::FORMAT_UNSUPPORTED)
-            .into());
+            .code( code::FORMAT_UNSUPPORTED )
+            .into() );
         }
-        old => anyhow::bail!("this export is format {old}, which this build does not read"),
+        old => anyhow::bail!( "this export is format {old}, which this build does not read" ),
     }
     if manifest.app != crate::app_info::SLUG {
-        return Err(refuse(409, "this export is from another app").code(code::APP_MISMATCH).into());
+        return Err( refuse( 409 , "this export is from another app" ).code( code::APP_MISMATCH ).into() );
     }
-    let Some(iid) = manifest.instance.as_deref().filter(|iid| is_iid(iid)) else {
-        return Err(bad_archive("this is not the export of one instance: it names none").into());
+    let Some( iid ) = manifest.instance.as_deref().filter( |iid| is_iid( iid ) ) else {
+        return Err( bad_archive( "this is not the export of one instance: it names none" ).into() );
     };
-    if let Some(wanted) = wanted
+    if let Some( wanted ) = wanted
         && wanted != iid
     {
-        return Err(conflict(format!("this export is of instance {iid}, not {wanted}")).into());
+        return Err( conflict( format!( "this export is of instance {iid}, not {wanted}" ) ).into() );
     }
-    if manifest.schema_version > newest_schema() {
-        anyhow::bail!(
-            "this export was written by a newer version (schema {}, this build knows {})",
-            manifest.schema_version,
-            newest_schema()
-        );
-    }
+    manifest.check_schema( "export" )?;
     if manifest.encrypt_at_rest != encrypt {
         anyhow::bail!(
             "this export was made with server.encrypt_at_rest {}, and it is {} now",
@@ -230,7 +224,7 @@ fn check_manifest(manifest: &Manifest, encrypt: bool, wanted: Option<&str>) -> R
             encrypt
         );
     }
-    Ok(())
+    Ok( () )
 }
 
 /// The root key the export's database is sealed under: this container's
@@ -244,24 +238,24 @@ fn find_root(
     options: &RestoreInstanceOptions,
     iid: &str,
     encrypt: bool,
-) -> Result<(Key, bool)> {
-    let tried = options.key_file.iter().chain(std::iter::once(current));
-    if let Some(found) = tried.into_iter().find(|key| key.fingerprint() == manifest.key_fingerprint)
+) -> Result<( Key , bool )> {
+    let tried = options.key_file.iter().chain( std::iter::once( current ) );
+    if let Some( found ) = tried.into_iter().find( |key| key.fingerprint() == manifest.key_fingerprint )
     {
-        return Ok((found.instance_root(iid), false));
+        return Ok( ( found.instance_root( iid ) , false ) );
     }
-    if files.contains("instance.key")
-        && let Ok(text) = fs::read_to_string(staging.join("instance.key"))
-        && let Ok(packed) = Key::parse(&text)
-        && check_file(&staging.join("app.db"), &packed, encrypt, INSTANCE_MIGRATIONS.len()).is_ok()
+    if files.contains( "instance.key" )
+        && let Ok( text ) = fs::read_to_string( staging.join( "instance.key" ) )
+        && let Ok( packed ) = Key::parse( &text )
+        && check_file( &staging.join( "app.db" ) , &packed , encrypt , INSTANCE_MIGRATIONS.len() ).is_ok()
     {
-        return Ok((packed, true));
+        return Ok( ( packed , true ) );
     }
-    Err(conflict(format!(
+    Err( conflict( format!(
         "this export was made with the secret.key whose fingerprint is {}: give it with --key-file",
         manifest.key_fingerprint
-    ))
-    .into())
+    ) )
+    .into() )
 }
 
 /// Renames `app.db` and `storage/` aside and the export's in. Undone when a
@@ -269,39 +263,39 @@ fn find_root(
 ///
 /// `app.db` leaves first and arrives last, so a folder without one is a swap
 /// that a crash cut short; [`Registry::load`] puts the old files back then.
-fn swap(registry: &Registry, iid: &str, staging: &Path) -> Result<PathBuf> {
-    let folder = registry.folder(iid);
-    create_private_dir(&folder)?;
+fn swap( registry: &Registry , iid: &str , staging: &Path ) -> Result<PathBuf> {
+    let folder = registry.folder( iid );
+    create_private_dir( &folder )?;
     let beside =
-        |stamp: &str| folder.with_file_name(format!("{iid}.before-restore-{stamp}"));
-    let kept = beside(&free_stamp(|stamp| beside(stamp).exists()));
-    create_private_dir(&kept)?;
-    let staged_storage = staging.join("storage");
-    create_private_dir(&staged_storage)?;
-    let mut done: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let mut step = |from: PathBuf, to: PathBuf| -> Result<()> {
-        fs::rename(&from, &to).map_err(|err| {
-            anyhow::anyhow!("could not move {} to {}: {err}", from.display(), to.display())
-        })?;
-        done.push((from, to));
-        Ok(())
+        |stamp: &str| folder.with_file_name( format!( "{iid}.before-restore-{stamp}" ) );
+    let kept = beside( &free_stamp( |stamp| beside( stamp ).exists() ) );
+    create_private_dir( &kept )?;
+    let staged_storage = staging.join( "storage" );
+    create_private_dir( &staged_storage )?;
+    let mut done: Vec<( PathBuf , PathBuf )> = Vec::new();
+    let mut step = |from: PathBuf , to: PathBuf| -> Result<()> {
+        fs::rename( &from , &to ).map_err( |err| {
+            anyhow::anyhow!( "could not move {} to {}: {err}" , from.display() , to.display() )
+        } )?;
+        done.push( ( from , to ) );
+        Ok( () )
     };
-    let moved = (|| -> Result<()> {
-        for name in ["app.db", "storage"] {
-            if folder.join(name).exists() {
-                step(folder.join(name), kept.join(name))?;
+    let moved = ( || -> Result<()> {
+        for name in [ "app.db" , "storage" ] {
+            if folder.join( name ).exists() {
+                step( folder.join( name ) , kept.join( name ) )?;
             }
         }
-        step(staged_storage.clone(), folder.join("storage"))?;
-        step(staging.join("app.db"), folder.join("app.db"))?;
-        Ok(())
-    })();
-    if let Err(err) = moved {
-        for (from, to) in done.into_iter().rev() {
-            let _ = fs::rename(to, from);
+        step( staged_storage.clone() , folder.join( "storage" ) )?;
+        step( staging.join( "app.db" ) , folder.join( "app.db" ) )?;
+        Ok( () )
+    } )();
+    if let Err( err ) = moved {
+        for ( from , to ) in done.into_iter().rev() {
+            let _ = fs::rename( to , from );
         }
-        let _ = fs::remove_dir(&kept);
-        return Err(err);
+        let _ = fs::remove_dir( &kept );
+        return Err( err );
     }
-    Ok(kept)
+    Ok( kept )
 }

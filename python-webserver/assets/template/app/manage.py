@@ -26,7 +26,7 @@ import sys
 from datetime import datetime  # feature:api_keys|invite_links
 from pathlib import Path
 
-from app.core import bootstrap , config , db , instances , restore_instance , rotate , server_lock
+from app.core import bootstrap , config , config_secret , db , encryption , instances , restore_instance , rotate , server_lock
 from app.core import backup
 from app.core import logs  # feature:logs
 from app.models import credentials , login_tokens , users
@@ -746,6 +746,8 @@ def command_rotate_key( cfg: config.Config , args: argparse.Namespace ) -> None:
     # what this command was probably run to do. Rotating again on top of it
     # is not.
     if cfg.rotation_finished:
+        if args.new_key_file and config_secret.read_secret( Path( args.new_key_file ) ) != cfg.secret_key:
+            raise ManageError( f"that finished a rotation to another key (fingerprint {encryption.key_fingerprint( cfg.secret_key )}); run this again to move to this one" )
         print( "That finished the rotation that was cut short. Run this again to rotate once more." )
         return
     if not args.yes:

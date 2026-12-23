@@ -95,8 +95,8 @@ func ValidShortcuts( shortcuts map[string]string ) ( err error ) {
 // every one back to its default.
 func SetShortcuts( store *db.Store , user_id uint64 , shortcuts map[string]string ) ( err error ) {
 	if err = ValidShortcuts( shortcuts ); err != nil { return }
-	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ) ,
-		func() any { return &User{} } ,
+	err = store.UpdateValue( db.BucketUsers , encryption.Uint64ToBytes( user_id ),
+		func() any { return &User{} },
 		func( item any ) ( mutate_err error ) {
 			user := item.( *User )
 			if len( shortcuts ) == 0 {

@@ -16,20 +16,20 @@ pub mod served;
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{Context, bail};
+use anyhow::{ Context , bail };
 
 pub use direct::Direct;
 
-use crate::config::{self, Config, Layout, Location};
+use crate::config::{ self , Config , Layout , Location };
 use crate::control;
 use crate::db::InUse;
 use crate::errors::Result;
 use backend::Backend;
 
-use args::{Flag, Flags, switch, value};
+use args::{ Flag , Flags , switch , value };
 
 /// What a command needs opened first.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive( Clone , Copy , PartialEq , Eq )]
 enum Tier {
     /// Reads the config and the files; never opens a database (CLI-7).
     Files,
@@ -40,7 +40,7 @@ enum Tier {
 }
 
 /// Which instance a command may name with `--instance` (INST-24).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive( Clone , Copy , PartialEq , Eq )]
 enum Scoped {
     /// Any: the only one, or the owner's own when none.
     Any,
@@ -55,133 +55,133 @@ enum Scoped {
 
 struct Spec {
     name: &'static str,
-    flags: &'static [Flag],
+    flags: &'static [ Flag ],
     tier: Tier,
     scoped: Scoped,
 }
 
-const LINK: [Flag; 2] = [value("uses"), value("expires")];
+const LINK: [ Flag; 2 ] = [ value( "uses" ) , value( "expires" ) ];
 
-const SPECS: &[Spec] = &[
+const SPECS: &[ Spec ] = &[
     Spec {
         name: "bootstrap-admin",
-        flags: &[value("name"), switch("force")],
+        flags: &[ value( "name" ) , switch( "force" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::ControlOnly,
     },
     Spec {
         name: "create-login",
-        flags: &[value("name"), value("role"), LINK[0], LINK[1]],
+        flags: &[ value( "name" ) , value( "role" ) , LINK[ 0 ] , LINK[ 1 ] ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "reissue-login",
-        flags: &[value("user-id"), LINK[0], LINK[1]],
+        flags: &[ value( "user-id" ) , LINK[ 0 ] , LINK[ 1 ] ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
-    Spec { name: "list-instances", flags: &[], tier: Tier::Accounts, scoped: Scoped::Control },
-    Spec { name: "list-users", flags: &[], tier: Tier::Accounts, scoped: Scoped::Any },
+    Spec { name: "list-instances" , flags: &[] , tier: Tier::Accounts , scoped: Scoped::Control },
+    Spec { name: "list-users" , flags: &[] , tier: Tier::Accounts , scoped: Scoped::Any },
     Spec {
         name: "set-disabled",
-        flags: &[value("user-id"), switch("enable"), value("disabled")],
+        flags: &[ value( "user-id" ) , switch( "enable" ) , value( "disabled" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "revoke-access",
-        flags: &[value("user-id")],
+        flags: &[ value( "user-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     // >>> feature:two_factor
     Spec {
         name: "reset-2fa",
-        flags: &[value("user-id")],
+        flags: &[ value( "user-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     // <<< feature:two_factor
     Spec {
         name: "delete-user",
-        flags: &[value("user-id"), switch("yes")],
+        flags: &[ value( "user-id" ) , switch( "yes" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "transfer-owner",
-        flags: &[value("user-id")],
+        flags: &[ value( "user-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::ControlOnly,
     },
     Spec {
         name: "list-keys",
-        flags: &[value("user-id")],
+        flags: &[ value( "user-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "create-key",
-        flags: &[value("user-id"), value("name"), value("role"), value("days")],
+        flags: &[ value( "user-id" ) , value( "name" ) , value( "role" ) , value( "days" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "portal-connect",
-        flags: &[value("name"), value("days")],
+        flags: &[ value( "name" ) , value( "days" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Control,
     },
     Spec {
         name: "revoke-key",
-        flags: &[value("key-id")],
+        flags: &[ value( "key-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "delete-key",
-        flags: &[value("key-id")],
+        flags: &[ value( "key-id" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     // >>> feature:invite_links
     Spec {
         name: "create-invite",
-        flags: &[value("user-id"), value("label"), value("uses"), value("days")],
+        flags: &[ value( "user-id" ) , value( "label" ) , value( "uses" ) , value( "days" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     // <<< feature:invite_links
     Spec {
         name: "backup",
-        flags: &[value("out"), switch("include-key")],
+        flags: &[ value( "out" ) , switch( "include-key" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Any,
     },
     Spec {
         name: "restore",
-        flags: &[value("from"), switch("yes"), value("key-file")],
+        flags: &[ value( "from" ) , switch( "yes" ) , value( "key-file" ) ],
         tier: Tier::Stopped,
         scoped: Scoped::Any,
     },
     Spec {
         name: "restore-instance",
-        flags: &[value("from"), switch("yes"), value("key-file")],
+        flags: &[ value( "from" ) , switch( "yes" ) , value( "key-file" ) ],
         tier: Tier::Accounts,
         scoped: Scoped::Itself,
     },
     Spec {
         name: "rotate-key",
-        flags: &[switch("yes"), value("new-key-file")],
+        flags: &[ switch( "yes" ) , value( "new-key-file" ) ],
         tier: Tier::Stopped,
         scoped: Scoped::Any,
     },
-    Spec { name: "paths", flags: &[], tier: Tier::Files, scoped: Scoped::Any },
+    Spec { name: "paths" , flags: &[] , tier: Tier::Files , scoped: Scoped::Any },
     // >>> feature:logs
     Spec {
         name: "logs",
-        flags: &[value("day"), value("q"), value("limit")],
+        flags: &[ value( "day" ) , value( "q" ) , value( "limit" ) ],
         tier: Tier::Files,
         scoped: Scoped::Itself,
     },
@@ -202,21 +202,21 @@ pub struct Env {
 }
 
 /// `server manage <command> [flags]`.
-pub fn run(args: &[String]) -> Result<()> {
-    let (instance, args) = take_instance(args)?;
-    let Some((name, rest)) = args.split_first() else {
-        bail!("{}", usage());
+pub fn run( args: &[ String ] ) -> Result<()> {
+    let ( instance , args ) = take_instance( args )?;
+    let Some( ( name , rest ) ) = args.split_first() else {
+        bail!( "{}" , usage() );
     };
-    if matches!(name.as_str(), "help" | "-h" | "--help") {
-        println!("{}", usage());
-        return Ok(());
+    if matches!( name.as_str() , "help" | "-h" | "--help" ) {
+        println!( "{}" , usage() );
+        return Ok( () );
     }
-    let Some(spec) = SPECS.iter().find(|spec| spec.name == name) else {
-        bail!("unknown command `{name}`\n{}", usage());
+    let Some( spec ) = SPECS.iter().find( |spec| spec.name == name ) else {
+        bail!( "unknown command `{name}`\n{}" , usage() );
     };
-    let flags = args::parse(spec.name, rest, spec.flags)?;
+    let flags = args::parse( spec.name , rest , spec.flags )?;
     if spec.scoped != Scoped::Itself
-        && let Some(instance) = instance.as_deref()
+        && let Some( instance ) = instance.as_deref()
     {
         if spec.scoped == Scoped::ControlOnly && instance != crate::instances::CONTROL {
             bail!(
@@ -224,79 +224,79 @@ pub fn run(args: &[String]) -> Result<()> {
                 spec.name
             );
         }
-        if !valid_scope(instance) {
-            bail!("--instance must be an instance id, or c for the owner's own account");
+        if !valid_scope( instance ) {
+            bail!( "--instance must be an instance id, or c for the owner's own account" );
         }
     }
-    let named = match (spec.scoped, instance.as_deref()) {
-        (Scoped::ControlOnly, _) => crate::instances::CONTROL.to_string(),
-        (Scoped::Control, None) => crate::instances::CONTROL.to_string(),
-        (_, scope) => scope.unwrap_or_default().to_string(),
+    let named = match ( spec.scoped , instance.as_deref() ) {
+        ( Scoped::ControlOnly , _ ) => crate::instances::CONTROL.to_string(),
+        ( Scoped::Control , None ) => crate::instances::CONTROL.to_string(),
+        ( _ , scope ) => scope.unwrap_or_default().to_string(),
     };
     match spec.tier {
         Tier::Files => {
-            let env = basics(instance.clone())?;
+            let env = basics( instance.clone() )?;
             match spec.name {
-                "logs" => logs::run(&env, &flags), // feature:logs
-                _ => paths::run(&env),
+                "logs" => logs::run( &env , &flags ), // feature:logs
+                _ => paths::run( &env ),
             }
         }
         Tier::Stopped => {
-            let env = basics(instance.clone())?;
+            let env = basics( instance.clone() )?;
             match spec.name {
-                "restore" => commands::restore(&env, &flags),
-                _ => commands::rotate_key(&env, &flags),
+                "restore" => commands::restore( &env , &flags ),
+                _ => commands::rotate_key( &env , &flags ),
             }
         }
-        Tier::Accounts => accounts(spec, &flags, &named, instance.as_deref()),
+        Tier::Accounts => accounts( spec , &flags , &named , instance.as_deref() ),
     }
 }
 
-fn valid_scope(text: &str) -> bool {
-    text == crate::instances::CONTROL || crate::instances::is_iid(text)
+fn valid_scope( text: &str ) -> bool {
+    text == crate::instances::CONTROL || crate::instances::is_iid( text )
 }
 
 fn usage() -> String {
     let slug = config::slug();
-    let mut text = format!("usage: {slug} manage [--instance <id|c>] <command> [flags]\ncommands:");
+    let mut text = format!( "usage: {slug} manage [--instance <id|c>] <command> [flags]\ncommands:" );
     for spec in SPECS.iter() {
-        let flags: Vec<String> = spec.flags.iter().map(|flag| format!("--{}", flag.name)).collect();
-        text.push_str(&format!("\n  {:<16} {}", spec.name, flags.join(" ")));
+        let flags: Vec<String> = spec.flags.iter().map( |flag| format!( "--{}" , flag.name ) ).collect();
+        text.push_str( &format!( "\n  {:<16} {}" , spec.name , flags.join( " " ) ) );
     }
     text
 }
 
 /// Takes `--instance` out wherever it stands: the other flags are read
 /// without it (INST-24). Also `-instance` and `--instance=<id>`.
-fn take_instance(args: &[String]) -> Result<(Option<String>, Vec<String>)> {
+fn take_instance( args: &[ String ] ) -> Result<( Option<String> , Vec<String> )> {
     let mut found = None;
     let mut rest = Vec::new();
     let mut index = 0;
     while index < args.len() {
-        let arg = &args[index];
+        let arg = &args[ index ];
         index += 1;
-        let name = arg.strip_prefix("--").or_else(|| arg.strip_prefix('-'));
+        let name = arg.strip_prefix( "--" ).or_else( || arg.strip_prefix( '-' ) );
         match name {
-            Some("instance") => {
-                let Some(next) = args.get(index) else { bail!("option `{arg}` needs a value") };
+            Some( "instance" ) => {
+                let Some( next ) = args.get( index ) else { bail!( "option `{arg}` needs a value" ) };
                 index += 1;
-                found = Some(next.clone());
+                found = Some( next.clone() );
             }
-            Some(other) if other.starts_with("instance=") => {
-                found = Some(other["instance=".len()..].to_string());
+            Some( other ) if other.starts_with( "instance=" ) => {
+                found = Some( other[ "instance=".len().. ].to_string() );
             }
-            _ => rest.push(arg.clone()),
+            _ => rest.push( arg.clone() ),
         }
     }
-    if found.as_deref().is_some_and(str::is_empty) {
-        bail!("--instance needs an instance id, or c for the owner's own account");
+    if found.as_deref().is_some_and( str::is_empty ) {
+        bail!( "--instance needs an instance id, or c for the owner's own account" );
     }
-    Ok((found, rest))
+    Ok( ( found , rest ) )
 }
 
 /// Reads the config and settles the layout, without creating or opening
 /// anything (CLI-7). The key is read only if a file for it exists.
-fn basics(instance: Option<String>) -> Result<Env> {
+fn basics( instance: Option<String> ) -> Result<Env> {
     let location = config::layout::locate();
     if !location.exists {
         bail!(
@@ -305,50 +305,50 @@ fn basics(instance: Option<String>) -> Result<Env> {
             config::slug()
         );
     }
-    let text = std::fs::read_to_string(&location.config_file)
-        .with_context(|| format!("reading {}", location.config_file.display()))?;
-    let decoded = config::decode(&text).map_err(|problems| {
+    let text = std::fs::read_to_string( &location.config_file )
+        .with_context( || format!( "reading {}" , location.config_file.display() ) )?;
+    let decoded = config::decode( &text ).map_err( |problems| {
         anyhow::anyhow!(
             "{} is not valid:\n  {}",
             location.config_file.display(),
-            problems.join("\n  ")
+            problems.join( "\n  " )
         )
-    })?;
-    let layout = Layout::resolve(&location, &decoded.config);
-    let key = config::secret::read(&location.secret_file).ok(); // feature:logs
-    Ok(Env {
+    } )?;
+    let layout = Layout::resolve( &location , &decoded.config );
+    let key = config::secret::read( &location.secret_file ).ok(); // feature:logs
+    Ok( Env {
         location,
         layout,
-        config: Arc::new(decoded.config),
+        config: Arc::new( decoded.config ),
         // >>> feature:logs
         key,
         // <<< feature:logs
         instance,
-    })
+    } )
 }
 
 /// A command on the accounts: the running server if one answers, else the
 /// files (CLI-19).
-fn accounts(spec: &Spec, flags: &Flags, named: &str, instance: Option<&str>) -> Result<()> {
-    let env = basics(instance.map(str::to_string))?;
+fn accounts( spec: &Spec , flags: &Flags , named: &str , instance: Option<&str> ) -> Result<()> {
+    let env = basics( instance.map( str::to_string ) )?;
     let socket = env.layout.control_socket();
-    if let Some(client) = control::dial(&socket, named) {
-        eprintln!("[manage] {}", client.route());
-        return commands::run(spec.name, flags, &client, &env);
+    if let Some( client ) = control::dial( &socket , named ) {
+        eprintln!( "[manage] {}" , client.route() );
+        return commands::run( spec.name , flags , &client , &env );
     }
-    let started = config::start(archive::finish_rotation)?;
-    let opened = direct::Opened::open(started.layout, started.key, started.live.current())
-        .map_err(|err| in_use_advice(err, &env, &socket))?;
-    let backend = opened.backend(named);
-    eprintln!("[manage] {}", backend.route());
-    let result = commands::run(spec.name, flags, &backend, &env);
+    let started = config::start( archive::finish_rotation )?;
+    let opened = direct::Opened::open( started.layout , started.key , started.live.current() )
+        .map_err( |err| in_use_advice( err , &env , &socket ) )?;
+    let backend = opened.backend( named );
+    eprintln!( "[manage] {}" , backend.route() );
+    let result = commands::run( spec.name , flags , &backend , &env );
     opened.registry.close();
     result
 }
 
 /// What to do when the files are held by a process that is not answering on
 /// the socket (CLI-19).
-fn in_use_advice(err: anyhow::Error, env: &Env, socket: &Path) -> anyhow::Error {
+fn in_use_advice( err: anyhow::Error , env: &Env , socket: &Path ) -> anyhow::Error {
     if err.downcast_ref::<InUse>().is_none() {
         return err;
     }
@@ -370,15 +370,15 @@ fn in_use_advice(err: anyhow::Error, env: &Env, socket: &Path) -> anyhow::Error 
 }
 
 /// `, instance <id>` for the stderr line, or nothing.
-pub fn scope_note(named: &str) -> String {
+pub fn scope_note( named: &str ) -> String {
     match named {
         "" => String::new(),
         crate::instances::CONTROL => ", owner's own account".to_string(),
-        iid => format!(", instance {iid}"),
+        iid => format!( ", instance {iid}" ),
     }
 }
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests {
     use super::take_instance;
 
@@ -390,12 +390,12 @@ mod tests {
             "list-users --json --instance=c",
             "-instance c list-users --json",
         ] {
-            let args: Vec<String> = line.split(' ').map(str::to_string).collect();
-            let (instance, rest) = take_instance(&args).unwrap();
-            assert_eq!(instance.as_deref(), Some("c"), "{line}");
-            assert_eq!(rest, ["list-users", "--json"], "{line}");
+            let args: Vec<String> = line.split( ' ' ).map( str::to_string ).collect();
+            let ( instance , rest ) = take_instance( &args ).unwrap();
+            assert_eq!( instance.as_deref() , Some( "c" ) , "{line}" );
+            assert_eq!( rest , [ "list-users" , "--json" ] , "{line}" );
         }
-        assert!(take_instance(&["--instance".to_string()]).is_err());
-        assert!(take_instance(&["--instance=".to_string()]).is_err());
+        assert!( take_instance( &[ "--instance".to_string() ] ).is_err() );
+        assert!( take_instance( &[ "--instance=".to_string() ] ).is_err() );
     }
 }

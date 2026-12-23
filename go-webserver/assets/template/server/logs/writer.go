@@ -35,7 +35,7 @@ const (
 type Logger struct {
 	// settings changes while the server runs (see Apply), so everything reads
 	// it through Settings() rather than holding on to a copy.
-	settings atomic.Pointer[config.LogsConfig]
+	settings atomic.Pointer[ config.LogsConfig ]
 	// key is secret.key's PurposeLogs subkey, which every line is sealed
 	// with; oldKey is secret.key itself, which lines written before subkeys
 	// were sealed with, so those still read.
@@ -202,7 +202,7 @@ func ( logger *Logger ) run() {
 			// when the queue has no room for the report.
 			if dropped := logger.dropped.Load(); dropped > reported {
 				logger.write( Entry{
-					TS: logger.now().UTC() , Kind: KindSystem , Level: LevelWarn ,
+					TS: logger.now().UTC() , Kind: KindSystem , Level: LevelWarn,
 					Msg: fmt.Sprintf( "%d log entries dropped: the writer fell behind" , dropped - reported ),
 				} )
 				reported = dropped

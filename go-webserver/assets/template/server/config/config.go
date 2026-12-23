@@ -525,8 +525,8 @@ type LogsConfig struct {
 // <<< feature:logs
 
 // ErrRotationPending is what everything but the rotation itself says when one
-// was left half way inside the container.
-var ErrRotationPending = errors.New( "a key rotation was cut short -- run docker/rotate-key.sh on the host to finish it" )
+// was left half way and its new key is not in secret.key.
+var ErrRotationPending = errors.New( "a key rotation was cut short -- run docker/rotate-key.sh on the host to finish it (without docker: manage rotate-key -new-key-file with the same key, then put that key in secret.key)" )
 
 // >>> feature:files
 // FileChunkBytes is the size of every piece of an upload but the last. It sits
@@ -841,7 +841,7 @@ func ( file *File ) Validate() ( err error ) {
 	}
 
 	check( strings.TrimSpace( file.App.Name ) != "" , "app.name must not be empty" )
-	check( validRepo( file.App.Repo ) ,
+	check( validRepo( file.App.Repo ),
 		"app.repo %q must be empty or a repository address like https://github.com/you/app (https, no query)" , file.App.Repo )
 	check( len( file.App.Description ) <= 500 , "app.description must be 500 characters or fewer" )
 	check( validAccent( file.App.Accent ) , "app.accent %q must be empty or a color like #4338ca" , file.App.Accent )
@@ -851,11 +851,11 @@ func ( file *File ) Validate() ( err error ) {
 	server := file.Server
 	check( strings.TrimSpace( server.Host ) != "" , "server.host must not be empty" )
 	check( server.Port >= 1 && server.Port <= 65535 , "server.port must be 1-65535, got %d" , server.Port )
-	check( validPublicURL( server.PublicURL ) ,
+	check( validPublicURL( server.PublicURL ),
 		"server.public_url %q must be empty or a bare origin like https://app.example.com (http or https, a plain hostname or IP, optional port, no path)" , server.PublicURL )
 	check( strings.TrimSpace( server.CookieName ) != "" , "server.cookie_name must not be empty" )
 	check( strings.TrimSpace( server.ProxyHeader ) != "" , "server.proxy_header must not be empty" )
-	check( server.TrustProxy == false || len( server.TrustedProxies ) > 0 ,
+	check( server.TrustProxy == false || len( server.TrustedProxies ) > 0,
 		"server.trust_proxy is true but server.trusted_proxies is empty -- list the address or CIDR range your reverse proxy connects from" )
 	for _ , entry := range server.TrustedProxies {
 		check( validProxyEntry( entry ) , "server.trusted_proxies entry %q must be an IP address or a CIDR range like 10.0.0.0/8" , entry )
@@ -867,10 +867,10 @@ func ( file *File ) Validate() ( err error ) {
 	check( server.RateLimitSignInMax > 0 , "server.rate_limit_signin_max must be positive" )
 	check( server.RateLimitUploadMax > 0 , "server.rate_limit_upload_max must be positive" ) // feature:files
 	// >>> feature:maintenance
-	check( server.Maintenance == MaintenanceNone || server.Maintenance == MaintenanceReadOnly || server.Maintenance == MaintenanceFull ,
+	check( server.Maintenance == MaintenanceNone || server.Maintenance == MaintenanceReadOnly || server.Maintenance == MaintenanceFull,
 		"server.maintenance must be none, read_only or full" )
 	// <<< feature:maintenance
-	check( server.LiveReload == LiveReloadAuto || server.LiveReload == LiveReloadAlways || server.LiveReload == LiveReloadNever ,
+	check( server.LiveReload == LiveReloadAuto || server.LiveReload == LiveReloadAlways || server.LiveReload == LiveReloadNever,
 		"server.live_reload must be auto, always or never" )
 	check( len( server.Announcement ) <= 500 , "server.announcement must be 500 characters or fewer" )
 
@@ -1196,11 +1196,12 @@ func LoadPath( path string , exists bool ) ( cfg *Config , err error ) {
 
 	// A key rotation cut short: the data may already be on the new key, so
 	// this has to finish before the key is read. Inside the container
-	// secret.key cannot be written, so it is left for docker/rotate-key.sh.
+	// secret.key cannot be written, so it is left for docker/rotate-key.sh,
+	// as is one whose new key somebody else holds.
 	rotation_pending := false
 	rotation_finished := false
 	if RotationPending( paths.AppDir ) {
-		if InContainer() {
+		if InContainer() || waitsForItsKey( paths , path ) {
 			rotation_pending = true
 		} else {
 			if err = finishRotation( paths , path ); err != nil {

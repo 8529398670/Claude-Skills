@@ -1,13 +1,13 @@
 use axum::http::header;
-use macros::{route, schema};
+use macros::{ route , schema };
 use serde_json::json;
 
 use super::types::*;
 use crate::app::App;
 use crate::backup;
 use crate::errors::Result;
-use crate::http::{Ctx, Response};
-use crate::instances::{self, Limits, Status, operations};
+use crate::http::{ Ctx , Response };
+use crate::instances::{ self , Limits , Status , operations };
 use crate::logs::Kind; // feature:logs
 use crate::models;
 use crate::models::login_tokens;
@@ -34,12 +34,12 @@ pub struct ReturnToControlOut {
     access = SESSION_ONLY,
     role = OWNER,
 )]
-fn return_to_control(c: &Ctx) -> Result<ReturnToControlOut> {
-    let issued = operations::link_for_control_owner(&c.app)?;
+fn return_to_control( c: &Ctx ) -> Result<ReturnToControlOut> {
+    let issued = operations::link_for_control_owner( &c.app )?;
     // >>> feature:logs
-    c.audit(Kind::Auth, "owner went back to control", json!({}));
+    c.audit( Kind::Auth , "owner went back to control" , json!( {} ) );
     // <<< feature:logs
-    Ok(link_reply!(ReturnToControlOut, crate::instances::CONTROL, &issued))
+    Ok( link_reply!( ReturnToControlOut , crate::instances::CONTROL , &issued ) )
 }
 
 #[schema]
@@ -49,11 +49,11 @@ pub struct ListInstancesOut {
     /// into.
     pub legacy_credentials: bool,
     /// The instance they work in.
-    #[field(omit)]
+    #[field( omit )]
     pub legacy_instance: Option<String>,
     /// How many of them were used in the last 30 days: sessions, keys and links, each counted once.
     /// Only while they still work.
-    #[field(omit, nullable)]
+    #[field( omit , nullable )]
     pub legacy_used_30d: Option<u64>,
 }
 
@@ -64,29 +64,29 @@ pub struct ListInstancesOut {
     summary = "Every instance",
     tag = "Instances",
     role = ADMIN,
-    errors = [404],
-    guards = [guards::owner_or_control_key],
+    errors = [ 404 ],
+    guards = [ guards::owner_or_control_key ],
     mcp_http = "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",  // feature:mcp
 )]
-fn list_instances(c: &Ctx) -> Result<ListInstancesOut> {
+fn list_instances( c: &Ctx ) -> Result<ListInstancesOut> {
     let rows = c.app.instances.list();
-    let instances = rows.iter().map(|row| wire(&c.app, row)).collect::<Result<Vec<_>>>()?;
-    let legacy = operations::legacy(&c.app)?;
-    Ok(ListInstancesOut {
+    let instances = rows.iter().map( |row| wire( &c.app , row ) ).collect::<Result<Vec<_>>>()?;
+    let legacy = operations::legacy( &c.app )?;
+    Ok( ListInstancesOut {
         instances,
         legacy_credentials: legacy.on,
         legacy_instance: legacy.instance,
         legacy_used_30d: legacy.used_30d,
-    })
+    } )
 }
 
 #[schema]
 pub struct CreateInstanceIn {
     /// Name of its first instance admin. Defaults to Instance admin.
-    #[field(omit, max_length = 80)]
+    #[field( omit , max_length = 80 )]
     pub admin_name: Option<String>,
     /// The instance's name. Only the owner sees it.
-    #[field(min_length = 1, max_length = 80)]
+    #[field( min_length = 1 , max_length = 80 )]
     pub name: String,
 }
 
@@ -105,7 +105,7 @@ pub struct CreateInstanceOut {
     // >>> feature:api_keys
     /// Only when a control key made the instance: an admin key, shown only now, for a service
     /// account of the same name inside it.
-    #[field(omit, nullable, feature = "api_keys")]
+    #[field( omit , nullable , feature = "api_keys" )]
     pub portal_key: Option<NewAPIKey>,
     // <<< feature:api_keys
     pub unlimited: bool,
@@ -121,24 +121,24 @@ pub struct CreateInstanceOut {
     tag = "Instances",
     role = ADMIN,
     status = 201,
-    errors = [404],
-    guards = [guards::owner_or_control_key],
+    errors = [ 404 ],
+    guards = [ guards::owner_or_control_key ],
     mcp_http = "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",  // feature:mcp
 )]
-fn create_instance(c: &Ctx, input: CreateInstanceIn) -> Result<CreateInstanceOut> {
-    let portal = portal_caller(c)?;
+fn create_instance( c: &Ctx , input: CreateInstanceIn ) -> Result<CreateInstanceOut> {
+    let portal = portal_caller( c )?;
     let made =
-        operations::create(&c.app, &input.name, input.admin_name.as_deref(), portal.as_ref())?;
+        operations::create( &c.app , &input.name , input.admin_name.as_deref() , portal.as_ref() )?;
     let iid = made.instance.iid.clone();
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "instance created",
-        json!({"instance": iid, "admin_user_id": made.admin_user_id}),
+        json!( { "instance": iid , "admin_user_id": made.admin_user_id } ),
     );
     // <<< feature:logs
-    let link = link_reply!(EnterInstanceOut, &iid, &made.login);
-    Ok(CreateInstanceOut {
+    let link = link_reply!( EnterInstanceOut , &iid , &made.login );
+    Ok( CreateInstanceOut {
         admin_user_id: made.admin_user_id,
         expires_at: link.expires_at,
         expires_in_seconds: link.expires_in_seconds,
@@ -146,10 +146,10 @@ fn create_instance(c: &Ctx, input: CreateInstanceIn) -> Result<CreateInstanceOut
         login_path: link.login_path,
         max_uses: link.max_uses,
         // >>> feature:api_keys
-        portal_key: made.portal_key.as_ref().map(|(created, _)| new_key(&iid, created)),
+        portal_key: made.portal_key.as_ref().map( |( created , _ )| new_key( &iid , created ) ),
         // <<< feature:api_keys
         unlimited: link.unlimited,
-    })
+    } )
 }
 
 #[schema]
@@ -163,20 +163,20 @@ pub struct EndLegacyCredentialsOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    guards = [guards::in_control],
+    guards = [ guards::in_control ],
 )]
-fn end_legacy_credentials(c: &Ctx) -> Result<EndLegacyCredentialsOut> {
-    operations::end_legacy_credentials(&c.app)?;
+fn end_legacy_credentials( c: &Ctx ) -> Result<EndLegacyCredentialsOut> {
+    operations::end_legacy_credentials( &c.app )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "credentials from before instances turned off", json!({}));
+    c.audit( Kind::Admin , "credentials from before instances turned off" , json!( {} ) );
     // <<< feature:logs
-    Ok(EndLegacyCredentialsOut { ok: true })
+    Ok( EndLegacyCredentialsOut { ok: true } )
 }
 
 #[schema]
 pub struct ListInstanceAccountsIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
 }
 
@@ -191,32 +191,32 @@ pub struct ListInstanceAccountsOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    guards = [guards::in_control],
+    guards = [ guards::in_control ],
 )]
 fn list_instance_accounts(
     c: &Ctx,
     input: ListInstanceAccountsIn,
 ) -> Result<ListInstanceAccountsOut> {
-    let scope = operations::open_active(&c.app.instances, &input.iid)?;
-    let users = scope.store.read(|tx| {
+    let scope = operations::open_active( &c.app.instances , &input.iid )?;
+    let users = scope.store.read( |tx| {
         let mut rows = Vec::new();
-        for user in operations::accounts_in(tx)? {
-            let link = login_tokens::live_for_user(tx, user.id)?;
-            rows.push(user_wire(&user, link));
+        for user in operations::accounts_in( tx )? {
+            let link = login_tokens::live_for_user( tx , user.id )?;
+            rows.push( user_wire( &user , link ) );
         }
-        Ok(rows)
-    })?;
-    Ok(ListInstanceAccountsOut { users })
+        Ok( rows )
+    } )?;
+    Ok( ListInstanceAccountsOut { users } )
 }
 
 #[schema]
 pub struct SetInstanceAdminIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
     /// true makes the account an instance admin; false makes it an admin.
     pub on: bool,
-    #[field(minimum = 1)]
+    #[field( minimum = 1 )]
     pub user_id: u64,
 }
 
@@ -233,27 +233,27 @@ pub struct SetInstanceAdminOut {
     summary = "Appoint or remove an instance admin",
     tag = "Instances",
     role = ADMIN,
-    errors = [404, 409],
-    guards = [guards::owner_or_control_key],
+    errors = [ 404 , 409 ],
+    guards = [ guards::owner_or_control_key ],
     mcp_http = "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",  // feature:mcp
 )]
-fn set_instance_admin(c: &Ctx, input: SetInstanceAdminIn) -> Result<SetInstanceAdminOut> {
-    let scope = operations::open_active(&c.app.instances, &input.iid)?;
-    operations::set_admin(&scope, input.user_id, input.on)?;
+fn set_instance_admin( c: &Ctx , input: SetInstanceAdminIn ) -> Result<SetInstanceAdminOut> {
+    let scope = operations::open_active( &c.app.instances , &input.iid )?;
+    operations::set_admin( &scope , input.user_id , input.on )?;
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "instance admin changed",
-        json!({"instance": input.iid, "user_id": input.user_id, "on": input.on}),
+        json!( { "instance": input.iid , "user_id": input.user_id , "on": input.on } ),
     );
     // <<< feature:logs
-    Ok(SetInstanceAdminOut { ok: true })
+    Ok( SetInstanceAdminOut { ok: true } )
 }
 
 #[schema]
 pub struct ArchiveInstanceIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
 }
 
@@ -268,27 +268,27 @@ pub struct ArchiveInstanceOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    errors = [410],
-    guards = [guards::in_control],
+    errors = [ 410 ],
+    guards = [ guards::in_control ],
 )]
-fn archive_instance(c: &Ctx, input: ArchiveInstanceIn) -> Result<ArchiveInstanceOut> {
-    operations::archive(&c.app, &input.iid)?;
+fn archive_instance( c: &Ctx , input: ArchiveInstanceIn ) -> Result<ArchiveInstanceOut> {
+    operations::archive( &c.app , &input.iid )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "instance archived", json!({"instance": input.iid}));
+    c.audit( Kind::Admin , "instance archived" , json!( { "instance": input.iid } ) );
     // <<< feature:logs
-    Ok(ArchiveInstanceOut { ok: true })
+    Ok( ArchiveInstanceOut { ok: true } )
 }
 
 #[schema]
 pub struct SetInstanceOverridesIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
-    #[field(omit)]
+    #[field( omit )]
     pub api_keys_off: Option<bool>,
-    #[field(omit)]
+    #[field( omit )]
     pub invite_links_off: Option<bool>,
-    #[field(omit)]
+    #[field( omit )]
     pub passwords_off: Option<bool>,
 }
 
@@ -303,35 +303,35 @@ pub struct SetInstanceOverridesOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    errors = [410],
-    guards = [guards::in_control],
+    errors = [ 410 ],
+    guards = [ guards::in_control ],
 )]
 fn set_instance_overrides(
     c: &Ctx,
     input: SetInstanceOverridesIn,
 ) -> Result<SetInstanceOverridesOut> {
-    let row = operations::row_of(&c.app.instances, &input.iid)?;
+    let row = operations::row_of( &c.app.instances , &input.iid )?;
     let mut overrides = row.auth_overrides;
-    if let Some(on) = input.api_keys_off {
+    if let Some( on ) = input.api_keys_off {
         overrides.api_keys_off = on;
     }
-    if let Some(on) = input.invite_links_off {
+    if let Some( on ) = input.invite_links_off {
         overrides.invite_links_off = on;
     }
-    if let Some(on) = input.passwords_off {
+    if let Some( on ) = input.passwords_off {
         overrides.passwords_off = on;
     }
-    operations::set_overrides(&c.app, &input.iid, overrides)?;
+    operations::set_overrides( &c.app , &input.iid , overrides )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "instance sign-in overrides set", json!({"instance": input.iid, "api_keys_off": overrides.api_keys_off, "invite_links_off": overrides.invite_links_off, "passwords_off": overrides.passwords_off}));
+    c.audit( Kind::Admin , "instance sign-in overrides set" , json!( { "instance": input.iid , "api_keys_off": overrides.api_keys_off , "invite_links_off": overrides.invite_links_off , "passwords_off": overrides.passwords_off } ) );
     // <<< feature:logs
-    Ok(SetInstanceOverridesOut { ok: true })
+    Ok( SetInstanceOverridesOut { ok: true } )
 }
 
 #[schema]
 pub struct EnterInstanceIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
 }
 
@@ -354,25 +354,25 @@ pub struct EnterInstanceOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    guards = [guards::in_control],
+    guards = [ guards::in_control ],
 )]
-fn enter_instance(c: &Ctx, input: EnterInstanceIn) -> Result<EnterInstanceOut> {
-    let scope = operations::open_active(&c.app.instances, &input.iid)?;
-    let issued = operations::link_for_seat(&scope)?;
+fn enter_instance( c: &Ctx , input: EnterInstanceIn ) -> Result<EnterInstanceOut> {
+    let scope = operations::open_active( &c.app.instances , &input.iid )?;
+    let issued = operations::link_for_seat( &scope )?;
     // >>> feature:logs
-    c.audit(Kind::Auth, "owner entered an instance", json!({"instance": input.iid}));
+    c.audit( Kind::Auth , "owner entered an instance" , json!( { "instance": input.iid } ) );
     // <<< feature:logs
-    Ok(link_reply!(EnterInstanceOut, &input.iid, &issued))
+    Ok( link_reply!( EnterInstanceOut , &input.iid , &issued ) )
 }
 
 #[schema]
 pub struct ExportInstanceIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
     /// Put the instance's own key in the file, so it opens without this container. Never
     /// secret.key.
-    #[field(omit)]
+    #[field( omit )]
     pub include_key: Option<bool>,
 }
 
@@ -382,41 +382,41 @@ pub struct ExportInstanceIn {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    errors = [410],
+    errors = [ 410 ],
     reply_type = "application/gzip",
-    guards = [guards::in_control],
+    guards = [ guards::in_control ],
 )]
-fn export_instance(c: &Ctx, input: ExportInstanceIn) -> Result<Response> {
-    let include_key = input.include_key.unwrap_or(false);
+fn export_instance( c: &Ctx , input: ExportInstanceIn ) -> Result<Response> {
+    let include_key = input.include_key.unwrap_or( false );
     let export =
-        backup::export_instance(&c.app.instances, c.app.root_key(), &input.iid, include_key)?;
+        backup::export_instance( &c.app.instances , c.app.root_key() , &input.iid , include_key )?;
     let name = export.file_name();
-    let stream = backup::pipe::produce(move |sink| export.write_to(sink));
+    let stream = backup::pipe::produce( move |sink| export.write_to( sink ) );
     // >>> feature:logs
     c.audit(
         Kind::Admin,
         "instance exported",
-        json!({"instance": input.iid, "include_key": include_key}),
+        json!( { "instance": input.iid , "include_key": include_key } ),
     );
     // <<< feature:logs
-    Ok(Response::reader("application/gzip", stream)
-        .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))
-        .header(header::CACHE_CONTROL, "no-store"))
+    Ok( Response::reader( "application/gzip" , stream )
+        .header( header::CONTENT_DISPOSITION , format!( "attachment; filename=\"{name}\"" ) )
+        .header( header::CACHE_CONTROL , "no-store" ) )
 }
 
 #[schema]
 pub struct SetInstanceLimitsIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
     /// Accounts allowed. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub max_accounts: u64,
     /// Requests per minute. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub requests_per_minute: u64,
     /// File bytes allowed. 0 uses the server's default.
-    #[field(minimum = 0)]
+    #[field( minimum = 0 )]
     pub storage_bytes: u64,
 }
 
@@ -431,28 +431,28 @@ pub struct SetInstanceLimitsOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    errors = [410],
-    guards = [guards::in_control],
+    errors = [ 410 ],
+    guards = [ guards::in_control ],
 )]
-fn set_instance_limits(c: &Ctx, input: SetInstanceLimitsIn) -> Result<SetInstanceLimitsOut> {
+fn set_instance_limits( c: &Ctx , input: SetInstanceLimitsIn ) -> Result<SetInstanceLimitsOut> {
     let limits = Limits {
         max_accounts: input.max_accounts,
         storage_bytes: input.storage_bytes,
-        requests_per_minute: i64::try_from(input.requests_per_minute).unwrap_or(i64::MAX),
+        requests_per_minute: i64::try_from( input.requests_per_minute ).unwrap_or( i64::MAX ),
     };
-    operations::set_limits(&c.app, &input.iid, limits)?;
+    operations::set_limits( &c.app , &input.iid , limits )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "instance limits set", json!({"instance": input.iid, "max_accounts": input.max_accounts, "requests_per_minute": input.requests_per_minute, "storage_bytes": input.storage_bytes}));
+    c.audit( Kind::Admin , "instance limits set" , json!( { "instance": input.iid , "max_accounts": input.max_accounts , "requests_per_minute": input.requests_per_minute , "storage_bytes": input.storage_bytes } ) );
     // <<< feature:logs
-    Ok(SetInstanceLimitsOut { ok: true })
+    Ok( SetInstanceLimitsOut { ok: true } )
 }
 
 #[schema]
 pub struct RenameInstanceIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
-    #[field(min_length = 1, max_length = 80)]
+    #[field( min_length = 1 , max_length = 80 )]
     pub name: String,
 }
 
@@ -468,22 +468,22 @@ pub struct RenameInstanceOut {
     summary = "Rename an instance",
     tag = "Instances",
     role = ADMIN,
-    errors = [404, 410],
-    guards = [guards::owner_or_control_key],
+    errors = [ 404 , 410 ],
+    guards = [ guards::owner_or_control_key ],
     mcp_http = "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",  // feature:mcp
 )]
-fn rename_instance(c: &Ctx, input: RenameInstanceIn) -> Result<RenameInstanceOut> {
-    operations::rename(&c.app, &input.iid, &input.name)?;
+fn rename_instance( c: &Ctx , input: RenameInstanceIn ) -> Result<RenameInstanceOut> {
+    operations::rename( &c.app , &input.iid , &input.name )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "instance renamed", json!({"instance": input.iid}));
+    c.audit( Kind::Admin , "instance renamed" , json!( { "instance": input.iid } ) );
     // <<< feature:logs
-    Ok(RenameInstanceOut { ok: true })
+    Ok( RenameInstanceOut { ok: true } )
 }
 
 #[schema]
 pub struct RestoreInstanceIn {
     /// The instance's id.
-    #[field(path, pattern = r"^[A-Za-z0-9_-]{12}$")]
+    #[field( path , pattern = r"^[A-Za-z0-9_-]{12}$" )]
     pub iid: String,
 }
 
@@ -498,15 +498,15 @@ pub struct RestoreInstanceOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    errors = [409, 410],
-    guards = [guards::in_control],
+    errors = [ 409 , 410 ],
+    guards = [ guards::in_control ],
 )]
-fn restore_instance(c: &Ctx, input: RestoreInstanceIn) -> Result<RestoreInstanceOut> {
-    operations::unarchive(&c.app, &input.iid)?;
+fn restore_instance( c: &Ctx , input: RestoreInstanceIn ) -> Result<RestoreInstanceOut> {
+    operations::unarchive( &c.app , &input.iid )?;
     // >>> feature:logs
-    c.audit(Kind::Admin, "instance restored", json!({"instance": input.iid}));
+    c.audit( Kind::Admin , "instance restored" , json!( { "instance": input.iid } ) );
     // <<< feature:logs
-    Ok(RestoreInstanceOut { ok: true })
+    Ok( RestoreInstanceOut { ok: true } )
 }
 
 #[schema]
@@ -519,10 +519,10 @@ pub struct OwnerStorageOutInstance {
 #[schema]
 pub struct OwnerStorageOut {
     /// Left out where the system will not say.
-    #[field(omit)]
+    #[field( omit )]
     pub disk_free_bytes: Option<u64>,
     /// Left out where the system will not say.
-    #[field(omit)]
+    #[field( omit )]
     pub disk_total_bytes: Option<u64>,
     pub instances: Vec<OwnerStorageOutInstance>,
 }
@@ -533,27 +533,27 @@ pub struct OwnerStorageOut {
     tag = "Instances",
     access = SESSION_ONLY,
     role = OWNER,
-    guards = [guards::in_control],
+    guards = [ guards::in_control ],
 )]
-fn owner_storage(c: &Ctx) -> Result<OwnerStorageOut> {
+fn owner_storage( c: &Ctx ) -> Result<OwnerStorageOut> {
     let rows = c.app.instances.list();
     let instances = rows
         .iter()
-        .filter(|row| row.status != Status::Purged)
-        .map(|row| OwnerStorageOutInstance {
-            bytes: operations::folder_bytes(&c.app.instances.folder(&row.iid)),
+        .filter( |row| row.status != Status::Purged )
+        .map( |row| OwnerStorageOutInstance {
+            bytes: operations::folder_bytes( &c.app.instances.folder( &row.iid ) ),
             iid: row.iid.clone(),
-        })
+        } )
         .collect();
-    #[allow(unused_mut)]
-    let (mut disk_free_bytes, mut disk_total_bytes) = (None, None);
+    #[allow( unused_mut )]
+    let ( mut disk_free_bytes , mut disk_total_bytes ) = ( None , None );
     // >>> feature:files
-    if let Some(space) = crate::disk::space(&c.app.layout.app_dir) {
-        disk_free_bytes = Some(space.free_bytes);
-        disk_total_bytes = Some(space.total_bytes);
+    if let Some( space ) = crate::disk::space( &c.app.layout.app_dir ) {
+        disk_free_bytes = Some( space.free_bytes );
+        disk_total_bytes = Some( space.total_bytes );
     }
     // <<< feature:files
-    Ok(OwnerStorageOut { disk_free_bytes, disk_total_bytes, instances })
+    Ok( OwnerStorageOut { disk_free_bytes , disk_total_bytes , instances } )
 }
 
 // ---------------------------------------------------------------------------
@@ -562,22 +562,22 @@ fn owner_storage(c: &Ctx) -> Result<OwnerStorageOut> {
 /// The wire fields of a login link: `login_path` carries the scope the link is
 /// for (INST-22).
 macro_rules! link_reply {
-    ($out:ident, $scope:expr, $issued:expr) => {{
+    ( $out:ident , $scope:expr , $issued:expr ) => { {
         let link = &$issued.link;
         let expires_in_seconds =
-            link.expires_at.map(|at| at.seconds_since(Time::now()).max(0) as u64).unwrap_or(0);
+            link.expires_at.map( |at| at.seconds_since( Time::now() ).max( 0 ) as u64 ).unwrap_or( 0 );
         $out {
             expires_at: link.expires_at,
             expires_in_seconds,
-            login_path: format!("/login/{}.{}", $scope, $issued.credential),
-            max_uses: link.allowed_uses().map(u64::from).unwrap_or(0),
+            login_path: format!( "/login/{}.{}" , $scope , $issued.credential ),
+            max_uses: link.allowed_uses().map( u64::from ).unwrap_or( 0 ),
             unlimited: link.unlimited,
         }
-    }};
+    } };
 }
 use link_reply;
 
-fn status_name(status: Status) -> &'static str {
+fn status_name( status: Status ) -> &'static str {
     match status {
         Status::Active => "active",
         Status::Archived => "archived",
@@ -586,55 +586,55 @@ fn status_name(status: Status) -> &'static str {
     }
 }
 
-fn wire(app: &App, row: &instances::Instance) -> Result<Instance> {
+fn wire( app: &App , row: &instances::Instance ) -> Result<Instance> {
     let accounts = if row.status == Status::Active {
-        match app.instances.enter(&row.iid)? {
-            Some(scope) => Some(scope.store.read(operations::account_count)?),
+        match app.instances.enter( &row.iid )? {
+            Some( scope ) => Some( scope.store.read( operations::account_count )? ),
             None => None,
         }
     } else {
         None
     };
-    Ok(Instance {
+    Ok( Instance {
         accounts,
         archived_at: row.archived_at,
         auth_overrides: InstanceAuthOverrides {
-            api_keys_off: Some(row.auth_overrides.api_keys_off),
-            invite_links_off: Some(row.auth_overrides.invite_links_off),
-            passwords_off: Some(row.auth_overrides.passwords_off),
+            api_keys_off: Some( row.auth_overrides.api_keys_off ),
+            invite_links_off: Some( row.auth_overrides.invite_links_off ),
+            passwords_off: Some( row.auth_overrides.passwords_off ),
         },
-        created_at: row.created_at.unwrap_or(Time::ZERO),
+        created_at: row.created_at.unwrap_or( Time::ZERO ),
         iid: row.iid.clone(),
         limits: InstanceLimits {
             max_accounts: row.limits.max_accounts,
-            requests_per_minute: row.limits.requests_per_minute.max(0) as u64,
+            requests_per_minute: row.limits.requests_per_minute.max( 0 ) as u64,
             storage_bytes: row.limits.storage_bytes,
         },
         name: row.name.clone(),
-        status: status_name(row.status).to_string(),
-    })
+        status: status_name( row.status ).to_string(),
+    } )
 }
 
 /// The control key asking, whose account gets a twin inside a new instance
 /// (INST-33). A session asks for none.
-fn portal_caller(c: &Ctx) -> Result<Option<operations::PortalCaller>> {
+fn portal_caller( c: &Ctx ) -> Result<Option<operations::PortalCaller>> {
     let actor = c.actor()?;
-    Ok(actor.key().map(|key| operations::PortalCaller {
+    Ok( actor.key().map( |key| operations::PortalCaller {
         name: actor.user.display_name.clone(),
         expires_at: key.expires_at,
-    }))
+    } ) )
 }
 
 // >>> feature:api_keys
 /// A key made for another scope, its credential carrying that scope.
-fn new_key(scope: &str, created: &models::api_keys::Created) -> NewAPIKey {
+fn new_key( scope: &str , created: &models::api_keys::Created ) -> NewAPIKey {
     let key = &created.key;
     NewAPIKey {
         agent_key: key.agent_key,
-        created_at: key.created_at.unwrap_or(Time::ZERO),
-        created_by: (key.created_by != 0).then_some(key.created_by),
+        created_at: key.created_at.unwrap_or( Time::ZERO ),
+        created_by: ( key.created_by != 0 ).then_some( key.created_by ),
         created_by_name: None,
-        credential: format!("{scope}.{}", created.credential),
+        credential: format!( "{scope}.{}" , created.credential ),
         display_name: None,
         expired: key.is_expired(),
         expires_at: key.expires_at,
@@ -653,12 +653,12 @@ fn new_key(scope: &str, created: &models::api_keys::Created) -> NewAPIKey {
 }
 // <<< feature:api_keys
 
-fn user_wire(user: &models::User, link: Option<login_tokens::LoginToken>) -> User {
+fn user_wire( user: &models::User , link: Option<login_tokens::LoginToken> ) -> User {
     User {
-        created_at: user.created_at.unwrap_or(Time::ZERO),
+        created_at: user.created_at.unwrap_or( Time::ZERO ),
         disabled: !user.is_live(),
         display_name: user.display_name.clone(),
-        expired: user.expires_at.is_some_and(Time::is_past),
+        expired: user.expires_at.is_some_and( Time::is_past ),
         expires_at: user.expires_at,
         has_password: !user.password_hash.is_empty(), // feature:passwords
         id: user.id,
@@ -668,14 +668,14 @@ fn user_wire(user: &models::User, link: Option<login_tokens::LoginToken>) -> Use
             models::Kind::Owner => "owner",
         }
         .to_string(),
-        login_link: link.map(|link| LoginLink {
-            created_at: link.created_at.unwrap_or(Time::ZERO),
+        login_link: link.map( |link| LoginLink {
+            created_at: link.created_at.unwrap_or( Time::ZERO ),
             expires_at: link.expires_at,
             last_used_at: link.used_at,
-            max_uses: link.allowed_uses().map(u64::from).unwrap_or(0),
+            max_uses: link.allowed_uses().map( u64::from ).unwrap_or( 0 ),
             unlimited: link.unlimited,
-            uses: u64::from(link.used()),
-        }),
+            uses: u64::from( link.used() ),
+        } ),
         owner: user.kind == models::Kind::Owner,
         password_blocked: user.password_blocked, // feature:passwords
         role: user.role,

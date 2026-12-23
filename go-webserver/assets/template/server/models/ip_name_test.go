@@ -30,15 +30,15 @@ func TestCleanIPTargetKeepsOneSpelling( t *testing.T ) {
 func TestTheMostSpecificNameWins( t *testing.T ) {
 	store := testStore( t )
 	for target , name := range map[ string ]string{
-		"10.0.0.0/8": "Company" , "10.1.0.0/16": "Office" , "10.1.2.3": "Printer" , "2001:db8::/32": "Six" ,
+		"10.0.0.0/8": "Company" , "10.1.0.0/16": "Office" , "10.1.2.3": "Printer" , "2001:db8::/32": "Six",
 	} {
 		if err := SetIPName( store , target , name ); err != nil { t.Fatal( err ) }
 	}
 	namer , err := LoadIPNamer( store )
 	if err != nil { t.Fatal( err ) }
 	cases := map[ string ]string{
-		"10.1.2.3": "Printer" , "::ffff:10.1.2.3": "Printer" , "10.1.2.4": "Office" , "10.9.9.9": "Company" ,
-		"2001:db8::9": "Six" , "11.0.0.1": "" , "not an address": "" , "": "" ,
+		"10.1.2.3": "Printer" , "::ffff:10.1.2.3": "Printer" , "10.1.2.4": "Office" , "10.9.9.9": "Company",
+		"2001:db8::9": "Six" , "11.0.0.1": "" , "not an address": "" , "": "",
 	}
 	for ip , want := range cases {
 		for range 2 {

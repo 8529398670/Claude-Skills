@@ -226,11 +226,9 @@ func runBulk[ In any , Out any ]( c fiber.Ctx , input *inputType , items []map[s
 		if message , _ := input.decode( values , in , true ); message != "" {
 			result.Status , result.Error = fiber.StatusBadRequest , message
 		} else if out , err := serve( c , in ); err != nil {
-			sender , is_sender := err.( Sender )
-			status , message := 0 , ""
-			if is_sender { status , message = sender.Refused() }
-			if is_sender && status < 500 {
-				result.Status , result.Error = status , message
+			if status , body , refused := RefusedBy( err ); refused {
+				result.Status = status
+				result.Error , _ = body[ "error" ].( string )
 			} else {
 				result.Status , result.Error = fiber.StatusInternalServerError , "internal error"
 				if LogFailure != nil { result.RequestID = LogFailure( c , err ) }

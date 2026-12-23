@@ -47,6 +47,9 @@ const (
 	ControlFileName = "control.db"
 	// DirName holds one directory per instance, in the app dir.
 	DirName = "instances"
+	// SetAsideSuffix and a stamp after an instance's directory is where a
+	// restore keeps what it replaced (spec INST-38).
+	SetAsideSuffix = ".before-restore-"
 
 	StatusActive   = "active"
 	StatusArchived = "archived"
@@ -74,6 +77,10 @@ const (
 	LegacyWindowDays = 30
 	legacyDay        = "2006-01-02"
 )
+
+// beforePurge runs between a purge finding an instance and marking it, for
+// tests.
+var beforePurge = func( string ) {}
 
 // legacyClock is time.Now, swapped by tests.
 var legacyClock = time.Now
@@ -241,6 +248,69 @@ func Open( cfg *config.Config ) ( manager *Manager , err error ) {
 	return
 }
 
+// recoverOffline ends a restore that a crash cut short (spec INST-38): nothing
+// is restoring at start, so an instance still offline gets its files back when
+// the swap had not finished, and opens again as what it was.
+func ( manager *Manager ) recoverOffline() ( err error ) {
+	for _ , instance := range manager.List() {
+		if instance.Status != StatusOffline { continue }
+		if err = undoCutSwap( manager.appDir , instance.IID ); err != nil {
+			err = fmt.Errorf( "instances: could not undo the unfinished restore of %s: %w" , instance.IID , err )
+			return
+		}
+		if _ , err = manager.change( instance.IID , func( row *Instance ) error {
+			row.Status = StatusActive
+			if row.ArchivedAt != nil { row.Status = StatusArchived }
+			return nil
+		} ); err != nil { return }
+		log.Printf( "[instances] %s was left offline by a restore that did not finish; it is back" , instance.IID )
+	}
+	return
+}
+
+// undoCutSwap puts back what a restore had set aside. A folder that has its
+// app.db needs nothing: app.db moves out first and in last.
+func undoCutSwap( app_dir string , iid string ) ( err error ) {
+	home := Dir( app_dir , iid )
+	if exists( filepath.Join( home , config.DatabaseFileName ) ) { return }
+	entries , err := os.ReadDir( filepath.Dir( home ) )
+	if errors.Is( err , os.ErrNotExist ) {
+		err = nil
+		return
+	}
+	if err != nil { return }
+	newest := ""
+	for _ , entry := range entries {
+		stamp , found := strings.CutPrefix( entry.Name() , iid + SetAsideSuffix )
+		if found == false || exists( filepath.Join( home + SetAsideSuffix + stamp , config.DatabaseFileName ) ) == false { continue }
+		if newest == "" || laterStamp( stamp , newest ) { newest = stamp }
+	}
+	if newest == "" { return }
+	kept := home + SetAsideSuffix + newest
+	if err = os.MkdirAll( home , 0o700 ); err != nil { return }
+	kept_storage , storage := filepath.Join( kept , config.StorageDirName ) , filepath.Join( home , config.StorageDirName )
+	if _ , stat_err := os.Stat( kept_storage ); stat_err == nil {
+		if _ , stat_err = os.Stat( storage ); stat_err == nil {
+			if err = os.Rename( storage , kept_storage + ".unfinished" ); err != nil { return }
+		}
+		if err = os.Rename( kept_storage , storage ); err != nil { return }
+	}
+	err = os.Rename( filepath.Join( kept , config.DatabaseFileName ) , filepath.Join( home , config.DatabaseFileName ) )
+	return
+}
+
+// laterStamp orders the stamps restores give: by time, and within one second
+// by the number after it (none, -2, -3, ... -10).
+func laterStamp( a string , b string ) ( result bool ) {
+	const length = len( "20060102-150405" )
+	if len( a ) >= length && len( b ) >= length && a[ :length ] == b[ :length ] && len( a ) != len( b ) {
+		result = len( a ) > len( b )
+		return
+	}
+	result = a > b
+	return
+}
+
 func ( manager *Manager ) load() ( err error ) {
 	err = manager.control.ForEach( db.BucketInstances , func() any { return &Instance{} } , func( key []byte , item any ) bool {
 		instance := *item.( *Instance )
@@ -265,6 +335,7 @@ func ( manager *Manager ) load() ( err error ) {
 		return
 	}
 	if manager.legacyOn { manager.legacyUses = uses }
+	err = manager.recoverOffline()
 	return
 }
 
@@ -698,29 +769,41 @@ func ( manager *Manager ) visit( instance Instance , visit func( instance Instan
 	return
 }
 
-// PurgeArchived deletes the files of every instance archived for longer than
-// after, and marks it purged. Its row stays.
+// errNotDue ends a purge whose instance is no longer due for one.
+var errNotDue = errors.New( "instances: not due" )
+
+// PurgeArchived marks every instance archived for longer than after purged,
+// and then deletes its files. The row is read again in the transaction that
+// marks it, so an instance brought back meanwhile keeps its files (spec
+// INST-34). Files a crash or an error left behind go in the next purge. The
+// row stays.
 func ( manager *Manager ) PurgeArchived( now time.Time , after time.Duration ) ( purged []string , err error ) {
 	for _ , instance := range manager.List() {
-		if instance.Status != StatusArchived || instance.ArchivedAt == nil || now.Sub( *instance.ArchivedAt ) < after { continue }
+		if instance.Status == StatusPurged {
+			err = errors.Join( err , os.RemoveAll( Dir( manager.appDir , instance.IID ) ) )
+			continue
+		}
+		due := func( row Instance ) bool { return row.Status == StatusArchived && row.ArchivedAt != nil && now.Sub( *row.ArchivedAt ) >= after }
+		if due( instance ) == false { continue }
 		manager.mu.Lock()
 		open , held := manager.open[ instance.IID ]
 		busy := held && open.refs > 0
 		if held && busy == false { manager.closeLocked( instance.IID , open ) }
 		manager.mu.Unlock()
 		if busy { continue }
-		if remove_err := os.RemoveAll( Dir( manager.appDir , instance.IID ) ); remove_err != nil {
-			err = errors.Join( err , remove_err )
-			continue
-		}
-		if _ , change_err := manager.change( instance.IID , func( row *Instance ) error {
+		beforePurge( instance.IID )
+		_ , change_err := manager.change( instance.IID , func( row *Instance ) error {
+			if due( *row ) == false { return errNotDue }
 			row.Status = StatusPurged
 			return nil
-		} ); change_err != nil {
+		} )
+		if errors.Is( change_err , errNotDue ) { continue }
+		if change_err != nil {
 			err = errors.Join( err , change_err )
 			continue
 		}
 		purged = append( purged , instance.IID )
+		err = errors.Join( err , os.RemoveAll( Dir( manager.appDir , instance.IID ) ) )
 	}
 	return
 }

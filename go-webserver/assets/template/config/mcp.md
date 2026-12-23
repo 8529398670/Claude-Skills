@@ -366,7 +366,7 @@ Every mirror, or with user_id only those that account is on, with each one's las
 |  |  |
 |---|---|
 | Route | [`GET /api/admin/mirrors`](api.md#get-apiadminmirrors) |
-| Read only | no |
+| Read only | yes |
 | Destructive | no |
 
 **Arguments**
@@ -420,7 +420,7 @@ The account's view links, newest first, with what each allows and whether it sti
 |  |  |
 |---|---|
 | Route | [`GET /api/admin/users/{user_id}/view-links`](api.md#get-apiadminusersuser_idview-links) |
-| Read only | no |
+| Read only | yes |
 | Destructive | no |
 
 **Arguments**

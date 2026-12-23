@@ -26,7 +26,11 @@ section that owns it (the last table); how credentials are checked is
   in this order: feature switch, who-may-call guards (HTTP-4), CSRF (HTTP-8),
   body decoding with unknown fields refused (400 `unknown field: x`), the
   handler, then error mapping (HTTP-17). Handlers return a value or a refusal;
-  they never write a status line themselves.
+  they never write a status line themselves. The token is in the body, so the
+  body is parsed as a JSON object first (an empty one counts as `{}`),
+  `csrf_token` is taken out and checked, and only then are fields looked at:
+  path and query values, unknown names, then each field in the order declared
+  (missing, wrong type, limits). The messages are in HTTP-33.
 - **HTTP-3** Access levels:
 
   | Level | Meaning | Refusal |
@@ -66,8 +70,13 @@ section that owns it (the last table); how credentials are checked is
   | 11 | View-only | viewers: reads only (HTTP-12) |
   | 12 | Route guards | HTTP-4 |
 
-  The two templates differ in a few places (see Implementation notes); the
-  observable result for ordinary requests is the same.
+  The templates differ in a few places (see Implementation notes); the
+  observable result for ordinary requests is the same. Between steps 8 and 10,
+  a request whose instance is offline is refused (503), then the instance's own
+  request limit is counted (429, a 60 second window), then the control path
+  list (INST-8, 404). The same-origin rule of a PUBLIC sign-in route (AUTH-46)
+  is one of the route's guards, so it runs after the rate limit and before the
+  body is parsed.
 - **HTTP-6** Body limit: `server.body_limit_bytes` (default 1048576, applies at
   restart). A larger body is refused 413 `request body too large`, and that answer still
   carries `X-Request-ID` and the security headers. One route is exempt: the import
@@ -149,7 +158,7 @@ section that owns it (the last table); how credentials are checked is
   (IPv6) is refused at startup, as is `trust_proxy` without `trusted_proxies`.
   When a proxy header arrives while `trust_proxy` is off, one warning is logged
   (once per process).
-- **HTTP-16** Rate limits are a sliding window, in memory, per process, keyed by
+- **HTTP-16** Rate limits are a sliding window (below), in memory, per process, keyed by
   the IPv4 address or the IPv6 /64. Three budgets, each its own counter, in
   requests per `server.rate_limit_window_seconds` (default 60):
 
@@ -161,11 +170,19 @@ section that owns it (the last table); how credentials are checked is
 
   The path is normalised first (lowercase, trailing slash trimmed) so `/API/Login/`
   cannot dodge a budget. Static assets (GET/HEAD of a path with a file
-  extension, not under `/api/`, `/login/`, `/join/`, `/mcp`) are exempt. A
+  extension, not under `/api/`, `/login/`, `/join/`, `/view/`, `/mcp`) are exempt. A
   refused request is 429 `rate_limited`, as the error page for a browser or JSON
-  otherwise, with `Retry-After` (Go: the seconds until the window resets;
-  Python: the whole window). One log line
-  per budget per window is written, not one per refusal.
+  otherwise, with `Retry-After` in whole seconds, at least 1 and at most the
+  window. One log line per budget per window is written, not one per refusal.
+  A budget of 0 is no limit.
+
+  **Sliding** means a spent budget is not whole again when a clock window
+  ends. Either form is right: a list of request times, counting those younger
+  than the window; or two counters, this window's and the previous one's, where
+  the estimate is this window's count plus the previous count times the share of
+  this window still to come. A
+  plain counter reset every window is wrong: it lets twice the budget through
+  around the reset. Whether a refused request itself counts is free.
 
 ### Errors
 
@@ -173,13 +190,45 @@ section that owns it (the last table); how credentials are checked is
   "field"?: <name>, "request_id"?: <id>}`. The **closed list of codes**:
   `not_authenticated`, `not_admin`, `view_only`, `session_only`,
   `owner_required`, `owner_protected`, `key_minting_off`, `service_account`,
-  `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden`, and for moving an
+  `not_found`, `invalid`, `conflict`, `rate_limited`, `forbidden`,
+  `two_factor_needed` (403: the owner turns two-factor on first), `maintenance`
+  (503), for instances `owner_seat`, `instance_full` (409), `instance_purged`
+  (410), `instance_quota` (413) and `instance_offline` (503), and for moving an
   account (AUTH-80) `bad_bundle` (400), `format_unsupported`, `app_mismatch`,
   `unknown_part` (409) and `too_large` (413). A client
   switches on `code`, never on the message. Status defaults when a route gives no
   code: 401 `not_authenticated`, 403 `forbidden`, 404 `not_found`, 409
   `conflict`, 429 `rate_limited`, any other 4xx `invalid`. `field` names the
   request field at fault, when there is one.
+- **HTTP-33** The words of the shared refusals. A client never depends on them
+  (HTTP-17), but a person sees the same sentence from every app:
+
+  | When | Status, `code` | `error` |
+  |---|---|---|
+  | Not signed in | 401 `not_authenticated` | `not authenticated` |
+  | Not an admin | 403 `not_admin` | `forbidden` |
+  | A viewer writes (HTTP-12) | 403 `view_only` | `view_only` |
+  | A view link reads sign-in settings (AUTH-66) | 403 `view_only` | `a view link shows the account read-only, without its sign-in settings` |
+  | A key on a SESSION_ONLY route | 403 `session_only` | `this endpoint requires a signed-in session, not an API key` |
+  | A session on a KEY_ONLY route | 403 `forbidden` | `this endpoint requires an API key, not a signed-in session` |
+  | An OWNER route, for anyone else | 404 `not_found` | `not_found` |
+  | Any other unknown path, or a feature that is off | 404 `not_found` | `not found` |
+  | Wrong method | 405 `invalid` | `method not allowed` |
+  | Body too large (HTTP-6) | 413 `invalid` | `request body too large` |
+  | Rate limited (HTTP-16) | 429 `rate_limited` | `too many requests` |
+  | Wrong CSRF token (HTTP-8) | 403 `forbidden` | `invalid csrf token` |
+  | The instance is offline | 503 `instance_offline` | `this instance is being restored` |
+  | A failure on the server's side | 5xx | `internal error` |
+
+  And for a declared route's request, all 400 `invalid`:
+
+  | Fault | `error` | `field` |
+  |---|---|---|
+  | The body is not a JSON object, or a body field has the wrong JSON type | `malformed request body` | absent |
+  | A name the route does not take (the first in alphabetical order) | `unknown field: x` (bulk: `unknown field: shared.x`) | `x` |
+  | A required field is missing | the field's own message, else `x is required` | `x` |
+  | A value outside a limit, or a path or query value of the wrong type | the field's own message, else `x is invalid` | `x` |
+  | A value not in a list | the field's own message, else `x must be one of: a, b` | `x` |
 - **HTTP-18** A 5xx MUST NOT leak detail: the message is `internal error`, the
   cause goes to the log with the request id, the body carries `request_id`.
 - **HTTP-19** HTML vs JSON. A request is from a **browser** when the method is GET
@@ -264,12 +313,19 @@ section that owns it (the last table); how credentials are checked is
   currently 4), `capabilities` (HTTP-28), and the four reference addresses
   `openapi_url`, `mcp_url`, `api_doc_url`, `mcp_doc_url`: the file in
   `app.repo` when that is set, else `/api/api.json`, `/api/mcp.json`,
-  `/docs/api`, `/docs/mcp`.
+  `/docs/api`, `/docs/mcp`. It also returns `scope`, `instance` (`{id}`, with
+  `name` for the owner only) and, for a view link's session, `viewing {link_id,
+  show_banner, label}`. What is not there has a fixed value: no password is
+  `username: ""` and `has_password: false`; no theme chosen is `theme_id: ""`;
+  no shortcuts is `shortcuts: {}`, never null. `login_link` is `{max_uses,
+  unlimited, uses, created_at, expires_at, last_used_at}`, with `max_uses: 0`
+  when unlimited and `expires_at: null` for never, and is null for a view
+  link's session.
 - **HTTP-28** `capabilities` is a list of strings a client can test instead of
   guessing from the version. In order: `viewer_role`, `account_expiry`,
   `key_minting`\*, `invite_links`\*\*, `key_sign_in`\*, `service_accounts`\*,
   `key_grants`\*, `error_codes`, `key_rotation`\*, `admin_sessions`\*\*\*,
-  `owner_sign_in`\*\*\*\*\*, `user_theme`\*\*\*\*, `user_data_copy`, `view_links`, `user_data_mirror`, `account_transfer`, and last `account_move`. \* needs `auth.api_keys`; \*\* needs
+  `owner_sign_in`\*\*\*\*\*, `user_theme`\*\*\*\*, `instances`, `instance_admin_sign_in`\*\*\*\*\*, `user_data_copy`, `view_links`, `user_data_mirror`, `account_transfer`, and last `account_move`. \* needs `auth.api_keys`; \*\* needs
   invite links; \*\*\* needs the sessions feature; \*\*\*\* needs appearance; \*\*\*\*\* needs `auth.api_keys` and `auth.portal`, and so does `service_accounts` (KEY-37). The
   last two swap places between the templates (see Implementation notes); a
   client MUST NOT depend on the order.
@@ -557,7 +613,7 @@ request
 | Chain order | request id, metrics, no-store, recover, headers, rate limit, request log, load actor, app version, **maintenance, view-only** | request id, metrics, no-store, app version, headers, body limit, rate limit, load actor, request log, **maintenance, view-only** (a viewer's write during maintenance gets 503 in both) |
 | Header precedence | headers set, then a route's `no-referrer`/`noindex` replace them | headers applied only where not already set (`setdefault`) |
 | Client address (by design for now: they differ only on a malformed `X-Forwarded-For`, and the default header, `CF-Connecting-IP`, holds one address; see each skill's `references/deviations.md`) | fiber `c.IP()`: skips invalid entries, walks right to left | `client_ip`: stops at an invalid entry and returns the last trusted hop |
-| 429 `Retry-After` | seconds until the window resets (fiber limiter) | the whole window in seconds |
+| Rate limiter (HTTP-16) | fiber's `SlidingWindow` (two counters); `Retry-After` is the seconds until the window resets | a list of request times; `Retry-After` is the whole window |
 | Gzip / ETag | level BestSpeed; ETag from FNV-64a | level 1; ETag from an 8-byte blake2b digest; `.yaml` served as `application/yaml` |
 | `/join/*` registration | only when `invite_links` is on, the page itself 404s styled | checked on every request, same styled 404 |
 | Default `server.port` | 8080 | 8000 (placeholders; the generator writes a free port) |

@@ -82,9 +82,11 @@ does not. `prefers-reduced-motion` is handled by the block at the end of
 
 ## The shell and the tab title
 
-- **Every screen is a `.view` in `index.html`** with an `h2` heading, inside
-  the one navbar and sidebar. Never a separate HTML page for something the shell
+- **Every screen is a `.view` in `index.html`**, inside the one
+  navbar and sidebar. Never a separate HTML page for something the shell
   can hold.
+- **No page heading.** A screen starts with its description or first card,
+  never a heading that names it: the sidebar already does (UI-11).
 - **The navbar shows the brand**: `/icon.svg` beside `app.title`.
 - **The tab title** is `nav.page_title` in `language.yaml` (UI-11). A new
   page the server sends sets it the same way.

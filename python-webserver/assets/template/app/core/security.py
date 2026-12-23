@@ -583,6 +583,11 @@ CONTROL_PATHS = frozenset( {
     "/api/logs/events" ,
     # Live reload of the frontend's own files (app/core/live_reload.py): no data.
     "/api/live" ,
+    # Nudges in control's own scope: only server-wide topics are told there,
+    # such as the owner's Jobs screen's (app/core/changes.py).
+    "/api/changes" ,
+    # Counts for the whole server, for a control key alone (feature metrics).
+    "/metrics" ,
 } )
 
 

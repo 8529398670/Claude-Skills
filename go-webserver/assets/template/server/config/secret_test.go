@@ -106,6 +106,19 @@ func TestResolveSecretInContainer( t *testing.T ) {
 	}
 }
 
+// The scripts name control.db, and the old single app.db only while that is
+// all there is (spec OPS-2).
+func TestTheScriptsNameTheControlDatabase( t *testing.T ) {
+	dir := t.TempDir()
+	paths := Paths{ AppDir: dir , DatabasePath: filepath.Join( dir , DatabaseFileName ) }
+	control := filepath.Join( dir , ControlFileName )
+	if got := databaseFile( paths ); got != control { t.Fatalf( "nothing yet: %s" , got ) }
+	if err := os.WriteFile( paths.DatabasePath , []byte( "x" ) , 0o600 ); err != nil { t.Fatal( err ) }
+	if got := databaseFile( paths ); got != paths.DatabasePath { t.Fatalf( "before the move: %s" , got ) }
+	if err := os.WriteFile( control , []byte( "x" ) , 0o600 ); err != nil { t.Fatal( err ) }
+	if got := databaseFile( paths ); got != control { t.Fatalf( "both: %s" , got ) }
+}
+
 func TestFreshInstallGetsAKeyButExistingDataDoesNot( t *testing.T ) {
 	useTestDefaults( t )
 	dir := t.TempDir()

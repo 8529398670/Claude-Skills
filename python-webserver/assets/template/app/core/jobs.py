@@ -32,10 +32,13 @@ from typing import Any , Callable
 
 from app.core import graceful , logs
 from app.core.db import Store
+from app.core.instances import CONTROL_SCOPE
 from app.models import to_iso , utc_now
 from app.models.jobs import JobRecord , all_job_records , mark_finished , mark_started
 
 TICK_SECONDS = 30
+# How much earlier than its interval a job may start: see run_due.
+DUE_SLACK = timedelta( seconds=1 )
 STOP_WAIT_SECONDS = 5
 
 
@@ -48,12 +51,36 @@ class JobRunningError( Exception ):
 
 
 @dataclass
+class ScopeErrors:
+    """What went wrong in each database a job failed in, by scope: "c" for
+    control, or an instance's id. It reads as text, and is false when nothing
+    failed."""
+
+    errors: dict[ str , str ]
+
+    def __bool__( self ) -> bool:
+        return bool( self.errors )
+
+    def __str__( self ) -> str:
+        return "; ".join( f"{scope}: {self.errors[ scope ]}" for scope in sorted( self.errors ) )
+
+    @property
+    def instance_ids( self ) -> list[ str ]:
+        """The instances it failed in, control left out."""
+        return sorted( scope for scope in self.errors if scope != CONTROL_SCOPE )
+
+
+# What a job answers: (note, error).
+Answer = tuple[ str , str | ScopeErrors ]
+
+
+@dataclass
 class Job:
     name: str
     interval: timedelta
     # Returns (note, error): what happened, in a few words, and why it failed,
     # empty when it did not.
-    fn: Callable[ [] , tuple[ str , str ] ]
+    fn: Callable[ [] , Answer ]
     running: bool = False
 
 
@@ -66,15 +93,16 @@ class Registry:
         self._ticker: asyncio.Task[ None ] | None = None
         # Replaced in tests.
         self.now: Callable[ [] , datetime ] = utc_now
-        # Hears the name of a job whose run failed, in the job's worker
-        # thread. main points it at webhooks.
-        self.on_failure: Callable[ [ str ] , None ] | None = None
+        # Hears the name of a job whose run failed, and the instances it failed
+        # in: none for a job that is not run per database, or that failed in
+        # control alone. In the job's worker thread. main points it at webhooks.
+        self.on_failure: Callable[ [ str , list[ str ] ] , None ] | None = None
         # Hears the name of a job that has started or finished a run, once its
         # record is saved: the Jobs screen's live updates (app/core/changes.py).
         # Also in the job's worker thread.
         self.on_change: Callable[ [ str ] , None ] | None = None
 
-    def register( self , name: str , interval_seconds: int , fn: Callable[ [] , tuple[ str , str ] ] ) -> None:
+    def register( self , name: str , interval_seconds: int , fn: Callable[ [] , Answer ] ) -> None:
         if name in self._jobs:
             raise ValueError( f"job {name!r} is already registered" )
         self._jobs[ name ] = Job( name , timedelta( seconds=interval_seconds ) , fn )
@@ -93,7 +121,10 @@ class Registry:
                 continue
             # A start in the future means the clock was wrong when it was
             # written: the job must not sit idle until the clock catches up.
-            if record is None or record.last_started is None or record.last_started > now or now >= record.last_started + job.interval:
+            # A tick can come a little early, so a second of slack is allowed:
+            # without it a job whose interval is one tick runs on every other
+            # tick (spec JOB-2).
+            if record is None or record.last_started is None or record.last_started > now or now >= record.last_started + job.interval - DUE_SLACK:
                 started.append( self._start( job ) )
         return started
 
@@ -139,15 +170,24 @@ class Registry:
 
     def _run_and_record( self , job: Job ) -> None:
         try:
-            note , error = job.fn()
+            note , answer = job.fn()
         except Exception as failure:  # noqa: BLE001 -- a job must never take the server down
-            note , error = "" , str( failure ) or repr( failure )
+            note , answer = "" , str( failure ) or repr( failure )
+        error = str( answer )
+        failed = answer.instance_ids if isinstance( answer , ScopeErrors ) else []
         mark_finished( self.store , job.name , self.now() , note , error )
         if error:
             print( f"[job] {job.name} failed: {error}" , flush=True )
-            self.logger.system( logs.LEVEL_ERROR , "job failed" , { "job": job.name , "error": error } )
+            self.logger.system( logs.LEVEL_ERROR , "background job failed" , { "job": job.name , "error": error } )
+            # >>> feature:logs
+            # The instance's own log says it too: its admins read no other one.
+            for iid in failed:
+                log = self.logger.for_scope( iid )
+                if log is not None and isinstance( answer , ScopeErrors ):
+                    log.system( logs.LEVEL_ERROR , "background job failed" , { "job": job.name , "error": answer.errors[ iid ] } )
+            # <<< feature:logs
             if self.on_failure is not None:
-                self.on_failure( job.name )
+                self.on_failure( job.name , failed )
 
     # -- the tick ----------------------------------------------------------
 

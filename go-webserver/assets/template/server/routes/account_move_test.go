@@ -226,8 +226,8 @@ func TestAFailedMoveLeavesBothInstancesAsTheyWere( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	setup := newMoveSetup( t , fixture )
 	into , _ := models.CreateUser( setup.store , "Ali" , models.RoleUser )
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes ,
-		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) } ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "broken" , Copy: copyTestNotes,
+		Export: func( tx *db.Tx , user *models.User , out *models.PartWriter ) error { return out.Write( map[ string ]any{ "id": 1 } ) },
 		Import: func( *db.Tx , *models.User , *models.PartReader , *models.IDMap , models.CopyOptions ) ( models.PartReport , error ) {
 			return models.PartReport{} , errors.New( "broken on purpose" )
 		} } ) )
@@ -247,8 +247,8 @@ func TestAFailedMoveLeavesBothInstancesAsTheyWere( t *testing.T ) {
 func TestAMoveWhoseExportFailsKeepsNothing( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	setup := newMoveSetup( t , fixture )
-	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "unreadable" , Copy: copyTestNotes ,
-		Export: func( *db.Tx , *models.User , *models.PartWriter ) error { return errors.New( "unreadable on purpose" ) } ,
+	t.Cleanup( models.RegisterUserData( models.UserData{ Name: "unreadable" , Copy: copyTestNotes,
+		Export: func( *db.Tx , *models.User , *models.PartWriter ) error { return errors.New( "unreadable on purpose" ) },
 		Import: func( *db.Tx , *models.User , *models.PartReader , *models.IDMap , models.CopyOptions ) ( models.PartReport , error ) {
 			return models.PartReport{} , nil
 		} } ) )

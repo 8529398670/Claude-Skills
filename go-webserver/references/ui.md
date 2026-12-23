@@ -80,9 +80,11 @@ In full: `../../webserver-spec/guides/frontend.md`, "The look: style1 or style2"
 
 ## The shell and the tab title
 
-- **Every screen is a `.view` in `index.html`** with an `h2` heading, inside
-  the one navbar and sidebar ([frontend.md](frontend.md#the-shell-every-page-shares)).
+- **Every screen is a `.view` in `index.html`**, inside the one
+  navbar and sidebar ([frontend.md](frontend.md#the-shell-every-page-shares)).
   Never a separate HTML page for something the shell can hold.
+- **No page heading.** A screen starts with its description or first card,
+  never a heading that names it: the sidebar already does (UI-11).
 - **The navbar shows the brand**: `/icon.svg` beside `app.title`
   (`.app-brand`, `.app-brand-mark`).
 - **The tab title** is `nav.page_title` (UI-11). `nav.js` sets it for screens,

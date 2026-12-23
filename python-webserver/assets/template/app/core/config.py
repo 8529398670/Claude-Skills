@@ -47,7 +47,7 @@ APP_SLUG = "{{PROJECT_SLUG}}"
 
 # What everything but the rotation itself says when one was left half way
 # inside the container.
-ROTATION_PENDING_MESSAGE = "a key rotation was cut short -- run docker/rotate-key.sh on the host to finish it"
+ROTATION_PENDING_MESSAGE = "a key rotation was cut short -- run docker/rotate-key.sh on the host to finish it (without docker: manage rotate-key --new-key-file with the same key, then put that key in secret.key)"
 
 # Filenames this app uses. Everything it persists lives under the app
 # directory -- see default_app_dir for why.
@@ -1148,11 +1148,12 @@ def load_path( path: Path , exists: bool ) -> Config:
 
     # A key rotation cut short: the data may already be on the new key, so
     # this has to finish before the key is read. Inside the container
-    # secret.key cannot be written, so it is left for docker/rotate-key.sh.
+    # secret.key cannot be written, so it is left for docker/rotate-key.sh,
+    # as is one whose new key somebody else holds.
     rotation_pending = False
     rotation_finished = False
     if config_secret.rotation_pending( paths.app_dir ):
-        if in_container():
+        if in_container() or config_secret.waits_for_its_key( paths.app_dir , path ):
             rotation_pending = True
         else:
             try:

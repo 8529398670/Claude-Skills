@@ -110,8 +110,8 @@ func fileCopyName( name string , existing map[ string ]bool , taken map[ string 
 	}
 	extension := filepath.Ext( name )
 	if extension == name { extension = "" }
-	result = suffixedName( strings.TrimSuffix( name , extension ) , extension , options.FromName ,
-		func( text string ) bool { return len( text ) <= fileNameMax } ,
+	result = suffixedName( strings.TrimSuffix( name , extension ) , extension , options.FromName,
+		func( text string ) bool { return len( text ) <= fileNameMax },
 		func( candidate string ) bool { return taken[ nameKey( candidate ) ] } )
 	return
 }

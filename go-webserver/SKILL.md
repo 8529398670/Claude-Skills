@@ -375,12 +375,16 @@ sets the server and Docker ports together, in `config.yaml`, `defaults.yaml`,
 This is the part specific to what the user asked for, so use judgment --
 but stay consistent with the patterns already there:
 
+- **Code is spaced one way:** a space inside every bracket and on both sides of
+  a comma -- `f( a , b )`, `rows[ 0 ]` -- while an empty pair stays closed.
+  Write it however it comes out, then run `python3 ~/.claude/skills/restyle.py
+  <file or folder>`: it changes only the spaces between tokens.
 - **A feature that was left off and turns out to be needed** is already in the
   project. Switch it on (Settings, or `scripts/run.sh config set files.enabled
   true`). Never rebuild something the template has, and never scaffold again to
   get it. Switching one off again keeps its data.
 - **New screens** are a `<section class="view" data-view="name"
-  data-path="/area/name">` in `index.html` holding a heading and one card per
+  data-path="/area/name">` in `index.html` holding one card per
   job, plus a sidebar link to that path (see `references/frontend.md`). A form and the list it fills are two
   cards. Never divide a card with `<hr>`. Settings for your own account are a
   new card on Account, not a new screen.

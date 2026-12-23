@@ -93,16 +93,11 @@ contract copies. `api.json` has 37 component schemas and uses the extensions
 ## Gaps
 
 Places where the spec was not enough and a template was consulted. Each answer
-goes into the spec section that owns it (CONF-6).
+goes into the spec section that owns it (CONF-6). What is left here is not in
+the spec: wording and small details, where the templates may differ.
 
-- Exact words of refusals (OPEN-QUESTIONS 1 and 2): spec 03, 04 and 05 give
-  statuses and codes but not every sentence.
 - Layout of `api.md` and `mcp.md`: HTTP-26 does not describe it. The generated
   `api.md` equals the canonical one byte for byte.
-- The MCP `instructions` text (MCP-18), the JSON-RPC error messages, and which
-  tools add a full address to the route's reply (MCP-12).
-- A tool call's malformed arguments are a JSON-RPC error
-  (`invalid arguments: ...`); a value out of bounds is a tool error.
 - `sessions`, `shortcuts` and `appearance` have no switch, so their routes
   document no 404 for being off.
 - Activity-log message texts, for every route that writes one.
@@ -118,31 +113,7 @@ goes into the spec section that owns it (CONF-6).
   `service_account`.
 - Wording and small limits behind FILE-19, 22, 26, HOOK-13, AUTH-26, 27,
   31 to 44, 55, 56, DATA-16 and KEY-9 to 18.
-- JOB-4 does not say which database queues `job.failed`. Webhooks exist only
-  inside instances (INST-9), so go-webserver, which queues it in control,
-  tells nobody. Here a job that fails in an instance also queues it there.
-- JOB-2: a job whose interval is one tick needs a second of slack, or it runs
-  on every other tick.
-- INST-8 leaves `/api/changes` and `/metrics` out of what control reaches, so
-  the Jobs screen there cannot hear changes, and a control key cannot read
-  metrics. Followed as written; worth deciding in the spec.
-- INST-42 gives no order of refusals for a move. Here: unknown instance 404,
-  same instance 400, status 503/410/409, unknown account 404, seat or service
-  account 409, full target 409, storage 413. An `instance_admin` arrives as
-  `admin`.
 - Live-change topics for instances: none are published, the spec names none.
-- INST-38 does not say what a start does after a crash during a restore. Here
-  `app.db` moves out first and in last, so a start that finds an instance
-  `offline` without one puts the old files back; the row returns to `active`,
-  or to `archived` when it was that.
-- CRYPTO-30 says a second run finishes the rotation. That needs
-  `manage rotate-key` with a key file to resume a pending rotation instead of
-  finishing or refusing it first, also when `secret.key` is already the new key.
-- INST-34: the purge looks at the status again in its own transaction, so an
-  instance brought back meanwhile keeps its files.
-- The replies of `/api/ready` when not ready.
-- AUTH-43 and AUTH-49 did not say that clearing a password, and turning
-  two-factor on, end the account's other sessions. Go and Python both do it.
 - `manage`: the output format of each command, that it writes no activity-log
   entry and sends no webhook, how the instance travels over the control socket
   (`X-Instance`), `POST /v1/instances/restore`, which instance is meant when

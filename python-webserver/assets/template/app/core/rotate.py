@@ -73,9 +73,11 @@ def run( cfg: config.Config , new_key_file: str = "" ) -> Result:
     file itself. Empty means make a key here."""
     _ensure_stopped( cfg )
 
-    # Only the container gets here with a marker: everywhere else, loading the
-    # config already finished the job.
+    # Loading the config finishes a rotation whose key is at hand, so this is
+    # one whose key the caller holds. secret.key may be that key already, when
+    # only the caller's last step was cut short.
     if config_secret.rotation_pending( cfg.app_dir ):
+        _check_pending_key( cfg , new_key_file )
         config_secret.finish_rotation_data( cfg.app_dir , cfg.database_path , cfg.logs.dir )  # feature:logs
         config_secret.finish_rotation_data( cfg.app_dir , cfg.database_path )  # feature:!logs
         return Result( resumed=True )
@@ -101,7 +103,7 @@ def run( cfg: config.Config , new_key_file: str = "" ) -> Result:
         following.unlink( missing_ok=True )
         config_secret.write_secret( following , new_key )
 
-    config_secret.mark_rotation( cfg.app_dir )
+    config_secret.mark_rotation( cfg.app_dir , cfg.secret_key , new_key )
     config_secret.finish_rotation_data( cfg.app_dir , cfg.database_path , cfg.logs.dir )  # feature:logs
     config_secret.finish_rotation_data( cfg.app_dir , cfg.database_path )  # feature:!logs
     if new_key_file:
@@ -109,6 +111,17 @@ def run( cfg: config.Config , new_key_file: str = "" ) -> Result:
     result.retired_key = config_secret.finish_rotation_key( cfg.secret_file )
     config_secret.clear_rotation( cfg.app_dir )
     return result
+
+
+def _check_pending_key( cfg: config.Config , new_key_file: str ) -> None:
+    """Refuse every key but the one the pending rotation moves to: the data is
+    already on it, or about to be."""
+    if not new_key_file:
+        raise RotateError( config.ROTATION_PENDING_MESSAGE )
+    key = config_secret.read_secret( Path( new_key_file ) )
+    wanted = config_secret.pending_fingerprint( cfg.app_dir )
+    if wanted and encryption.key_fingerprint( key ) != wanted:
+        raise RotateError( f"a rotation to another key (fingerprint {wanted}) is pending in {config_secret.rotation_dir( cfg.app_dir )}: finish it with that key first" )
 
 
 def _choose_key( cfg: config.Config , new_key_file: str ) -> str:

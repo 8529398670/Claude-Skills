@@ -35,7 +35,7 @@ nav:
   # What a screen reader calls the two sets of links.
   top_label: "Top bar"
   sidebar_label: "Screens"
-  # The browser tab, per screen. {screen} is the screen's heading.
+  # The browser tab, per screen. {screen} is its name in the sidebar.
   page_title: "{screen} · {app}"
   # Foot of the sidebar, for admins.
   version: "Version {version}"
@@ -176,7 +176,6 @@ undo:
 # default. Names for the built-in themes in static/js/theme.js, used until a
 # list is saved; a saved list keeps its own names.
 theme:
-  heading: "Appearance"
   tab_mine: "My themes"
   tab_defaults: "Defaults for everyone"
   description: "Pick the theme you use, or make your own. Your themes follow you to every browser you sign in on."
@@ -480,7 +479,6 @@ join:
 # API keys and "where you're signed in" are cards here too, under their own
 # sections below.
 account:
-  heading: "Account"
   profile_heading: "Your name"
   logout_description: "Sign out of this browser. Other devices stay signed in."
   display_name_label: "Display name"
@@ -572,7 +570,6 @@ admin:
   sessions_button: "Sessions" # feature:sessions
   view_links_button: "View links"
   mirrors_button: "Mirrors"
-  heading: "Admin"
   description: "Create an account by minting a login link and send it to the person. It works once unless you choose otherwise."
   create_heading: "Add someone"
   list_heading: "People"
@@ -774,7 +771,6 @@ mcp:
 # >>> feature:about
 # The About screen (static/js/about.js), in the menu while app.show_about is on.
 about:
-  heading: "About"
   version: "Version"
   source: "Source"
   api_reference: "API reference" # feature:openapi
@@ -786,7 +782,6 @@ about:
 # The Files screen (static/js/files.js). {name} is the file's name, {percent} how
 # much has gone up, and {count} a number.
 files:
-  heading: "Files"
   description: "Stored encrypted. Only you and the admins of this app can open them."
   upload_heading: "Upload"
   list_heading: "Stored files"
@@ -835,7 +830,6 @@ invite_links:
   empty: "No invite links yet."
   search_label: "Search by label or maker"
   made_by: "Made by {name}"
-  heading: "Invite links"
   description: "One link for a group: post it in a group chat and each person who opens it joins as a new user, until the places run out. People who joined through it can sign back in on a new device with the same link."
   create_heading: "New invite link"
   list_heading: "Made so far"
@@ -896,7 +890,6 @@ portal:
   owner_sign_in_on: "ProjectPortal can sign you in."
   owner_sign_in_off: "ProjectPortal can no longer sign you in."
 admin_keys:
-  heading: "All API keys"
   description: "Every key in this app and who owns it. Revoke or delete one to cut off whatever is using it, right away."
   table_owner: "Owner"
   create_heading: "Create a key for someone"
@@ -910,7 +903,6 @@ admin_keys:
 # are filled in by the page. Days are UTC dates; times are the viewer's own.
 # kind_* label both the filter buttons and each row's badge.
 logs:
-  heading: "Logs"
   description: "Everything this app has recorded: every request, every sign-in and admin action, and what people did on the page. Only the owner and the instance admins can see it. Typed values, passwords and links are never recorded."
   search_label: "Search"
   search_placeholder: "Search, e.g. status:5xx user:ana -kind:request"
@@ -982,7 +974,6 @@ logs:
 # The owner's Instances screen (static/js/instances.js; spec 14-instances.md).
 # Only the owner's control session sees it. {name} is an instance's name.
 instances:
-  heading: "Instances"
   description: "Each instance is a separate set of accounts and data. Nobody in one can see another, or learn that it exists."
   create_heading: "New instance"
   name_label: "Name"
@@ -1042,7 +1033,6 @@ instances:
 # own name.
 jobs:
   empty: "No background jobs."
-  heading: "Jobs"
   description: "What this app does by itself in the background, and how each job went last. Only you, the owner, can see this."
   table_name: "Job"
   table_status: "Status"
@@ -1072,7 +1062,6 @@ webhooks:
   empty: "No webhooks yet."
   search_label: "Search by name or address"
   deliveries_empty: "Nothing sent yet."
-  heading: "Webhooks"
   description: "Tell other systems when something happens here. Each event is signed and sent to the address you give it, and retried for a while if it does not arrive. Only you, the owner, can see this."
   create_heading: "New webhook"
   list_heading: "Sending to"
@@ -1122,7 +1111,6 @@ webhooks:
 # help text under each field is the comment above that key in
 # config/defaults.yaml, not something set here.
 settings:
-  heading: "Settings"
   description: "This is config.yaml, the file that configures this app. Saving writes only what you changed into the file, keeping its comments. Each setting says when a change takes effect. The file can also be edited by hand: the server notices within a few seconds."
   file: "{file}"
   secret_note: "The secret key is in {path}. It is never shown here; back it up with the database."

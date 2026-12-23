@@ -335,7 +335,7 @@ func commandShell( arguments []string ) ( err error ) {
 			{ "secret_exists" , strconv.FormatBool( isFile( SecretPathFor( path ) ) ) },
 			{ "project_dir" , paths.ProjectDir },
 			{ "app_dir" , paths.AppDir },
-			{ "database" , paths.DatabasePath },
+			{ "database" , databaseFile( paths ) },
 			{ "database_exists" , strconv.FormatBool( databaseExists( paths ) ) },
 			{ "static_dir" , paths.StaticDir },
 			{ "static_on_disk" , strconv.FormatBool( isDir( paths.StaticDir ) ) },
@@ -411,6 +411,14 @@ func shellQuote( value string ) ( result string ) {
 	return
 }
 
+// databaseFile is the database the scripts name: control.db, or a top-level
+// app.db from before instances while that is all there is (spec OPS-2).
+func databaseFile( paths Paths ) ( path string ) {
+	path = filepath.Join( paths.AppDir , ControlFileName )
+	if isFile( path ) == false && isFile( paths.DatabasePath ) { path = paths.DatabasePath }
+	return
+}
+
 // databaseExists is what scripts/run.sh reads as "there is data a new key
 // could not read".
 func databaseExists( paths Paths ) ( result bool ) {
@@ -440,9 +448,9 @@ var projectPortFiles = []struct {
 	path  string
 	lines int
 }{
-	{ filepath.Join( ConfigDirName , "defaults.yaml" ) , 2 } ,
-	{ filepath.Join( ConfigDirName , ExampleFileName ) , 2 } ,
-	{ ".skill-origin.yaml" , 1 } ,
+	{ filepath.Join( ConfigDirName , "defaults.yaml" ) , 2 },
+	{ filepath.Join( ConfigDirName , ExampleFileName ) , 2 },
+	{ ".skill-origin.yaml" , 1 },
 }
 
 // portFree reports whether nothing on this machine is listening on port.

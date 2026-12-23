@@ -92,47 +92,47 @@ const Theme = {
   // theme reaches people who already made their own list. Never reuse or
   // lower a since; moving a theme in this list does not move it in saved ones.
   builtIn: [
-    { id: "default" , mode: "light" , accent: "#1f5fd6" , second: "#0b7a75" , overrides: { rowEven: "#edf2fb" } ,
+    { id: "default" , mode: "light" , accent: "#1f5fd6" , second: "#0b7a75" , overrides: { rowEven: "#edf2fb" },
       dark: { accent: "#6ea0ff" , second: "#5fd3c4" , overrides: { rowEven: "#222b38" } } },
     // >>> feature:appearance
     // Mono is the app's own color (server/brand, from app.accent in
     // config.yaml, served as /js/brand.js) in both modes, so the page matches
     // the tab icon. A page without brand.js has no Mono.
     ...( typeof Brand === "object"
-      ? [ { id: "mono" , since: 4 , mode: "light" , accent: Brand.accent , second: Brand.second ,
+      ? [ { id: "mono" , since: 4 , mode: "light" , accent: Brand.accent , second: Brand.second,
             dark: { accent: Brand.accent , second: Brand.second_dark } } ]
       : [] ),
-    { id: "ocean" , mode: "light" , accent: "#0b7285" , second: "#bd5418" , background: "#eef6f8" , surface: "#ffffff" , overrides: { rowEven: "#e6f2f5" } ,
+    { id: "ocean" , mode: "light" , accent: "#0b7285" , second: "#bd5418" , background: "#eef6f8" , surface: "#ffffff" , overrides: { rowEven: "#e6f2f5" },
       dark: { accent: "#3bc9db" , second: "#ff922b" , background: "#0b1a1f" , surface: "#12262d" , overrides: { rowEven: "#183540" } } },
-    { id: "forest" , mode: "light" , accent: "#28843b" , second: "#8a6a12" , background: "#f1f6ef" , surface: "#ffffff" , overrides: { rowEven: "#eaf3e7" } ,
+    { id: "forest" , mode: "light" , accent: "#28843b" , second: "#8a6a12" , background: "#f1f6ef" , surface: "#ffffff" , overrides: { rowEven: "#eaf3e7" },
       dark: { accent: "#69db7c" , second: "#e0b84c" , background: "#0f1a12" , surface: "#17251a" , overrides: { rowEven: "#1f3324" } } },
-    { id: "sepia" , mode: "light" , accent: "#9c5a1c" , second: "#2f6f6a" , background: "#f6f0e4" , surface: "#fbf7ef" , overrides: { rowEven: "#f2e8d6" } ,
+    { id: "sepia" , mode: "light" , accent: "#9c5a1c" , second: "#2f6f6a" , background: "#f6f0e4" , surface: "#fbf7ef" , overrides: { rowEven: "#f2e8d6" },
       dark: { accent: "#e0a15e" , second: "#6cc4bb" , background: "#1c1712" , surface: "#262019" , overrides: { rowEven: "#322a20" } } },
-    { id: "grape" , mode: "light" , accent: "#7048c8" , second: "#c0267e" , background: "#f5f2fc" , surface: "#ffffff" , overrides: { rowEven: "#f0ebfb" } ,
+    { id: "grape" , mode: "light" , accent: "#7048c8" , second: "#c0267e" , background: "#f5f2fc" , surface: "#ffffff" , overrides: { rowEven: "#f0ebfb" },
       dark: { accent: "#b197fc" , second: "#f783ac" , background: "#15111f" , surface: "#1e182c" , overrides: { rowEven: "#2a213d" } } },
-    { id: "cerise" , mode: "dark" , accent: "#f06595" , second: "#ffa8d0" , background: "#1f0d16" , surface: "#2a1220" , overrides: { rowEven: "#3a1a2c" } ,
+    { id: "cerise" , mode: "dark" , accent: "#f06595" , second: "#ffa8d0" , background: "#1f0d16" , surface: "#2a1220" , overrides: { rowEven: "#3a1a2c" },
       light: { accent: "#b0164c" , second: "#e64980" , background: "#fdf2f6" , surface: "#ffffff" , overrides: { rowEven: "#fce8f0" } } },
-    { id: "pink" , mode: "light" , accent: "#c2255c" , second: "#6b3fc0" , background: "#fdf0f5" , surface: "#ffffff" , overrides: { rowEven: "#fbe7ef" } ,
+    { id: "pink" , mode: "light" , accent: "#c2255c" , second: "#6b3fc0" , background: "#fdf0f5" , surface: "#ffffff" , overrides: { rowEven: "#fbe7ef" },
       dark: { accent: "#f783ac" , second: "#b197fc" , background: "#1f1018" , surface: "#2a1621" , overrides: { rowEven: "#3a2030" } } },
     // Wright State University: Green on Off White under a Green bar; switched
     // to dark, Gold on Black with Dark Green panels under a Gold bar.
-    { id: "wsu" , mode: "light" , accent: ThemePalettes.wsu.green , second: ThemePalettes.wsu.gold , background: ThemePalettes.wsu.off_white , surface: "#ffffff" ,
-      overrides: { bar: ThemePalettes.wsu.green , barText: "#ffffff" , rowEven: ThemePalettes.wsu.faded_gold } ,
-      dark: { accent: ThemePalettes.wsu.gold , second: ThemePalettes.wsu.yellow , background: ThemePalettes.wsu.black , surface: ThemePalettes.wsu.dark_green ,
+    { id: "wsu" , mode: "light" , accent: ThemePalettes.wsu.green , second: ThemePalettes.wsu.gold , background: ThemePalettes.wsu.off_white , surface: "#ffffff",
+      overrides: { bar: ThemePalettes.wsu.green , barText: "#ffffff" , rowEven: ThemePalettes.wsu.faded_gold },
+      dark: { accent: ThemePalettes.wsu.gold , second: ThemePalettes.wsu.yellow , background: ThemePalettes.wsu.black , surface: ThemePalettes.wsu.dark_green,
         overrides: { bar: ThemePalettes.wsu.gold , barText: ThemePalettes.wsu.black , rowEven: ThemePalettes.wsu.black } } },
     // The Ohio State University: Scarlet on Gray Light 90 with Gray Dark 40 for
     // where you are; switched to dark, Scarlet on Gray Dark 80 with Gray Dark 60 panels.
     // Text is the gray shades; dark links and outline buttons are gray tints,
     // never a scarlet tint (no scarlet reads on a dark card). The bar across
     // the top is Scarlet with White words in both modes.
-    { id: "osu" , since: 1 , mode: "light" , accent: ThemePalettes.osu.scarlet , second: ThemePalettes.osu.gray_dark_40 , background: ThemePalettes.osu.gray_light_90 , surface: ThemePalettes.osu.white ,
-      overrides: { text: ThemePalettes.osu.gray_dark_80 , bar: ThemePalettes.osu.scarlet , barText: ThemePalettes.osu.white , rowEven: ThemePalettes.osu.gray_light_80 } ,
-      dark: { accent: ThemePalettes.osu.scarlet , second: ThemePalettes.osu.gray , background: ThemePalettes.osu.gray_dark_80 , surface: ThemePalettes.osu.gray_dark_60 ,
-        overrides: { text: ThemePalettes.osu.gray_light_60 , link: ThemePalettes.osu.gray_light_40 , navLink: ThemePalettes.osu.gray_light_40 ,
+    { id: "osu" , since: 1 , mode: "light" , accent: ThemePalettes.osu.scarlet , second: ThemePalettes.osu.gray_dark_40 , background: ThemePalettes.osu.gray_light_90 , surface: ThemePalettes.osu.white,
+      overrides: { text: ThemePalettes.osu.gray_dark_80 , bar: ThemePalettes.osu.scarlet , barText: ThemePalettes.osu.white , rowEven: ThemePalettes.osu.gray_light_80 },
+      dark: { accent: ThemePalettes.osu.scarlet , second: ThemePalettes.osu.gray , background: ThemePalettes.osu.gray_dark_80 , surface: ThemePalettes.osu.gray_dark_60,
+        overrides: { text: ThemePalettes.osu.gray_light_60 , link: ThemePalettes.osu.gray_light_40 , navLink: ThemePalettes.osu.gray_light_40,
           accentText: ThemePalettes.osu.gray_light_40 , bar: ThemePalettes.osu.scarlet , barText: ThemePalettes.osu.white , rowEven: ThemePalettes.osu.gray_dark_80 } } },
-    { id: "midnight" , mode: "dark" , accent: "#8c7cff" , second: "#ffb86b" , background: "#0e1020" , surface: "#171a30" , overrides: { rowEven: "#22264a" } ,
+    { id: "midnight" , mode: "dark" , accent: "#8c7cff" , second: "#ffb86b" , background: "#0e1020" , surface: "#171a30" , overrides: { rowEven: "#22264a" },
       light: { accent: "#5b4bd6" , second: "#c26a00" , background: "#f3f3fb" , surface: "#ffffff" , overrides: { rowEven: "#eeedfa" } } },
-    { id: "slate" , mode: "dark" , accent: "#4fb3a9" , second: "#e6b450" , background: "#15191e" , surface: "#1d232a" , overrides: { rowEven: "#262e37" } ,
+    { id: "slate" , mode: "dark" , accent: "#4fb3a9" , second: "#e6b450" , background: "#15191e" , surface: "#1d232a" , overrides: { rowEven: "#262e37" },
       light: { accent: "#2b7a72" , second: "#a0711a" , background: "#f2f4f6" , surface: "#ffffff" , overrides: { rowEven: "#f0f3f5" } } },
     // <<< feature:appearance
   ],
@@ -222,16 +222,16 @@ const Theme = {
   // choices fall back to buttonDefault: rounded, normal weight, raised, as written.
   buttonDefault: { shape: "rounded" , weight: "normal" , depth: "raised" , case: "normal" },
   buttonChoices: {
-    shape: { square: { "--app-btn-radius": "0" } , soft: { "--app-btn-radius": "0.375rem" } ,
+    shape: { square: { "--app-btn-radius": "0" } , soft: { "--app-btn-radius": "0.375rem" },
       rounded: { "--app-btn-radius": "0.75rem" } , pill: { "--app-btn-radius": "50rem" } },
     weight: { normal: { "--app-btn-weight": "400" } , medium: { "--app-btn-weight": "500" } , bold: { "--app-btn-weight": "700" } },
     depth: {
       flat: { "--app-btn-shadow": "0 0 0 transparent" , "--app-btn-image": "none" },
       raised: { "--app-btn-shadow": "0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.14)" , "--app-btn-image": "none" },
-      glossy: { "--app-btn-shadow": "inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 3px rgba(0, 0, 0, 0.25)" ,
+      glossy: { "--app-btn-shadow": "inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 3px rgba(0, 0, 0, 0.25)",
         "--app-btn-image": "linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.08))" },
     },
-    case: { normal: { "--app-btn-transform": "none" , "--app-btn-spacing": "normal" } ,
+    case: { normal: { "--app-btn-transform": "none" , "--app-btn-spacing": "normal" },
       upper: { "--app-btn-transform": "uppercase" , "--app-btn-spacing": "0.06em" } },
   },
 
@@ -482,7 +482,7 @@ const Theme = {
 
   // Which built-in themes a list saved now has seen: the highest since.
   builtInsSeen() {
-    return Math.max( 0 , ...this.builtIn.map( ( theme ) => theme.since || 0 ) ,
+    return Math.max( 0 , ...this.builtIn.map( ( theme ) => theme.since || 0 ),
       ...this.builtInChanges.map( ( change ) => change.since ) );
   },
 

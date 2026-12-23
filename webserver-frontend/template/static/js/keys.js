@@ -384,7 +384,7 @@ const Keys = {
       // createElement + textContent throughout: a key's name is free text its
       // owner typed. See the note at the top of dom.js.
       body.appendChild( Dom.el( "tr" , { children: [
-        Keys.nameCell( key , ( id , name , expect ) => Api.renameKey( id , name , expect ) ,
+        Keys.nameCell( key , ( id , name , expect ) => Api.renameKey( id , name , expect ),
           async () => { if ( App.inInstanceAdmin() ) await Keys.refreshAll(); } ),
         Dom.el( "td" , { text: key.role } ),
         Keys.statusCell( key ),

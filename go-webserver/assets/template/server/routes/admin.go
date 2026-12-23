@@ -644,8 +644,11 @@ func ( refused *refusal ) Send( c fiber.Ctx ) ( err error ) {
 	return
 }
 
-func ( refused *refusal ) Refused() ( status int , message string ) {
-	status , message = refused.status , refused.message
+func ( refused *refusal ) Refused() ( status int , body fiber.Map ) {
+	status , body = refused.status , apidoc.ErrorBody( refused.status , refused.message , refused.code )
+	for name , value := range refused.extra {
+		body[ name ] = value
+	}
 	return
 }
 
@@ -660,11 +663,8 @@ func ( refused *refusal ) send( c fiber.Ctx ) ( err error ) {
 	if refused.status == fiber.StatusServiceUnavailable && len( c.Response().Header.Peek( fiber.HeaderRetryAfter ) ) == 0 {
 		c.Set( fiber.HeaderRetryAfter , unavailableRetrySeconds )
 	}
-	body := apidoc.ErrorBody( refused.status , refused.message , refused.code )
-	for name , value := range refused.extra {
-		body[ name ] = value
-	}
-	err = c.Status( refused.status ).JSON( body )
+	status , body := refused.Refused()
+	err = c.Status( status ).JSON( body )
 	return
 }
 

@@ -12,7 +12,7 @@
 use bytes::Bytes;
 
 use crate::assets::Reply;
-use crate::language::{Language, fill};
+use crate::language::{ Language , fill };
 
 const TEMPLATE: &str = r#"<!doctype html>
 <html lang="en">
@@ -42,7 +42,7 @@ const TEMPLATE: &str = r#"<!doctype html>
 "#;
 
 /// The `error_page` group a status uses.
-pub fn section(status: u16) -> &'static str {
+pub fn section( status: u16 ) -> &'static str {
     match status {
         404 => "not_found",
         405 => "method_not_allowed",
@@ -57,75 +57,75 @@ pub fn section(status: u16) -> &'static str {
 
 /// The page for a status. `reference` is the request id, shown on a 5xx so a
 /// person has something to quote; `None` leaves the line out.
-pub fn render(language: &Language, status: u16, reference: Option<&str>) -> String {
-    let name = section(status);
-    let title = language.get(&format!("error_page.{name}_title"));
-    let reference_line = match reference.filter(|reference| !reference.is_empty() && status >= 500)
+pub fn render( language: &Language , status: u16 , reference: Option<&str> ) -> String {
+    let name = section( status );
+    let title = language.get( &format!( "error_page.{name}_title" ) );
+    let reference_line = match reference.filter( |reference| !reference.is_empty() && status >= 500 )
     {
-        Some(reference) => {
-            let text = fill(language.get("error_page.reference"), &[("reference", reference)]);
-            format!("\n    <p class=\"small text-body-secondary\">{}</p>", escape(&text))
+        Some( reference ) => {
+            let text = fill( language.get( "error_page.reference" ) , &[ ( "reference" , reference ) ] );
+            format!( "\n    <p class=\"small text-body-secondary\">{}</p>" , escape( &text ) )
         }
         None => String::new(),
     };
     // One pass, so text that holds a marker is not replaced again.
     let values = [
-        ("%TAB%", escape(&tab(language, title))),
-        ("%TITLE%", escape(title)),
-        ("%MESSAGE%", escape(language.get(&format!("error_page.{name}_message")))),
-        ("%REFERENCE%", reference_line),
-        ("%HOME%", escape(language.get("error_page.home"))),
+        ( "%TAB%" , escape( &tab( language , title ) ) ),
+        ( "%TITLE%" , escape( title ) ),
+        ( "%MESSAGE%" , escape( language.get( &format!( "error_page.{name}_message" ) ) ) ),
+        ( "%REFERENCE%" , reference_line ),
+        ( "%HOME%" , escape( language.get( "error_page.home" ) ) ),
     ];
-    let mut out = String::with_capacity(TEMPLATE.len() + 256);
+    let mut out = String::with_capacity( TEMPLATE.len() + 256 );
     let mut rest = TEMPLATE;
-    'next: while let Some(at) = rest.find('%') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        for (marker, value) in &values {
-            if let Some(after) = rest.strip_prefix(marker) {
-                out.push_str(value);
+    'next: while let Some( at ) = rest.find( '%' ) {
+        out.push_str( &rest[ ..at ] );
+        rest = &rest[ at.. ];
+        for ( marker , value ) in &values {
+            if let Some( after ) = rest.strip_prefix( marker ) {
+                out.push_str( value );
                 rest = after;
                 continue 'next;
             }
         }
-        out.push('%');
-        rest = &rest[1..];
+        out.push( '%' );
+        rest = &rest[ 1.. ];
     }
-    out.push_str(rest);
+    out.push_str( rest );
     out
 }
 
 /// The browser tab's text: the page and the app, as every screen names itself
 /// (`nav.page_title`).
-fn tab(language: &Language, title: &str) -> String {
-    let format = language.get("nav.page_title");
-    if !format.contains("{screen}") {
+fn tab( language: &Language , title: &str ) -> String {
+    let format = language.get( "nav.page_title" );
+    if !format.contains( "{screen}" ) {
         return title.to_string();
     }
-    fill(format, &[("screen", title), ("app", language.get("app.title"))])
+    fill( format , &[ ( "screen" , title ) , ( "app" , language.get( "app.title" ) ) ] )
 }
 
 /// The answer: never cached, since the same address may work next time.
-pub fn reply(language: &Language, status: u16, reference: Option<&str>) -> Reply {
+pub fn reply( language: &Language , status: u16 , reference: Option<&str> ) -> Reply {
     Reply {
         status,
         headers: vec![
-            ("Content-Type", "text/html; charset=utf-8".to_string()),
-            ("Cache-Control", "no-store".to_string()),
+            ( "Content-Type" , "text/html; charset=utf-8".to_string() ),
+            ( "Cache-Control" , "no-store".to_string() ),
         ],
-        body: Bytes::from(render(language, status, reference)),
+        body: Bytes::from( render( language , status , reference ) ),
     }
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
+fn escape( text: &str ) -> String {
+    text.replace( '&' , "&amp;" )
+        .replace( '<' , "&lt;" )
+        .replace( '>' , "&gt;" )
+        .replace( '"' , "&quot;" )
+        .replace( '\'' , "&#39;" )
 }
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests {
     use super::*;
     use crate::language::Source;
@@ -160,53 +160,53 @@ error_page:
 
     #[test]
     fn each_status_has_its_own_words() {
-        for (status, title) in [
-            (404, "Page not found"),
-            (405, "Not possible"),
-            (429, "Too many"),
-            (500, "Went wrong"),
-            (502, "Went wrong"),
-            (418, "That did not work"),
-            (400, "That did not work"),
+        for ( status , title ) in [
+            ( 404 , "Page not found" ),
+            ( 405 , "Not possible" ),
+            ( 429 , "Too many" ),
+            ( 500 , "Went wrong" ),
+            ( 502 , "Went wrong" ),
+            ( 418 , "That did not work" ),
+            ( 400 , "That did not work" ),
         ] {
-            let page = render(&language(), status, None);
-            assert!(page.contains(&format!("<h1 class=\"h3\">{title}</h1>")), "{status}");
+            let page = render( &language() , status , None );
+            assert!( page.contains( &format!( "<h1 class=\"h3\">{title}</h1>" ) ) , "{status}" );
         }
     }
 
     // >>> feature:maintenance
     #[test]
     fn a_503_is_the_maintenance_page() {
-        assert!(render(&language(), 503, None).contains("Back soon."));
+        assert!( render( &language() , 503 , None ).contains( "Back soon." ) );
     }
     // <<< feature:maintenance
 
     #[test]
     fn the_tab_names_the_page_and_the_app() {
-        let page = render(&language(), 404, None);
-        assert!(page.contains("<title>Page not found - My &lt;App&gt;</title>"));
+        let page = render( &language() , 404 , None );
+        assert!( page.contains( "<title>Page not found - My &lt;App&gt;</title>" ) );
     }
 
     #[test]
     fn a_5xx_shows_the_reference_and_a_4xx_does_not() {
-        let page = render(&language(), 500, Some("0123456789abcdef"));
-        assert!(page.contains("Reference: 0123456789abcdef"));
-        assert!(!render(&language(), 404, Some("0123456789abcdef")).contains("Reference"));
-        assert!(!render(&language(), 500, None).contains("Reference"));
+        let page = render( &language() , 500 , Some( "0123456789abcdef" ) );
+        assert!( page.contains( "Reference: 0123456789abcdef" ) );
+        assert!( !render( &language() , 404 , Some( "0123456789abcdef" ) ).contains( "Reference" ) );
+        assert!( !render( &language() , 500 , None ).contains( "Reference" ) );
     }
 
     #[test]
     fn text_is_escaped_and_never_read_as_a_marker() {
-        let page = render(&language(), 500, Some("<b>%TITLE%</b>"));
-        assert!(page.contains("&lt;b&gt;%TITLE%&lt;/b&gt;"));
-        assert!(!page.contains("<b>"));
+        let page = render( &language() , 500 , Some( "<b>%TITLE%</b>" ) );
+        assert!( page.contains( "&lt;b&gt;%TITLE%&lt;/b&gt;" ) );
+        assert!( !page.contains( "<b>" ) );
     }
 
     #[test]
     fn the_page_links_only_what_the_app_serves_and_no_inline_code() {
-        let page = render(&language(), 404, None);
-        assert!(!page.contains("<style") && !page.contains("style=\""));
-        assert_eq!(page.matches("<script").count(), 2);
+        let page = render( &language() , 404 , None );
+        assert!( !page.contains( "<style" ) && !page.contains( "style=\"" ) );
+        assert_eq!( page.matches( "<script" ).count() , 2 );
         for link in [
             "/js/brand.js",
             "/js/theme.js",
@@ -214,26 +214,26 @@ error_page:
             "/css/style.css",
             "/icon.svg",
         ] {
-            assert!(page.contains(link), "{link}");
+            assert!( page.contains( link ) , "{link}" );
         }
     }
 
     #[test]
     fn the_answer_is_never_cached() {
-        let answer = reply(&language(), 404, None);
-        assert_eq!(answer.status, 404);
-        assert_eq!(answer.header("Cache-Control"), Some("no-store"));
-        assert_eq!(answer.header("Content-Type"), Some("text/html; charset=utf-8"));
+        let answer = reply( &language() , 404 , None );
+        assert_eq!( answer.status , 404 );
+        assert_eq!( answer.header( "Cache-Control" ) , Some( "no-store" ) );
+        assert_eq!( answer.header( "Content-Type" ) , Some( "text/html; charset=utf-8" ) );
     }
 
     #[test]
     fn the_shipped_language_file_has_every_word_the_page_needs() {
-        let text = include_str!("../config/language.yaml");
-        let language = Language::parse(text, Source::Embedded).unwrap();
-        for status in [404, 405, 429, 500, 503, 418] {
-            let page = render(&language, status, Some("abc"));
-            assert!(!page.contains("<h1 class=\"h3\"></h1>"), "{status}");
-            assert!(!page.contains("<p class=\"text-body-secondary\"></p>"), "{status}");
+        let text = include_str!( "../config/language.yaml" );
+        let language = Language::parse( text , Source::Embedded ).unwrap();
+        for status in [ 404 , 405 , 429 , 500 , 503 , 418 ] {
+            let page = render( &language , status , Some( "abc" ) );
+            assert!( !page.contains( "<h1 class=\"h3\"></h1>" ) , "{status}" );
+            assert!( !page.contains( "<p class=\"text-body-secondary\"></p>" ) , "{status}" );
         }
     }
 }

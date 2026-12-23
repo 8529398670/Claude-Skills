@@ -44,15 +44,15 @@ func useDefaults( t *testing.T ) {
 	// about the features themselves, so they run on the template's choice
 	// whatever that was.
 	pinned , _ , err := config.EditChanges( defaults , map[string]any{
-		"auth.api_keys": true , // feature:api_keys
-		"auth.invite_links": true , // feature:invite_links
-		"auth.two_factor": true , // feature:two_factor
-		"auth.passwords": false , // feature:passwords
-		"server.mcp": true , // feature:mcp
-		"files.enabled": true , // feature:files
-		"webhooks.enabled": true , // feature:webhooks
-		"metrics.enabled": false , // feature:metrics
-		"backups.enabled": false , // feature:backups
+		"auth.api_keys": true, // feature:api_keys
+		"auth.invite_links": true, // feature:invite_links
+		"auth.two_factor": true, // feature:two_factor
+		"auth.passwords": false, // feature:passwords
+		"server.mcp": true, // feature:mcp
+		"files.enabled": true, // feature:files
+		"webhooks.enabled": true, // feature:webhooks
+		"metrics.enabled": false, // feature:metrics
+		"backups.enabled": false, // feature:backups
 	} , "defaults.yaml" , false )
 	if err != nil { t.Fatal( err ) }
 	config.UseEmbedded( pinned , header )

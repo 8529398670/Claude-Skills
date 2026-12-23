@@ -17,8 +17,8 @@ import (
 // backdate moves a deletion to just past the restore window.
 func backdate( t *testing.T , store *db.Store , bucket string , id string , item any ) {
 	t.Helper()
-	err := store.UpdateValue( bucket , []byte( id ) ,
-		func() any { return item } ,
+	err := store.UpdateValue( bucket , []byte( id ),
+		func() any { return item },
 		func( value any ) ( mutate_err error ) {
 			past := time.Now().UTC().Add( -RestoreWindow - time.Second )
 			switch record := value.( type ) {

@@ -66,8 +66,8 @@ func DeleteIPName( store *db.Store , target string ) ( err error ) {
 // ListIPNames is every name, by what it is called.
 func ListIPNames( store *db.Store ) ( names []*IPName , err error ) {
 	names = []*IPName{}
-	err = store.ForEach( db.BucketIPNames ,
-		func() any { return &IPName{} } ,
+	err = store.ForEach( db.BucketIPNames,
+		func() any { return &IPName{} },
 		func( key []byte , item any ) bool {
 			names = append( names , item.( *IPName ) )
 			return true

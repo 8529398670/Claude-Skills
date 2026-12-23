@@ -16,13 +16,14 @@ server/config/secret.go is the same logic for the Go template.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from dataclasses import dataclass
 from datetime import datetime , timezone
 from pathlib import Path
 
-from app.core import config
+from app.core import config , encryption
 from app.core.config import ConfigError , check_secret_key
 from app.core.layout import in_container
 
@@ -114,14 +115,45 @@ def rotation_pending( app_dir: Path ) -> bool:
     return ( rotation_dir( app_dir ) / ROTATION_MARKER ).is_file()
 
 
-def mark_rotation( app_dir: Path ) -> None:
+def pending_fingerprint( app_dir: Path ) -> str:
+    """The fingerprint of the key a pending rotation moves to, so that only
+    that rotation is ever carried on. Empty when the marker does not say, as
+    one written before markers held anything does not."""
+    try:
+        mark = json.loads( ( rotation_dir( app_dir ) / ROTATION_MARKER ).read_text( encoding="utf-8" ) )
+    except ( OSError , ValueError ):
+        return ""
+    found = mark.get( "new_fingerprint" ) if isinstance( mark , dict ) else None
+    return found if isinstance( found , str ) else ""
+
+
+def waits_for_its_key( app_dir: Path , config_path: Path ) -> bool:
+    """True for a pending rotation whose new key is nowhere to be found:
+    whoever started it holds the key (rotate-key --new-key-file) and has not
+    put it in secret.key yet. Clearing the marker then would leave data on one
+    key and secret.key on another."""
+    secret_path = secret_path_for( config_path )
+    wanted = pending_fingerprint( app_dir )
+    if not wanted or secret_path.with_name( secret_path.name + SECRET_NEXT_SUFFIX ).is_file():
+        return False
+    try:
+        return encryption.key_fingerprint( read_secret( secret_path ) ) != wanted
+    except ConfigError:
+        return False
+
+
+def mark_rotation( app_dir: Path , old_key: str , new_key: str ) -> None:
     """The point of no return. Everything staged must already be on disk,
-    which is why the folder is synced before and after."""
+    which is why the folder is synced before and after. The marker holds the
+    fingerprints of the key the data moves from and the one it moves to."""
     directory = rotation_dir( app_dir )
     sync_dir( directory )
+    content = json.dumps( { "old_fingerprint": encryption.key_fingerprint( old_key ) , "new_fingerprint": encryption.key_fingerprint( new_key ) } )
     descriptor = os.open( directory / ROTATION_MARKER , os.O_WRONLY | os.O_CREAT | os.O_EXCL , 0o600 )
-    os.fsync( descriptor )
-    os.close( descriptor )
+    with os.fdopen( descriptor , "w" , encoding="utf-8" ) as marker:
+        marker.write( content )
+        marker.flush()
+        os.fsync( marker.fileno() )
     sync_dir( directory )
 
 

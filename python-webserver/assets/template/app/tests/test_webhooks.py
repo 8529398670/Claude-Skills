@@ -317,6 +317,20 @@ class PerDatabaseTests( unittest.TestCase ):
         self.assertEqual( counts() , { "a": 2 , "b": 1 , "control": 1 } )
         self.assertEqual( self.dispatcher.run()[ 0 ] , "nothing to send" , "sent twice" )
 
+    def test_a_failed_job_is_told_to_its_own_instance_alone( self ) -> None:
+        """job.failed goes to the instances the job failed in, and the
+        webhooks job never reports itself (spec JOB-4)."""
+        rows = [ self.manager.create( name ) for name in ( "a" , "b" ) ]
+        receivers = [ Receiver( self ) for _ in rows ]
+        for row , receiver in zip( rows , receivers ):
+            with self.manager.borrow( row.iid ) as store:
+                models.create_webhook( store , row.name , receiver.url , [ models.ALL_EVENTS ] , 1 )
+        self.dispatcher.job_failed( "purge" , [ rows[ 0 ].iid ] )
+        self.dispatcher.job_failed( webhooks.JOB_NAME , [ rows[ 1 ].iid ] )
+        self.dispatcher.job_failed( "backup" , [] )
+        self.dispatcher.run()
+        self.assertEqual( [ len( receiver.requests ) for receiver in receivers ] , [ 1 , 0 ] )
+
     def test_an_archived_instance_delivers_nothing( self ) -> None:
         iid = self.manager.create( "north" ).iid
         store , release = self.manager.acquire( iid )

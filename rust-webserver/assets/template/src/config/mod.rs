@@ -3,7 +3,7 @@
 //! the file the Settings screen and `config set` edit in place, and the
 //! `config` commands.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{ BTreeMap , BTreeSet };
 use std::sync::OnceLock;
 
 use crate::app_info;
@@ -18,16 +18,16 @@ pub mod settings; // feature:settings
 pub mod validate;
 pub mod yaml;
 
-pub use layout::{Layout, Location};
+pub use layout::{ Layout , Location };
 pub use live::Live;
-pub use schema::{KeyType, Schema};
+pub use schema::{ KeyType , Schema };
 
 /// True in the image: the layout is pinned (CFG-50) and a missing file or key
 /// is an error. The Dockerfile builds with `--features container`.
-pub const IN_CONTAINER: bool = cfg!(feature = "container");
+pub const IN_CONTAINER: bool = cfg!( feature = "container" );
 
-const DEFAULTS: &str = include_str!("../../config/defaults.yaml");
-const EXAMPLE_HEADER: &str = include_str!("../../config/example_header.yaml");
+const DEFAULTS: &str = include_str!( "../../config/defaults.yaml" );
+const EXAMPLE_HEADER: &str = include_str!( "../../config/example_header.yaml" );
 
 /// A template that has not been scaffolded still names itself with the
 /// placeholders; these stand in so it loads and its tests run in place.
@@ -36,128 +36,128 @@ const UNSCAFFOLDED_NAME: &str = "App";
 
 /// The project's machine name, always a usable one.
 pub fn slug() -> &'static str {
-    if app_info::SLUG.starts_with("{{") { UNSCAFFOLDED_SLUG } else { app_info::SLUG }
+    if app_info::SLUG.starts_with( "{{" ) { UNSCAFFOLDED_SLUG } else { app_info::SLUG }
 }
 
 /// The project's display name, always a usable one.
 pub fn name() -> &'static str {
-    if app_info::NAME.starts_with("{{") { UNSCAFFOLDED_NAME } else { app_info::NAME }
+    if app_info::NAME.starts_with( "{{" ) { UNSCAFFOLDED_NAME } else { app_info::NAME }
 }
 
-fn fill_placeholders(text: &str) -> String {
-    text.replace("{{PROJECT_SLUG}}", slug()).replace("{{PROJECT_NAME}}", name())
+fn fill_placeholders( text: &str ) -> String {
+    text.replace( "{{PROJECT_SLUG}}" , slug() ).replace( "{{PROJECT_NAME}}" , name() )
 }
 
 /// `config/defaults.yaml`, embedded, with the project's name filled in.
 pub fn defaults_text() -> &'static str {
     static TEXT: OnceLock<String> = OnceLock::new();
-    TEXT.get_or_init(|| fill_placeholders(DEFAULTS))
+    TEXT.get_or_init( || fill_placeholders( DEFAULTS ) )
 }
 
 /// What `config example` writes: the header and `defaults.yaml`, joined.
 pub fn example_text() -> String {
-    format!("{}{}", fill_placeholders(EXAMPLE_HEADER), defaults_text())
+    format!( "{}{}" , fill_placeholders( EXAMPLE_HEADER ) , defaults_text() )
 }
 
 /// One setting's value.
-#[derive(Debug, Clone, PartialEq)]
+#[derive( Debug , Clone , PartialEq )]
 pub enum SettingValue {
-    Bool(bool),
-    Int(i64),
-    Text(String),
-    List(Vec<String>),
+    Bool( bool ),
+    Int( i64 ),
+    Text( String ),
+    List( Vec<String> ),
 }
 
 impl SettingValue {
-    pub fn kind(&self) -> KeyType {
+    pub fn kind( &self ) -> KeyType {
         match self {
-            SettingValue::Bool(_) => KeyType::Bool,
-            SettingValue::Int(_) => KeyType::Int,
-            SettingValue::Text(_) => KeyType::Text,
-            SettingValue::List(_) => KeyType::List,
+            SettingValue::Bool( _ ) => KeyType::Bool,
+            SettingValue::Int( _ ) => KeyType::Int,
+            SettingValue::Text( _ ) => KeyType::Text,
+            SettingValue::List( _ ) => KeyType::List,
         }
     }
 
-    pub fn to_json(&self) -> serde_json::Value {
+    pub fn to_json( &self ) -> serde_json::Value {
         match self {
-            SettingValue::Bool(value) => (*value).into(),
-            SettingValue::Int(value) => (*value).into(),
-            SettingValue::Text(value) => value.as_str().into(),
-            SettingValue::List(values) => values.clone().into(),
+            SettingValue::Bool( value ) => ( *value ).into(),
+            SettingValue::Int( value ) => ( *value ).into(),
+            SettingValue::Text( value ) => value.as_str().into(),
+            SettingValue::List( values ) => values.clone().into(),
         }
     }
 
     /// The text a script reads: lists are space separated.
-    pub fn to_plain(&self) -> String {
+    pub fn to_plain( &self ) -> String {
         match self {
-            SettingValue::Bool(value) => value.to_string(),
-            SettingValue::Int(value) => value.to_string(),
-            SettingValue::Text(value) => value.clone(),
-            SettingValue::List(values) => values.join(" "),
+            SettingValue::Bool( value ) => value.to_string(),
+            SettingValue::Int( value ) => value.to_string(),
+            SettingValue::Text( value ) => value.clone(),
+            SettingValue::List( values ) => values.join( " " ),
         }
     }
 }
 
 /// Every key's value, by `section.key`.
-pub type Values = BTreeMap<String, SettingValue>;
+pub type Values = BTreeMap<String , SettingValue>;
 
 /// A Rust type a key can have.
 pub trait Setting: Sized {
-    #[cfg_attr(not(test), allow(dead_code))] // read by Config::KEYS, which tests use
+    #[cfg_attr( not( test ) , allow( dead_code ) )] // read by Config::KEYS, which tests use
     const KIND: KeyType;
-    fn from_value(value: &SettingValue) -> Option<Self>;
-    fn to_value(&self) -> SettingValue;
+    fn from_value( value: &SettingValue ) -> Option<Self>;
+    fn to_value( &self ) -> SettingValue;
 }
 
 impl Setting for bool {
     const KIND: KeyType = KeyType::Bool;
-    fn from_value(value: &SettingValue) -> Option<bool> {
+    fn from_value( value: &SettingValue ) -> Option<bool> {
         match value {
-            SettingValue::Bool(inner) => Some(*inner),
+            SettingValue::Bool( inner ) => Some( *inner ),
             _ => None,
         }
     }
-    fn to_value(&self) -> SettingValue {
-        SettingValue::Bool(*self)
+    fn to_value( &self ) -> SettingValue {
+        SettingValue::Bool( *self )
     }
 }
 
 impl Setting for i64 {
     const KIND: KeyType = KeyType::Int;
-    fn from_value(value: &SettingValue) -> Option<i64> {
+    fn from_value( value: &SettingValue ) -> Option<i64> {
         match value {
-            SettingValue::Int(inner) => Some(*inner),
+            SettingValue::Int( inner ) => Some( *inner ),
             _ => None,
         }
     }
-    fn to_value(&self) -> SettingValue {
-        SettingValue::Int(*self)
+    fn to_value( &self ) -> SettingValue {
+        SettingValue::Int( *self )
     }
 }
 
 impl Setting for String {
     const KIND: KeyType = KeyType::Text;
-    fn from_value(value: &SettingValue) -> Option<String> {
+    fn from_value( value: &SettingValue ) -> Option<String> {
         match value {
-            SettingValue::Text(inner) => Some(inner.clone()),
+            SettingValue::Text( inner ) => Some( inner.clone() ),
             _ => None,
         }
     }
-    fn to_value(&self) -> SettingValue {
-        SettingValue::Text(self.clone())
+    fn to_value( &self ) -> SettingValue {
+        SettingValue::Text( self.clone() )
     }
 }
 
 impl Setting for Vec<String> {
     const KIND: KeyType = KeyType::List;
-    fn from_value(value: &SettingValue) -> Option<Vec<String>> {
+    fn from_value( value: &SettingValue ) -> Option<Vec<String>> {
         match value {
-            SettingValue::List(inner) => Some(inner.clone()),
+            SettingValue::List( inner ) => Some( inner.clone() ),
             _ => None,
         }
     }
-    fn to_value(&self) -> SettingValue {
-        SettingValue::List(self.clone())
+    fn to_value( &self ) -> SettingValue {
+        SettingValue::List( self.clone() )
     }
 }
 
@@ -165,53 +165,53 @@ impl Setting for Vec<String> {
 /// `defaults.yaml`. Defaults are not here (CFG-3): `from_values` reads them
 /// from the file, and a test compares `KEYS` with that file both ways.
 macro_rules! settings {
-    ($( $section:ident : $Struct:ident { $( $key:ident : $ty:ty ),* $(,)? } )*) => {
+    ( $( $section:ident : $Struct:ident { $( $key:ident : $ty:ty ) , * $( , )? } )* ) => {
         $(
-            #[derive(Debug, Clone, PartialEq)]
+            #[derive( Debug , Clone , PartialEq )]
             pub struct $Struct {
-                $( pub $key: $ty, )*
+                $( pub $key: $ty , )*
             }
         )*
 
         /// Every setting, typed.
-        #[derive(Debug, Clone, PartialEq)]
+        #[derive( Debug , Clone , PartialEq )]
         pub struct Config {
-            $( pub $section: $Struct, )*
+            $( pub $section: $Struct , )*
         }
 
         impl Config {
             /// The path and type of every key this build knows.
-            #[cfg(test)]
-            pub const KEYS: &'static [(&'static str, KeyType)] = &[
+            #[cfg( test )]
+            pub const KEYS: &'static [ ( &'static str , KeyType ) ] = &[
                 $( $( (
-                    concat!(stringify!($section), ".", stringify!($key)),
+                    concat!( stringify!( $section ) , "." , stringify!( $key ) ),
                     <$ty as Setting>::KIND,
-                ), )* )*
+                ) , )* )*
             ];
 
             /// Builds the configuration from a full set of values.
-            pub fn from_values(values: &Values) -> Result<Config, String> {
-                Ok(Config {
+            pub fn from_values( values: &Values ) -> Result<Config , String> {
+                Ok( Config {
                     $( $section: $Struct {
                         $( $key: {
-                            let path = concat!(stringify!($section), ".", stringify!($key));
+                            let path = concat!( stringify!( $section ) , "." , stringify!( $key ) );
                             let value = values
-                                .get(path)
-                                .ok_or_else(|| format!("{path} is missing from defaults.yaml"))?;
-                            <$ty as Setting>::from_value(value)
-                                .ok_or_else(|| format!("{path} has the wrong type"))?
-                        }, )*
-                    }, )*
-                })
+                                .get( path )
+                                .ok_or_else( || format!( "{path} is missing from defaults.yaml" ) )?;
+                            <$ty as Setting>::from_value( value )
+                                .ok_or_else( || format!( "{path} has the wrong type" ) )?
+                        } , )*
+                    } , )*
+                } )
             }
 
             /// Every key's value, by `section.key`.
-            pub fn to_values(&self) -> Values {
+            pub fn to_values( &self ) -> Values {
                 let mut values = Values::new();
                 $( $(
                     values.insert(
-                        concat!(stringify!($section), ".", stringify!($key)).to_string(),
-                        Setting::to_value(&self.$section.$key),
+                        concat!( stringify!( $section ) , "." , stringify!( $key ) ).to_string(),
+                        Setting::to_value( &self.$section.$key ),
                     );
                 )* )*
                 values
@@ -337,20 +337,26 @@ settings! {
 
 /// The defaults of every key, from `defaults.yaml`.
 pub fn default_values() -> Values {
-    Schema::embedded().keys().map(|key| (key.path.clone(), key.default.clone())).collect()
+    Schema::embedded().keys().map( |key| ( key.path.clone() , key.default.clone() ) ).collect()
 }
 
 impl Config {
     /// The configuration `defaults.yaml` alone gives.
     pub fn defaults() -> Config {
-        let config = Config::from_values(&default_values())
-            .expect("every key of defaults.yaml is a key the code knows (CFG-3)");
-        pinned(config)
+        let config = Config::from_values( &default_values() )
+            .expect( "every key of defaults.yaml is a key the code knows (CFG-3)" );
+        pinned( config )
     }
 }
 
+/// The port in `defaults.yaml`. The scaffolder gives each project its own.
+#[cfg( test )]
+fn default_port() -> i64 {
+    Config::defaults().server.port
+}
+
 /// What the image pins overrides the file (CFG-50).
-fn pinned(mut config: Config) -> Config {
+fn pinned( mut config: Config ) -> Config {
     if IN_CONTAINER {
         config.server.host = "0.0.0.0".into();
         config.server.app_dir = layout::CONTAINER_DATA.into();
@@ -359,7 +365,7 @@ fn pinned(mut config: Config) -> Config {
 }
 
 /// A file read, decoded and valid.
-#[derive(Debug, Clone)]
+#[derive( Debug , Clone )]
 pub struct Decoded {
     /// What the file holds over the defaults, before the image's pins.
     pub values: Values,
@@ -370,69 +376,69 @@ pub struct Decoded {
 
 /// Decodes `text` strictly over the defaults, then validates it (CFG-7 to
 /// CFG-10). Every problem is reported, each beginning with its key.
-pub fn decode(text: &str) -> Result<Decoded, Vec<String>> {
+pub fn decode( text: &str ) -> Result<Decoded , Vec<String>> {
     let schema = Schema::embedded();
-    let tree = yaml::parse(text).map_err(|err| vec![err.to_string()])?;
+    let tree = yaml::parse( text ).map_err( |err| vec![ err.to_string() ] )?;
     let mut values = default_values();
     let mut in_file = BTreeSet::new();
     let mut problems = Vec::new();
 
     match &tree.kind {
         yaml::Kind::Null => {}
-        yaml::Kind::Map { entries, .. } => {
+        yaml::Kind::Map { entries , .. } => {
             for section in entries {
-                let Some(known) = schema.section(&section.key) else {
-                    problems.push(format!(
+                let Some( known ) = schema.section( &section.key ) else {
+                    problems.push( format!(
                         "{}: unknown section (line {})",
-                        section.key, section.key_start.line
-                    ));
+                        section.key , section.key_start.line
+                    ) );
                     continue;
                 };
                 let keys = match &section.value.kind {
                     yaml::Kind::Null => continue,
-                    yaml::Kind::Map { entries, .. } => entries,
+                    yaml::Kind::Map { entries , .. } => entries,
                     _ => {
-                        problems.push(format!(
+                        problems.push( format!(
                             "{}: expected a mapping of keys, found {} (line {})",
                             section.key,
                             section.value.describe(),
                             section.key_start.line
-                        ));
+                        ) );
                         continue;
                     }
                 };
                 for entry in keys {
-                    let path = format!("{}.{}", section.key, entry.key);
-                    let Some(key) = known.keys.iter().find(|key| key.name == entry.key) else {
+                    let path = format!( "{}.{}" , section.key , entry.key );
+                    let Some( key ) = known.keys.iter().find( |key| key.name == entry.key ) else {
                         problems
-                            .push(format!("{path}: unknown key (line {})", entry.key_start.line));
+                            .push( format!( "{path}: unknown key (line {})" , entry.key_start.line ) );
                         continue;
                     };
-                    match schema::decode_value(&path, &entry.value, key.kind) {
-                        Ok(Some(value)) => {
-                            values.insert(path.clone(), value);
-                            in_file.insert(path);
+                    match schema::decode_value( &path , &entry.value , key.kind ) {
+                        Ok( Some( value ) ) => {
+                            values.insert( path.clone() , value );
+                            in_file.insert( path );
                         }
-                        Ok(None) => {}
-                        Err(problem) => problems.push(problem),
+                        Ok( None ) => {}
+                        Err( problem ) => problems.push( problem ),
                     }
                 }
             }
         }
-        _ => problems.push("the file must hold sections of keys, like server: and port:".into()),
+        _ => problems.push( "the file must hold sections of keys, like server: and port:".into() ),
     }
     if !problems.is_empty() {
-        return Err(problems);
+        return Err( problems );
     }
-    let config = match Config::from_values(&values) {
-        Ok(config) => config,
-        Err(problem) => return Err(vec![problem]),
+    let config = match Config::from_values( &values ) {
+        Ok( config ) => config,
+        Err( problem ) => return Err( vec![ problem ] ),
     };
-    let problems = validate::problems(&config);
+    let problems = validate::problems( &config );
     if !problems.is_empty() {
-        return Err(problems);
+        return Err( problems );
     }
-    Ok(Decoded { values, config: pinned(config), in_file })
+    Ok( Decoded { values , config: pinned( config ) , in_file } )
 }
 
 /// What the server starts with.
@@ -449,9 +455,9 @@ pub struct Started {
 /// and build the holder. The caller then owns the 2-second watcher
 /// (`Live::check`).
 pub fn start(
-    finish_rotation: impl FnOnce(&Layout) -> crate::errors::Result<()>,
+    finish_rotation: impl FnOnce( &Layout ) -> crate::errors::Result<()>,
 ) -> crate::errors::Result<Started> {
-    use anyhow::{Context, bail};
+    use anyhow::{ Context , bail };
 
     let location = layout::locate();
     if !location.exists {
@@ -461,18 +467,18 @@ pub fn start(
                 location.config_file.display()
             );
         }
-        layout::create_config(&location)?;
+        layout::create_config( &location )?;
     }
-    let text = std::fs::read_to_string(&location.config_file)
-        .with_context(|| format!("reading {}", location.config_file.display()))?;
-    let decoded = decode(&text).map_err(|problems| {
+    let text = std::fs::read_to_string( &location.config_file )
+        .with_context( || format!( "reading {}" , location.config_file.display() ) )?;
+    let decoded = decode( &text ).map_err( |problems| {
         anyhow::anyhow!(
             "{} is not valid:\n  {}",
             location.config_file.display(),
-            problems.join("\n  ")
+            problems.join( "\n  " )
         )
-    })?;
-    let layout = Layout::resolve(&location, &decoded.config);
+    } )?;
+    let layout = Layout::resolve( &location , &decoded.config );
     if layout.rotation_pending() {
         if IN_CONTAINER {
             bail!(
@@ -484,13 +490,13 @@ pub fn start(
     // Also clears staging that was never committed; the container's is cleared
     // by its next rotation.
     if !IN_CONTAINER && layout.rotate_dir().exists() {
-        finish_rotation(&layout)?;
+        finish_rotation( &layout )?;
     }
-    let key = secret::for_start(&location, &layout)?;
+    let key = secret::for_start( &location , &layout )?;
     layout.create_dirs()?;
-    let live = Live::new(&location, text, decoded);
-    Ok(Started { location, layout, live, key })
+    let live = Live::new( &location , text , decoded );
+    Ok( Started { location , layout , live , key } )
 }
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests;

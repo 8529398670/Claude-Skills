@@ -36,6 +36,7 @@ import (
 	config "{{MODULE_PATH}}/server/config"
 	control "{{MODULE_PATH}}/server/control"
 	db "{{MODULE_PATH}}/server/db"
+	encryption "{{MODULE_PATH}}/server/encryption"
 	instances "{{MODULE_PATH}}/server/instances"
 	logs "{{MODULE_PATH}}/server/logs" // feature:logs
 	models "{{MODULE_PATH}}/server/models"
@@ -97,7 +98,7 @@ the server's configured default.
 
 A backup leaves secret.key out unless -include-key says otherwise, so keep a
 copy of the key apart from your backups. Without it a backup cannot be read.
-restore keeps what it replaces beside it, as app.db.before-restore-<time>. A
+restore keeps what it replaces beside it, as control.db.before-restore-<time>. A
 backup made under an older key needs -key-file, naming that key.
 
 rotate-key re-encrypts the database, two-factor secrets and the activity log,
@@ -368,7 +369,7 @@ func connect( cfg *config.Config , scope string ) ( back backend , err error ) {
 				advice = "If the server is running in another container, this one cannot see its socket: use `docker exec <name> /app/server manage ...` there, or stop it first."
 			}
 			err = fmt.Errorf(
-				"could not reach a running server on %s, and could not open the database directly: %w\n%s" ,
+				"could not reach a running server on %s, and could not open the database directly: %w\n%s",
 				cfg.ControlSocketPath , open_err , advice )
 			return
 		}
@@ -969,6 +970,17 @@ func commandRotateKey( cfg *config.Config , arguments []string ) ( err error ) {
 	// is what this command was probably run to do. Rotating again on top of
 	// it is not.
 	if cfg.RotationFinished {
+		if *new_key_file != "" {
+			key , read_err := config.ReadSecret( *new_key_file )
+			if read_err != nil {
+				err = read_err
+				return
+			}
+			if key != cfg.SecretKey {
+				err = fmt.Errorf( "that finished a rotation to another key (fingerprint %s); run this again to move to this one" , encryption.KeyFingerprint( cfg.SecretKey ) )
+				return
+			}
+		}
 		fmt.Println( "That finished the rotation that was cut short. Run this again to rotate once more." )
 		return
 	}
@@ -1246,16 +1258,16 @@ func commandListKeys( back backend , arguments []string ) ( err error ) {
 		return
 	}
 
-	fmt.Printf( "%-18s %-22s %-6s %-20s %-8s %-16s %s\n" ,
+	fmt.Printf( "%-18s %-22s %-6s %-20s %-8s %-16s %s\n",
 		"KEY ID" , "NAME" , "ROLE" , "OWNER" , "STATUS" , "LAST USED" , "EXPIRES" )
 	for _ , key := range keys {
 		owner := key.DisplayName
 		if owner == "" {
 			owner = fmt.Sprintf( "#%d" , key.UserID )
 		}
-		fmt.Printf( "%-18s %-22s %-6s %-20s %-8s %-16s %s\n" ,
-			key.ID , key.Name , key.Role , owner , keyStatus( key ) ,
-			formatKeyTime( key.LastUsedAt , "never" ) ,
+		fmt.Printf( "%-18s %-22s %-6s %-20s %-8s %-16s %s\n",
+			key.ID , key.Name , key.Role , owner , keyStatus( key ),
+			formatKeyTime( key.LastUsedAt , "never" ),
 			formatKeyTime( key.ExpiresAt , "never" ) )
 	}
 	return
@@ -1298,8 +1310,8 @@ func commandCreateKey( back backend , cfg *config.Config , arguments []string ) 
 	if err != nil { return }
 
 	expires := formatKeyTime( key.ExpiresAt , "never" )
-	bootstrap.PrintAPIKey( cfg ,
-		fmt.Sprintf( "%s-scoped %q for #%d %q" , key.Role , key.Name , key.UserID , key.DisplayName ) ,
+	bootstrap.PrintAPIKey( cfg,
+		fmt.Sprintf( "%s-scoped %q for #%d %q" , key.Role , key.Name , key.UserID , key.DisplayName ),
 		key.Credential , expires )
 	return
 }
@@ -1320,8 +1332,8 @@ func commandPortalConnect( back backend , cfg *config.Config , arguments []strin
 	}
 	key , err := back.PortalConnect( *name , *days )
 	if err != nil { return }
-	bootstrap.PrintAPIKey( cfg ,
-		fmt.Sprintf( "ProjectPortal's admin key %q for #%d %q -- paste it into ProjectPortal: Catalog, this app, Admin key" , key.Name , key.UserID , key.DisplayName ) ,
+	bootstrap.PrintAPIKey( cfg,
+		fmt.Sprintf( "ProjectPortal's admin key %q for #%d %q -- paste it into ProjectPortal: Catalog, this app, Admin key" , key.Name , key.UserID , key.DisplayName ),
 		key.Credential , formatKeyTime( key.ExpiresAt , "never" ) )
 	return
 }
@@ -1344,7 +1356,7 @@ func commandCreateInvite( back backend , cfg *config.Config , arguments []string
 	if cfg.InviteLinksEnabled == false {
 		fmt.Println( "note: auth.invite_links is off, so this link answers 404 until it is switched on" )
 	}
-	bootstrap.PrintInviteLink( cfg , fmt.Sprintf( "%q, %d places" , link.Label , link.MaxUses ) ,
+	bootstrap.PrintInviteLink( cfg , fmt.Sprintf( "%q, %d places" , link.Label , link.MaxUses ),
 		link.Credential , link.ExpiresAt.Local().Format( "2006-01-02 15:04" ) )
 	return
 }

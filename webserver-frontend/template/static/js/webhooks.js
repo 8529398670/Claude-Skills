@@ -126,7 +126,7 @@ const Webhooks = {
       title: I18n.get( "webhooks.edit_heading" ).replace( "{name}" , () => hook.name ),
       fields: [
         { name: "url" , label: I18n.get( "webhooks.url_label" ) , type: "url" , maxLength: 2000 , value: hook.url , required: true , help: I18n.get( "webhooks.edit_url_help" ) },
-        { name: "events" , label: I18n.get( "webhooks.events_label" ) , type: "checks" , value: hook.events ,
+        { name: "events" , label: I18n.get( "webhooks.events_label" ) , type: "checks" , value: hook.events,
           options: [ everything ].concat( this.events.map( ( event ) => ( { value: event , label: event } ) ) ) },
       ],
       save: async ( values ) => {

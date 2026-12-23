@@ -308,8 +308,8 @@ func InviteMatches( store *db.Store , link *InviteLink , typed string ) ( matche
 // ListInviteLinks is every link, newest first, leaving out deleted ones.
 func ListInviteLinks( store *db.Store ) ( links []*InviteLink , err error ) {
 	links = []*InviteLink{}
-	err = store.ForEach( db.BucketInviteLinks ,
-		func() any { return &InviteLink{} } ,
+	err = store.ForEach( db.BucketInviteLinks,
+		func() any { return &InviteLink{} },
 		func( key []byte , item any ) bool {
 			if link := item.( *InviteLink ); link.Deleted() == false {
 				links = append( links , link )
@@ -331,8 +331,8 @@ func GetInviteLink( store *db.Store , link_id string ) ( link *InviteLink , err 
 // RevokeInviteLink switches a link off. Nobody can join or sign back in
 // through it afterwards; the accounts it made keep their sessions.
 func RevokeInviteLink( store *db.Store , link_id string ) ( err error ) {
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			link := item.( *InviteLink )
 			if link.RevokedAt != nil { return }
@@ -347,8 +347,8 @@ func RevokeInviteLink( store *db.Store , link_id string ) ( err error ) {
 // transaction, every live invite link the given API key made.
 func revokeInviteLinksMintedByKeyTx( tx *db.Tx , key_id string ) ( switched_off int , err error ) {
 	minted := map[string]*InviteLink{}
-	err = tx.ForEach( db.BucketInviteLinks ,
-		func() any { return &InviteLink{} } ,
+	err = tx.ForEach( db.BucketInviteLinks,
+		func() any { return &InviteLink{} },
 		func( key []byte , item any ) bool {
 			link := item.( *InviteLink )
 			if link.MintedByKey == key_id && link.RevokedAt == nil { minted[ string( key ) ] = link }
@@ -370,8 +370,8 @@ func revokeInviteLinksMintedByKeyTx( tx *db.Tx , key_id string ) ( switched_off 
 // expect, when not nil, is the label the caller believes is stored, as in
 // RenameUser: a *RenameConflictError if it is not.
 func RenameInviteLink( store *db.Store , link_id string , label string , expect *string ) ( err error ) {
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			link := item.( *InviteLink )
 			if link.Deleted() {
@@ -401,8 +401,8 @@ func RenameInviteLink( store *db.Store , link_id string , label string , expect 
 // a link takes it over: revoking that key switches the link off, the same as
 // one it made.
 func SetInviteLinkLimits( store *db.Store , link_id string , max_uses int , ttl time.Duration , minted_by_key string ) ( link *InviteLink , err error ) {
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			stored := item.( *InviteLink )
 			if stored.Deleted() {
@@ -430,8 +430,8 @@ func SetInviteLinkLimits( store *db.Store , link_id string , max_uses int , ttl 
 // their rights. db.ErrNotFound when there is no such link or it is deleted.
 // A key that switches a link on takes it over, as in SetInviteLinkLimits.
 func SwitchOnInviteLink( store *db.Store , link_id string , minted_by_key string ) ( link *InviteLink , err error ) {
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			stored := item.( *InviteLink )
 			if stored.Deleted() {
@@ -456,8 +456,8 @@ func SwitchOnInviteLink( store *db.Store , link_id string , minted_by_key string
 // back for RestoreWindow. Switching one back on is SwitchOnInviteLink, and it
 // asks first.
 func DeleteInviteLink( store *db.Store , link_id string , actor_id uint64 ) ( err error ) {
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			if item.( *InviteLink ).markDeleted( actor_id ) == false {
 				mutate_err = db.ErrNotFound
@@ -474,8 +474,8 @@ func DeleteInviteLink( store *db.Store , link_id string , actor_id uint64 ) ( er
 func RestoreInviteLink( store *db.Store , link_id string , actor_id uint64 , actor_is_admin bool , minted_by_key string ) ( link *InviteLink , err error ) {
 	owner_id , err := OwnerID( store )
 	if err != nil { return }
-	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ) ,
-		func() any { return &InviteLink{} } ,
+	err = store.UpdateValue( db.BucketInviteLinks , []byte( link_id ),
+		func() any { return &InviteLink{} },
 		func( item any ) ( mutate_err error ) {
 			link = item.( *InviteLink )
 			mutate_err = link.unmarkDeleted( actor_id , actor_is_admin , owner_id )
@@ -493,8 +493,8 @@ func RestoreInviteLink( store *db.Store , link_id string , actor_id uint64 , act
 // LoadInviteLink, so this is only housekeeping.
 func PurgeDeadInviteLinks( store *db.Store ) ( removed int , err error ) {
 	cutoff := time.Now().UTC().Add( -inviteLinkRetention )
-	removed , err = store.DeleteWhere( db.BucketInviteLinks ,
-		func() any { return &InviteLink{} } ,
+	removed , err = store.DeleteWhere( db.BucketInviteLinks,
+		func() any { return &InviteLink{} },
 		func( key []byte , item any ) bool {
 			link := item.( *InviteLink )
 			if link.RevokedAt != nil && link.RevokedAt.Before( cutoff ) {

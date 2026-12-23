@@ -22,8 +22,8 @@ import (
 var buckets = []float64{ 0.005 , 0.01 , 0.025 , 0.05 , 0.1 , 0.25 , 0.5 , 1 , 2.5 , 5 , 10 }
 
 var knownMethods = map[ string ]bool{
-	"GET": true , "HEAD": true , "POST": true , "PUT": true ,
-	"PATCH": true , "DELETE": true , "OPTIONS": true ,
+	"GET": true , "HEAD": true , "POST": true , "PUT": true,
+	"PATCH": true , "DELETE": true , "OPTIONS": true,
 }
 
 type requestKey struct {

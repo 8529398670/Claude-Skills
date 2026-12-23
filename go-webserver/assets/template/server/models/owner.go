@@ -231,8 +231,8 @@ func EnsureOwner( store *db.Store ) ( owner_id uint64 , err error ) {
 	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
 		if owner_id , tx_err = ownerIDTx( tx ); tx_err != nil || owner_id != 0 { return }
 		if ownerAdoptable( tx.Store() ) == false { return }
-		tx_err = tx.ForEach( db.BucketUsers ,
-			func() any { return &User{} } ,
+		tx_err = tx.ForEach( db.BucketUsers,
+			func() any { return &User{} },
 			func( key []byte , item any ) bool {
 				user := item.( *User )
 				if user.IsAdmin() && user.Disabled() == false {

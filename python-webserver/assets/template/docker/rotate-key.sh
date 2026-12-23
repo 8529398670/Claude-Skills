@@ -40,19 +40,20 @@ in_data() {
     -v "${DATA_DIR}:/data" --entrypoint sh "$IMAGE_ID" -c "$1"
 }
 
+PENDING="$( in_data 'test -e /data/.rotate/pending && echo yes || echo no' )"
+
+# This comes before the stop, so a failure here leaves the app running.
+# No new key and no marker: a fresh rotation. A new key with no marker is left
+# from one that never got as far as deciding, and is as good as any.
+if [ ! -f "$NEXT_FILE" ] && [ "$PENDING" = "no" ]; then
+  config_dir_run secret --file /work/secret.key.next >/dev/null
+fi
+
 WAS_RUNNING=false
 if [ "$( docker ps -q --filter "name=^${docker_container}\$" )" != "" ]; then
   WAS_RUNNING=true
   echo "Stopping ${docker_container}..."
   docker stop "$docker_container" >/dev/null
-fi
-
-PENDING="$( in_data 'test -e /data/.rotate/pending && echo yes || echo no' )"
-
-# No new key and no marker: a fresh rotation. A new key with no marker is left
-# from one that never got as far as deciding, and is as good as any.
-if [ ! -f "$NEXT_FILE" ] && [ "$PENDING" = "no" ]; then
-  config_dir_run secret --file /work/secret.key.next >/dev/null
 fi
 
 if [ -f "$NEXT_FILE" ]; then

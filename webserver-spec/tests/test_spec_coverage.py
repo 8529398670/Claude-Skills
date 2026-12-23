@@ -291,7 +291,7 @@ class SharedCopies(unittest.TestCase):
 
     def test_shared_vectors_are_identical(self) -> None:
         """CONF-4: each template reads its own copy of every shared vector file."""
-        for name in ("webhook_cases.json", "yaml_edit_cases.json", "transfer_cases.json"):
+        for name in ("webhook_cases.json", "yaml_edit_cases.json", "transfer_cases.json", "crypto_cases.json"):
             copies = {flavour: list(template.rglob(name)) for flavour, template in TEMPLATES.items()}
             for flavour, found in copies.items():
                 with self.subTest(file=name, template=flavour):

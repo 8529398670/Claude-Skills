@@ -14,24 +14,24 @@ mod redact;
 mod search;
 mod store;
 
-#[cfg(test)]
+#[cfg( test )]
 mod tests;
 
-#[allow(unused_imports)]
+#[allow( unused_imports )]
 pub use entry::{
     MSG_LIMIT,
-    ACTIONS, Actor, ClientBatch, ClientEvent, Entry, EventBudget, Kind, Level, RequestInfo, UiInfo,
-    bound_events, cut,
+    ACTIONS , Actor , ClientBatch , ClientEvent , Entry , EventBudget , Kind , Level , RequestInfo , UiInfo,
+    bound_events , cut,
 };
-#[allow(unused_imports)]
-pub use files::{DayFile, list as list_days, scan as scan_day, seal_line, valid_day};
-#[allow(unused_imports)]
-pub use ip_names::{BadName, BadTarget, IpNames, clean_name, normalize_target};
-#[allow(unused_imports)]
-pub use prune::{PruneResult, Retention};
-#[allow(unused_imports)]
-pub use reader::{DayList, DayPage, DayRow, LogError, Record};
-#[allow(unused_imports)]
-pub use redact::{clean_referer, clean_target};
+#[allow( unused_imports )]
+pub use files::{ DayFile , list as list_days , scan as scan_day , seal_line , valid_day };
+#[allow( unused_imports )]
+pub use ip_names::{ BadName , BadTarget , IpNames , clean_name , normalize_target };
+#[allow( unused_imports )]
+pub use prune::{ PruneResult , Retention };
+#[allow( unused_imports )]
+pub use reader::{ DayList , DayPage , DayRow , LogError , Record };
+#[allow( unused_imports )]
+pub use redact::{ clean_referer , clean_target };
 pub use search::Query;
-pub use store::{LogSettings, Logs};
+pub use store::{ LogSettings , Logs };

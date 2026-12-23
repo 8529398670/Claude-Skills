@@ -235,6 +235,8 @@ class MetricsAccessTest( MonitoringTestCase ):
         self.assertEqual( self.status( cookie=self.user_cookie ) , 403 )
         self.assertEqual( self.status( key=self.user_key ) , 403 )
         self.assertEqual( self.status( key=self.admin_key ) , 200 )
+        control_key , _ = api_keys.issue_api_key( self.control , self.control_owner.id , "scraper" , users.ROLE_ADMIN , 3600 )
+        self.assertEqual( self.status( key=control_key ) , 200 , "a control key" )
 
     def test_with_api_keys_off( self ) -> None:
         self.set_metrics( True )

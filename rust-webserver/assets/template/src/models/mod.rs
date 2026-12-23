@@ -17,7 +17,7 @@ pub mod page;
 pub mod roles;
 pub mod sessions;
 pub mod soft_delete;
-#[cfg(test)]
+#[cfg( test )]
 mod test_world;
 pub mod transfer;
 pub mod user_data;
@@ -37,4 +37,4 @@ pub use api_keys::ApiKey;
 pub use owner::By;
 pub use roles::Role;
 pub use sessions::Session;
-pub use users::{Kind, User};
+pub use users::{ Kind , User };

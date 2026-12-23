@@ -131,17 +131,19 @@ func ( logger *Logger ) applyChildren( next config.LogsConfig ) {
 }
 
 // PruneAll prunes the control log and every instance's (Prune), which the
-// hourly job runs. One instance's failure does not stop the others; the
-// first is returned.
-func ( logger *Logger ) PruneAll() ( result PruneResult , err error ) {
-	result , err = logger.Prune()
+// hourly job runs. One instance's failure does not stop the others;
+// failures is keyed by scope.
+func ( logger *Logger ) PruneAll() ( result PruneResult , failures map[string]error ) {
+	failures = map[string]error{}
+	result , err := logger.Prune()
+	if err != nil { failures[ ControlScope ] = err }
 	if logger.scopes == nil { return }
 	for _ , scope := range logger.scopes.finder.List() {
 		child := logger.For( scope )
 		if child == nil || child == logger { continue }
 		pruned , prune_err := child.Prune()
 		if prune_err != nil {
-			if err == nil { err = prune_err }
+			failures[ scope ] = prune_err
 			continue
 		}
 		result.Deleted += pruned.Deleted

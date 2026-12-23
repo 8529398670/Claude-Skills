@@ -36,6 +36,7 @@ instance with that instance's `Store` (INST-7).
   failed`, detail `job` and `error`) and call the failure hook, which queues the
   webhook `job.failed` (`{job}`). The job named `webhooks` is the exception: its
   own failure never queues an event, so a broken delivery cannot feed itself.
+  The entry goes to control's log, and to the log of each instance it failed in.
   Webhooks live inside instances (INST-9), so a job that fails in one instance
   queues `job.failed` in that instance; a failure in control has the log entry
   only.
@@ -472,7 +473,8 @@ instance with that instance's `Store` (INST-7).
   becomes `storage.before-restore-<stamp>`. In both, the archive's
   `config.yaml` is kept as `config.yaml.from-backup-<stamp>`. A failed rename of
   the database rolls the rest back. A `<stamp>` that is taken gets a number
-  after it, because renaming over an earlier copy would delete it. The live
+  after it (`-2`, `-3`, ...), the same for every name of one restore, because
+  renaming over an earlier copy would delete it. The live
   `config.yaml` is never replaced.
 - **BAK-11** The job `backup` runs hourly, but only writes when due: when
   there is no `auto-` backup, or the newest is older than `backups.interval_hours`

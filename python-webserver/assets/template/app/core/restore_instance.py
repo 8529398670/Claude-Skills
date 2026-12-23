@@ -109,7 +109,9 @@ def restore( manager: instances.Manager , cfg: config.Config , source: str , iid
 
         back = manager.take_offline( found , OFFLINE_WAIT_SECONDS )
         try:
-            result.saved = _swap_instance( instances.instance_dir( app_dir , found ) , staging , backup.now().strftime( backup.STAMP_FORMAT ) )
+            home = instances.instance_dir( app_dir , found )
+            stamp = backup.free_stamp( lambda stamp: os.path.lexists( _set_aside( home , stamp ) ) )
+            result.saved = _swap_instance( home , staging , stamp )
         finally:
             back()
         return result
@@ -149,12 +151,20 @@ def _export_root( manifest: instance_export.ExportManifest , staging: Path , cfg
     )
 
 
+def _set_aside( home: Path , stamp: str ) -> Path:
+    return home.with_name( f"{home.name}{instances.SET_ASIDE_SUFFIX}{stamp}" )
+
+
 def _swap_instance( home: Path , staging: Path , stamp: str ) -> Path:
     """Move the instance's database and files aside and the staged ones in, by
     renames only. A failure half way puts back what it moved. The log folder is
     not touched. The database's -wal and -shm files belong to it, so they go
-    with it."""
-    saved = home.with_name( f"{home.name}.before-restore-{stamp}" )
+    with it.
+
+    app.db leaves first and arrives last, so a folder without one is a swap
+    that a crash cut short; the next start puts the old files back then
+    (Manager.recover_offline)."""
+    saved = _set_aside( home , stamp )
     saved.mkdir( mode=0o700 )
     done: list[ tuple[ Path , Path ] ] = []
 
@@ -163,16 +173,15 @@ def _swap_instance( home: Path , staging: Path , stamp: str ) -> Path:
         done.append( ( source , target ) )
 
     try:
-        database = home / backup.DATABASE_NAME
         for name in ( backup.DATABASE_NAME , backup.DATABASE_NAME + "-wal" , backup.DATABASE_NAME + "-shm" , config.STORAGE_DIR_NAME ):
             if ( home / name ).exists():
                 step( home / name , saved / name )
-        step( staging / backup.DATABASE_NAME , database )
         staged_storage = staging / backup.STORAGE_NAME
         if staged_storage.exists():
             step( staged_storage , home / config.STORAGE_DIR_NAME )
         else:
             ( home / config.STORAGE_DIR_NAME ).mkdir( mode=0o700 , parents=True , exist_ok=True )
+        step( staging / backup.DATABASE_NAME , home / backup.DATABASE_NAME )
     except BaseException:
         for source , target in reversed( done ):
             try:
@@ -229,6 +238,10 @@ def _read_manifest( staging: Path ) -> instance_export.ExportManifest:
         raise RestoreError( f"this export's manifest cannot be read: {error}" ) from None
     if not isinstance( raw , dict ):
         raise RestoreError( "this export's manifest cannot be read: it is not an object" )
+    try:
+        backup.check_says_schema( raw , "export" )
+    except backup.BackupError as error:
+        raise RestoreError( str( error ) ) from None
     try:
         manifest = instance_export.ExportManifest(
             **{ name: raw[ name ] for name in backup.Manifest.__dataclass_fields__ if name in raw and name != "instances" } ,

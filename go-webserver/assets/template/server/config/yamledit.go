@@ -664,8 +664,8 @@ var (
 	plainPattern   = regexp.MustCompile( `^[A-Za-z0-9_./][A-Za-z0-9_./-]*$` )
 	numericPattern = regexp.MustCompile( `^[-+]?(\.?[0-9][0-9_]*)(\.[0-9_]*)?([eE][-+]?[0-9]+)?$` )
 	yamlWords      = map[string]bool{
-		"y": true , "yes": true , "n": true , "no": true , "on": true , "off": true ,
-		"true": true , "false": true , "null": true , "~": true ,
+		"y": true , "yes": true , "n": true , "no": true , "on": true , "off": true,
+		"true": true , "false": true , "null": true , "~": true,
 	}
 )
 

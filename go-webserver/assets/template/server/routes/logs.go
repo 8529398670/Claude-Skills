@@ -47,8 +47,8 @@ const (
 // The page actions track.js sends. Anything else is refused, so the log
 // cannot be filled with made-up kinds.
 var logUIActions = map[string]bool{
-	"session_start": true , "nav": true , "click": true , "submit": true ,
-	"undo": true , "redo": true , "error": true , "fetch_fail": true ,
+	"session_start": true , "nav": true , "click": true , "submit": true,
+	"undo": true , "redo": true , "error": true , "fetch_fail": true,
 }
 
 func ( handlers *Handlers ) logSettings() ( settings fiber.Map ) {

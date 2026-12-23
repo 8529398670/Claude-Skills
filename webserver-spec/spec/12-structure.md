@@ -228,7 +228,7 @@ Top level of the template:
 | `server/control/` | `control.go` the unix-socket server, `client.go` the client (CLI-15..21) |
 | `server/db/` | `db.go` the store (bolt), bucket names, sealed reads and writes; `migrate.go` |
 | `server/disk/` | free-space check, `space_unix.go` and `space_windows.go` |
-| `server/encryption/` | `encryption.go` primitives |
+| `server/encryption/` | `encryption.go` primitives; `testdata/crypto_cases.json` |
 | `server/errorpage/` | the HTML error pages |
 | `server/healthcheck/` | the `health` command |
 | `server/jobs/` | `jobs.go` the registry, `housekeeping.go` the daily jobs, `files.go` upload cleanup |
@@ -332,7 +332,7 @@ binary, so the CLI and the server share it.
 | `scaffold.py` | takes a `module_path` argument | refuses names with `"`, a backslash or a newline |
 | Demo constants | name "Go Webserver Demo", port 18471 | name "Python Webserver Demo", port 18492 |
 | Test runner | `go test ./...`, tests beside the code | `python -m unittest discover app/tests` |
-| Fixture locations | `server/webhooks/webhook_cases.json`, `server/config/testdata/yaml_edit_cases.json` | `app/tests/webhook_cases.json`, `app/tests/yaml_edit_cases.json` |
+| Fixture locations | `server/webhooks/webhook_cases.json`, `server/config/testdata/yaml_edit_cases.json`, `server/encryption/testdata/crypto_cases.json` | `app/tests/webhook_cases.json`, `app/tests/yaml_edit_cases.json`, `app/tests/crypto_cases.json` |
 | Blocking work | handlers may block | blocking model calls go through `await run(fn)` |
 | Control socket package | `server/control/` | none |
 | Container layout | build tag `container`, `server/config/layout_container.go` | `layout_container.py` copied to `layout_pinned.py` in the image |

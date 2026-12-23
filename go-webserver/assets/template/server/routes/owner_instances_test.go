@@ -77,6 +77,10 @@ func TestControlReachesNoInstanceRoute( t *testing.T ) {
 		if status , _ := claire.do( t , http.MethodGet , path , nil ); status != fiber.StatusNotFound { t.Errorf( "%s from control: %d" , path , status ) }
 	}
 	if status , me := claire.do( t , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK || me[ "owner" ] != true { t.Fatalf( "%d %v" , status , me ) }
+	// The owner's Jobs screen listens for its nudges in control. No topic is a
+	// refusal of the route's own, so the request got there.
+	if status , reply := claire.do( t , http.MethodGet , "/api/changes" , nil ); status != fiber.StatusBadRequest { t.Fatalf( "changes from control: %d %v" , status , reply ) }
+	if handlers := fixture.handlers; handlers.Guard.StillSignedIn( strings.SplitN( claire.cookie , "=" , 2 )[ 1 ] ) == false { t.Fatal( "a control stream would end at its first heartbeat" ) }
 }
 
 func TestASecondInstanceNeedsTheOwnersTwoFactor( t *testing.T ) {

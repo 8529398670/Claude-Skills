@@ -71,14 +71,14 @@ def purge( store: db.Store ) -> tuple[ str , str ]:
 
 
 # >>> feature:logs
-def prune_logs( logger: logs.Logger ) -> tuple[ str , str ]:
+def prune_logs( logger: logs.Logger ) -> jobs.Answer:
     """The activity log's retention: compress, expire, recycle, in the
     control log and every instance's."""
-    pruned = logger.prune_all()
+    pruned , failures = logger.prune_all()
     if pruned[ "deleted" ] or pruned[ "compressed" ]:
         print( f"[purge] logs: {pruned['deleted']} days deleted, {pruned['compressed']} compressed" , flush=True )
         logger.system( logs.LEVEL_INFO , "logs pruned" , { "deleted": pruned[ "deleted" ] , "compressed": pruned[ "compressed" ] } )
-    return f"{pruned['deleted']} days deleted, {pruned['compressed']} compressed" , ""
+    return f"{pruned['deleted']} days deleted, {pruned['compressed']} compressed" , jobs.ScopeErrors( failures )
 
 
 # <<< feature:logs
@@ -109,14 +109,13 @@ def sweep_files( store: db.Store , settings: config_live.Holder ) -> tuple[ str 
 
 
 # <<< feature:files
-def per_scope( manager: instances.Manager , job: Callable[ [ db.Store ] , tuple[ str , str ] ] ) -> Callable[ [] , tuple[ str , str ] ]:
+def per_scope( manager: instances.Manager , job: Callable[ [ db.Store ] , tuple[ str , str ] ] ) -> Callable[ [] , jobs.Answer ]:
     """A job run once for control.db and once for each active instance, with
     that database (spec INST-9). One database failing, by an error or by
     raising, is reported and the rest still run. The note is the database's
-    own when only one ran, else how many did; errors are each scope's, in
-    scope order."""
+    own when only one ran, else how many did; the errors are each scope's."""
 
-    def run() -> tuple[ str , str ]:
+    def run() -> jobs.Answer:
         notes: list[ str ] = []
         errors: dict[ str , str ] = {}
 
@@ -129,7 +128,7 @@ def per_scope( manager: instances.Manager , job: Callable[ [ db.Store ] , tuple[
         for scope , failure in manager.each_scope( visit ).items():
             errors[ scope ] = str( failure ) or type( failure ).__name__
         note = notes[ 0 ] if len( notes ) == 1 else f"ran in {len(notes)} databases"
-        return note , "; ".join( f"{scope}: {errors[scope]}" for scope in sorted( errors ) )
+        return note , jobs.ScopeErrors( errors )
 
     return run
 

@@ -159,8 +159,8 @@ func ( handlers *Handlers ) moveAccount( c fiber.Ctx , in *moveAccountRequest ) 
 		}
 	}
 	handlers.audit( c , logs.KindAdmin , "account moved" , fiber.Map{
-		"from_iid": in.IID , "to_iid": in.ToIID , "from_user_id": in.UserID , "to_user_id": report.UserID ,
-		"created": report.Created , "source_deleted": reply.SourceDeleted , "on_name_clash": options.OnNameClash ,
+		"from_iid": in.IID , "to_iid": in.ToIID , "from_user_id": in.UserID , "to_user_id": report.UserID,
+		"created": report.Created , "source_deleted": reply.SourceDeleted , "on_name_clash": options.OnNameClash,
 	} )
 	return
 }

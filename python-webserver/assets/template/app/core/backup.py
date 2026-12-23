@@ -82,6 +82,19 @@ STALE_AFTER_SECONDS = 24 * 60 * 60
 now: Callable[ [] , datetime ] = lambda: datetime.now( timezone.utc )
 
 
+def free_stamp( taken: Callable[ [ str ] , bool ] ) -> str:
+    """The time as it goes into the names a restore keeps. One that is taken
+    gets a number after it, because renaming over an earlier copy would delete
+    it. taken answers for every name one restore gives, so they all share the
+    stamp."""
+    base = now().strftime( STAMP_FORMAT )
+    stamp , count = base , 2
+    while taken( stamp ):
+        stamp = f"{base}-{count}"
+        count += 1
+    return stamp
+
+
 class BackupError( Exception ):
     """A backup that cannot be made or restored. The message says why."""
 
@@ -99,7 +112,7 @@ class Manifest:
     encrypt_at_rest: bool
     key_fingerprint: str
     contains_key: bool
-    schema_version: int = 0
+    schema_version: int
     # Every instance id in the backup (format 2).
     instances: list[ str ] = field( default_factory=list )
 
@@ -355,7 +368,7 @@ def restore( cfg: config.Config , source: str , key_file: str = "" ) -> RestoreR
         # Again, because unpacking a big backup takes long enough for a
         # server to have been started in the meantime.
         _ensure_stopped( cfg )
-        stamp = now().strftime( STAMP_FORMAT )
+        stamp = free_stamp( lambda stamp: any( os.path.lexists( path ) for path in _kept_names( cfg , stamp ) ) )
         if manifest.format >= 2:
             _swap_in_instances( cfg , staging , stamp , result )
         else:
@@ -364,6 +377,14 @@ def restore( cfg: config.Config , source: str , key_file: str = "" ) -> RestoreR
         return result
     finally:
         shutil.rmtree( staging , ignore_errors=True )
+
+
+def _kept_names( cfg: config.Config , stamp: str ) -> list[ Path ]:
+    """Every name a restore with this stamp may give to what it keeps."""
+    app_dir = Path( cfg.app_dir )
+    replaced = ( instances.control_path( app_dir ) , app_dir / INSTANCES_NAME , Path( cfg.database_path ) , Path( cfg.storage_dir ) )
+    names = [ path.with_name( f"{path.name}{instances.SET_ASIDE_SUFFIX}{stamp}" ) for path in replaced ]
+    return [ *names , app_dir / f"{CONFIG_NAME}.from-backup-{stamp}" ]
 
 
 def _rekey_legacy( cfg: config.Config , staging: Path , source_key: str , result: RestoreResult ) -> None:
@@ -425,7 +446,7 @@ def _aside_database( moves: _Moves , database: Path , stamp: str ) -> Path | Non
     """Move a database out of the way under a name nothing opens. The -wal and
     -shm files belong to the database they sit beside, so they move with it.
     Returns where the database went, or None when there was none."""
-    saved = database.with_name( f"{database.name}.before-restore-{stamp}" )
+    saved = database.with_name( f"{database.name}{instances.SET_ASIDE_SUFFIX}{stamp}" )
     found = False
     for extension in ( "" , "-wal" , "-shm" ):
         current = database.with_name( database.name + extension )
@@ -442,7 +463,7 @@ def _set_aside( cfg: config.Config , moves: _Moves , stamp: str , result: Restor
         result.saved_database = saved
     folder = Path( cfg.app_dir ) / INSTANCES_NAME
     if folder.exists():
-        kept = folder.with_name( f"{folder.name}.before-restore-{stamp}" )
+        kept = folder.with_name( f"{folder.name}{instances.SET_ASIDE_SUFFIX}{stamp}" )
         moves.move( folder , kept )
         result.saved_instances = kept
 
@@ -461,7 +482,7 @@ def _swap_in( cfg: config.Config , staging: Path , stamp: str , result: RestoreR
 
         storage = Path( cfg.storage_dir )
         if storage.exists():
-            kept_storage = storage.with_name( f"{storage.name}.before-restore-{stamp}" )
+            kept_storage = storage.with_name( f"{storage.name}{instances.SET_ASIDE_SUFFIX}{stamp}" )
             moves.move( storage , kept_storage )
             result.saved_storage = kept_storage
         if ( staging / STORAGE_NAME ).exists():
@@ -583,6 +604,14 @@ def _extract( reader: IO[ bytes ] , destination: Path ) -> None:
         shutil.copyfileobj( reader , output )
 
 
+def check_says_schema( raw: dict[ str , Any ] , kind: str ) -> None:
+    """Every manifest this app writes says what schema it holds. Reading a
+    missing one as 0 would let a newer schema through."""
+    version = raw.get( "schema_version" )
+    if not isinstance( version , int ) or isinstance( version , bool ):
+        raise BackupError( f"this {kind}'s manifest has no schema_version, so there is no telling whether this build can read it" )
+
+
 def _read_manifest( staging: Path ) -> Manifest:
     try:
         raw = json.loads( ( staging / MANIFEST_NAME ).read_text( encoding="utf-8" ) )
@@ -595,7 +624,8 @@ def _read_manifest( staging: Path ) -> Manifest:
         raise BackupError( f"this backup is format {version} and this app reads up to {FORMAT_VERSION} -- restore it with the version that made it" )
     if raw.get( "instance" ):
         raise BackupError( "this file is one instance's export, not a whole backup: use restore-instance" )
-    optional = ( "schema_version" , "instances" )
+    check_says_schema( raw , "backup" )
+    optional = ( "instances" , )
     try:
         manifest = Manifest( **{ name: raw[ name ] for name in Manifest.__dataclass_fields__ if name not in optional or name in raw } )
     except KeyError as error:

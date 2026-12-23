@@ -48,10 +48,10 @@ import (
 type None struct{}
 
 // Sender is an error that knows how to answer: the routes package's refusal.
-// Refused is its status and message, for an MCP tool to say the same no.
+// Refused is its status and error body, for an MCP tool to say the same no.
 type Sender interface {
 	Send( c fiber.Ctx ) error
-	Refused() ( status int , message string )
+	Refused() ( status int , body fiber.Map )
 }
 
 // CheckCSRF is security.Guard.CheckCSRF, set when the routes are registered.
@@ -241,9 +241,7 @@ func answer( c fiber.Ctx , status int , message string ) ( err error ) {
 // answerField is a 400 about one field: field names it, for a caller that
 // marks the field rather than reading the sentence.
 func answerField( c fiber.Ctx , message string , field string ) ( err error ) {
-	body := ErrorBody( fiber.StatusBadRequest , message , CodeInvalid )
-	if field != "" { body[ "field" ] = field }
-	err = c.Status( fiber.StatusBadRequest ).JSON( body )
+	err = c.Status( fiber.StatusBadRequest ).JSON( FieldErrorBody( message , field ) )
 	return
 }
 
@@ -620,8 +618,8 @@ func InputSchema( name string ) ( schema map[string]any , err error ) {
 // DecodeArguments is decode for an MCP tool: the arguments object, checked
 // the way the route checks a request. malformed is a fault in the arguments
 // themselves (not an object, a wrong type, an unknown name) rather than a
-// field's own 400.
-func DecodeArguments( name string , raw []byte , out any ) ( message string , malformed bool ) {
+// field's own 400, which field then names.
+func DecodeArguments( name string , raw []byte , out any ) ( message string , field string , malformed bool ) {
 	found := lookup( name )
 	if found == nil {
 		message , malformed = "no such route" , true
@@ -637,7 +635,7 @@ func DecodeArguments( name string , raw []byte , out any ) ( message string , ma
 			return
 		}
 	}
-	message , malformed = found.input.decode( values , out , true )
+	message , field , malformed = found.input.decodeField( values , out , true )
 	return
 }
 

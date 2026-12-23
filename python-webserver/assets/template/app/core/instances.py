@@ -51,6 +51,10 @@ DIR_NAME = "instances"
 STATUS_ACTIVE = "active"
 STATUS_ARCHIVED = "archived"
 STATUS_OFFLINE = "offline"
+
+# This and a stamp after an instance's directory is where a restore keeps what
+# it replaced (spec INST-38).
+SET_ASIDE_SUFFIX = ".before-restore-"
 # An archived instance whose files are gone. Its row stays, so its id is
 # never reused and a restore answers instance_purged.
 STATUS_PURGED = "purged"
@@ -303,6 +307,37 @@ def _lock_shared( app_dir: Path , iid: str ) -> int:
         os.close( fd )
         raise
     return fd
+
+
+def _undo_cut_swap( app_dir: Path , iid: str ) -> None:
+    """Put back what a restore had set aside. A folder that has its app.db
+    needs nothing: app.db moves out first and in last
+    (restore_instance._swap_instance)."""
+    home = instance_dir( app_dir , iid )
+    if _exists( home / config.DATABASE_FILE_NAME ):
+        return
+    start = iid + SET_ASIDE_SUFFIX
+    stamps = [ entry.name[ len( start ) : ] for entry in home.parent.iterdir() if entry.name.startswith( start ) and _exists( entry / config.DATABASE_FILE_NAME ) ]
+    if not stamps:
+        return
+    kept = home.with_name( start + max( stamps , key=_stamp_order ) )
+    kept_storage , storage = kept / config.STORAGE_DIR_NAME , home / config.STORAGE_DIR_NAME
+    if kept_storage.exists():
+        if storage.exists():
+            os.replace( storage , kept / f"{config.STORAGE_DIR_NAME}.unfinished" )
+        os.replace( kept_storage , storage )
+    for extension in ( "-wal" , "-shm" , "" ):
+        name = config.DATABASE_FILE_NAME + extension
+        if ( kept / name ).exists():
+            os.replace( kept / name , home / name )
+
+
+def _stamp_order( stamp: str ) -> tuple[ str , int ]:
+    """Restores in order: by time, and within one second by the number after
+    it (none, -2, -3, ... -10)."""
+    day , _ , rest = stamp.partition( "-" )
+    clock , _ , number = rest.partition( "-" )
+    return f"{day}-{clock}" , int( number ) if number.isdigit() else 0
 
 
 class _Open:
@@ -673,6 +708,13 @@ class Manager:
                 time.sleep( 0.02 )
         with self._lock:
             self._drop_locked( iid )
+        try:
+            # A server that started between the first mark and the lock may
+            # have taken it for a restore that died (recover_offline).
+            self.set_offline( iid , True )
+        except BaseException:
+            os.close( lock )
+            raise
         done = threading.Event()
 
         def back() -> None:
@@ -684,6 +726,32 @@ class Manager:
                     os.close( lock )
 
         return back
+
+    def recover_offline( self ) -> None:
+        """End every restore that a crash cut short (spec INST-38), for a
+        server starting: an instance still offline gets its files back when the
+        swap had not finished, and opens again as what it was. One whose lock
+        is held is being restored by `manage` right now, and is left alone."""
+
+        def back( row: Instance ) -> Instance:
+            if row.status != STATUS_OFFLINE:
+                return row
+            return replace( row , status=STATUS_ACTIVE if row.archived_at is None else STATUS_ARCHIVED )
+
+        for instance in self.list():
+            if instance.status != STATUS_OFFLINE:
+                continue
+            instance_dir( self.app_dir , instance.iid ).mkdir( mode=0o700 , parents=True , exist_ok=True )
+            lock = os.open( _lock_path( self.app_dir , instance.iid ) , os.O_RDWR | os.O_CREAT , 0o600 )
+            try:
+                fcntl.flock( lock , fcntl.LOCK_EX | fcntl.LOCK_NB )
+                _undo_cut_swap( self.app_dir , instance.iid )
+                self._change( instance.iid , back )
+            except BlockingIOError:
+                continue
+            finally:
+                os.close( lock )
+            print( f"[instances] {instance.iid} was left offline by a restore that did not finish; it is back" , flush=True )
 
     def set_limits( self , iid: str , limits: Limits ) -> None:
         if limits.max_accounts < 0 or limits.storage_bytes < 0 or limits.requests_per_minute < 0:
@@ -721,15 +789,36 @@ class Manager:
         return failures
 
     def purge_archived( self , now: datetime , after_seconds: float ) -> list[ str ]:
-        """Delete the files of every instance archived for longer than
-        after_seconds, and mark it purged. Its row stays. Errors are raised
-        together at the end, after the others were tried."""
+        """Mark every instance archived for longer than after_seconds purged,
+        and then delete its files. The row is read again in the transaction
+        that marks it, so an instance brought back meanwhile keeps its files
+        (spec INST-34). Files a crash or an error left behind go in the next
+        purge. The row stays. Errors are raised together at the end, after the
+        others were tried."""
+
+        def due( row: Instance ) -> bool:
+            return row.status == STATUS_ARCHIVED and row.archived_at is not None and ( now - row.archived_at ).total_seconds() >= after_seconds
+
+        def mark( row: Instance ) -> Instance:
+            if not due( row ):
+                raise NotArchived()
+            return replace( row , status=STATUS_PURGED )
+
+        def delete( iid: str ) -> None:
+            try:
+                shutil.rmtree( instance_dir( self.app_dir , iid ) )
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                errors.append( error )
+
         purged: list[ str ] = []
         errors: list[ BaseException ] = []
         for instance in self.list():
-            if instance.status != STATUS_ARCHIVED or instance.archived_at is None:
+            if instance.status == STATUS_PURGED:
+                delete( instance.iid )
                 continue
-            if ( now - instance.archived_at ).total_seconds() < after_seconds:
+            if not due( instance ):
                 continue
             with self._lock:
                 held = self._open.get( instance.iid )
@@ -737,18 +826,14 @@ class Manager:
                     continue
                 self._drop_locked( instance.iid )
             try:
-                shutil.rmtree( instance_dir( self.app_dir , instance.iid ) )
-            except FileNotFoundError:
-                pass
-            except OSError as error:
-                errors.append( error )
+                self._change( instance.iid , mark )
+            except NotArchived:
                 continue
-            try:
-                self._change( instance.iid , lambda row: replace( row , status=STATUS_PURGED ) )
             except Exception as error:  # noqa: BLE001
                 errors.append( error )
                 continue
             purged.append( instance.iid )
+            delete( instance.iid )
         if errors:
             raise ExceptionGroup( "instances: purging archived instances" , errors )
         return purged

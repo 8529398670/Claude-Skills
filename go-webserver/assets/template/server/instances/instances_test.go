@@ -140,6 +140,65 @@ func TestPurgeDeletesAnArchivedInstanceForGood( t *testing.T ) {
 	if err = manager.Restore( north.IID ); errors.Is( err , ErrPurged ) == false { t.Fatalf( "%v" , err ) }
 }
 
+// An instance brought back between the purge finding it and marking it keeps
+// its files (spec INST-34).
+func TestPurgeLeavesAnInstanceBroughtBackMeanwhile( t *testing.T ) {
+	cfg := testConfig( t )
+	manager := openManager( t , cfg )
+	north , _ := manager.Create( "North" )
+	manager.Archive( north.IID )
+	beforePurge = func( iid string ) { manager.Restore( iid ) }
+	defer func() { beforePurge = func( string ) {} }()
+	if purged , err := manager.PurgeArchived( time.Now().Add( 2 * time.Hour ) , time.Hour ); err != nil || len( purged ) != 0 { t.Fatalf( "%v %v" , purged , err ) }
+	acquire( t , manager , north.IID )
+}
+
+// A crash part way through a restore's swap: the next start puts the old
+// files back, whatever step it stopped at, and never makes an empty database
+// (spec INST-38).
+func TestARestoreCutShortIsUndoneAtTheNextStart( t *testing.T ) {
+	for steps := 0; steps <= 3; steps++ {
+		for _ , archived := range []bool{ false , true } {
+			cfg := testConfig( t )
+			manager := openManager( t , cfg )
+			north , _ := manager.Create( "North" )
+			home := Dir( cfg.AppDir , north.IID )
+			kept := home + SetAsideSuffix + "20260101-000000-2"
+			staged := filepath.Join( cfg.AppDir , "staged" )
+			older := home + SetAsideSuffix + "20260101-000000"
+			for _ , directory := range []string{ kept , older , filepath.Join( staged , "storage" ) , filepath.Join( home , "storage" ) } {
+				if err := os.MkdirAll( directory , 0o700 ); err != nil { t.Fatal( err ) }
+			}
+			os.WriteFile( filepath.Join( older , "app.db" ) , []byte( "an earlier restore" ) , 0o600 )
+			os.WriteFile( filepath.Join( home , "storage" , "mark" ) , []byte( "old" ) , 0o600 )
+			os.WriteFile( filepath.Join( staged , "storage" , "mark" ) , []byte( "new" ) , 0o600 )
+			if err := manager.SetOffline( north.IID , true ); err != nil { t.Fatal( err ) }
+			if archived {
+				now := time.Now().UTC()
+				if _ , err := manager.change( north.IID , func( row *Instance ) error { row.ArchivedAt = &now ; return nil } ); err != nil { t.Fatal( err ) }
+			}
+			manager.Close()
+			moves := [][2]string{
+				{ filepath.Join( home , "app.db" ) , filepath.Join( kept , "app.db" ) },
+				{ filepath.Join( home , "storage" ) , filepath.Join( kept , "storage" ) },
+				{ filepath.Join( staged , "storage" ) , filepath.Join( home , "storage" ) },
+			}
+			for _ , move := range moves[ :steps ] {
+				if err := os.Rename( move[ 0 ] , move[ 1 ] ); err != nil { t.Fatal( err ) }
+			}
+
+			manager = openManager( t , cfg )
+			if archived {
+				if instance , _ := manager.Get( north.IID ); instance.Status != StatusArchived { t.Fatalf( "after %d steps: %s" , steps , instance.Status ) }
+				if err := manager.Restore( north.IID ); err != nil { t.Fatal( err ) }
+			}
+			if users , err := models.ListUsers( acquire( t , manager , north.IID ) ); err != nil || len( users ) != 1 { t.Fatalf( "after %d steps the database is not the old one: %v" , steps , err ) }
+			if mark , _ := os.ReadFile( filepath.Join( home , "storage" , "mark" ) ); string( mark ) != "old" { t.Fatalf( "after %d steps the storage is %q" , steps , mark ) }
+			manager.Close()
+		}
+	}
+}
+
 // The pool closes idle databases past max_open and never one in use.
 func TestThePoolClosesOnlyIdleDatabases( t *testing.T ) {
 	manager := openManager( t , testConfig( t ) )
